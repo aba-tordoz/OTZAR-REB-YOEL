@@ -938,14 +938,22 @@ def build():
             ord_n = int(m_num.group(1)) * 10 if m_num else idx_pt * 10
             sub = "שיעורי תניא בעברית"
         elif src == "podcast_fabrenguen":
-            cat, b = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות"
             langs = ["he"]
-            v = HOLIDAY_TO_MONTH.get(parsha, "") or (years[0] if years else "התוועדויות")
-            stem = strip_part_for_series_stem(title)
-            sec = parsha or stem
-            ser = "פודקאסט התוועדויות בעברית"
-            gid_key = f"pod_fab_{stem}"
-            sub = "התוועדות בעברית"
+            if "פתח אליהו" in title:
+                cat, r, b = "ספרים", REBBE_LUBAVITCH, 'ספר המאמרים מלוקט'
+                v = "מאמרים מלוקטים — כללי"
+                sec = 'ד"ה פתח אליהו (תשט"ו)'
+                ser = ep.get("feedName") or 'סדר דא"ח 770 — הרב יואל כהן'
+                gid_key = "pod_sd_patach_eliyahu_5715"
+                sub = "סדר דא\"ח 770 — מאמר ד\"ה פתח אליהו ה'תשט\"ו"
+            else:
+                cat, b = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות"
+                v = HOLIDAY_TO_MONTH.get(parsha, "") or (years[0] if years else "התוועדויות")
+                stem = strip_part_for_series_stem(title)
+                sec = parsha or stem
+                ser = "פודקאסט התוועדויות בעברית"
+                gid_key = f"pod_fab_{stem}"
+                sub = "התוועדות בעברית"
         else:
             # study chassidus podcast
             langs = ["yi", "en"]
@@ -975,8 +983,9 @@ def build():
             gid_key = f"pod_stu_{stem}"
             sub = "Study Chassidus (שיעורים משוחזרים)"
 
+        ep_uid = f"pod_{src}_{hashlib.md5((ep.get('mp3') or title).encode('utf-8')).hexdigest()[:8]}" if "סדר דא\"ח" in (ep.get("feedName") or "") else f"pod_{src}_{ep['idx']}"
         unified.append({
-            "id": f"pod_{src}_{ep['idx']}",
+            "id": ep_uid,
             "t": title,
             "cat": cat, "r": r, "b": b, "v": v, "sec": sec, "ser": ser, "ts": ts,
             "gid": gid_key, "ord": ord_n,
@@ -1256,6 +1265,9 @@ def build():
             _, ma_sec, ma_vol = mlk_hit
             cat, r, b, vol, sec, ts = "ספרים", REBBE_LUBAVITCH, 'ספר המאמרים מלוקט', ma_vol, ma_sec, ""
             gid_key = f"yt_mlk_{ma_sec}"
+        elif "חזרות על התוועדויות" in series:
+            cat, r, b, vol, sec, ts = "חזרות והתוועדויות", "", "חזרות על התוועדויות הרבי", years[0] if years else "שנים שונות", parsha or stem, ""
+            gid_key = f"yt_chz_{vol}_{parsha or stem}"
         elif "התוועדות" in blob or "התועדות" in blob or "farbrengen" in low_blob:
             cat, r, b, vol, sec, ts = "חזרות והתוועדויות", "", "התוועדויות חסידים וזיכרונות", years[0] if years else "כללי", stem, ""
         elif parsha and parsha in PARSHA_TO_CHUMASH:
@@ -1275,37 +1287,105 @@ def build():
         })
 
     # --------------------------------------------------------------------------
-    # 7. OTZER HACHASSIDUS (public items)
+    # 7. OTZER HACHASSIDUS (public items — up to 638+ via presenter & taxonomy scan)
     # --------------------------------------------------------------------------
     ot = json.load(open(os.path.join(CACHE_DIR, "otzer.json"), encoding="utf-8"))
     for o in ot:
         title = o["title"]
         langs = []
-        lang_vals = " ".join(str(v) for v in (o.get("oz_lang") or {}).values())
+        lang_vals = " ".join(
+            list(v.values())[0] if isinstance(v, dict) else str(v)
+            for v in (o.get("oz_lang") or {}).values()
+        )
         if "לשון הקודש" in lang_vals or "עברית" in lang_vals:
             langs.append("he")
         if "אידיש" in lang_vals or not langs:
             langs.append("yi")
         lit_vals = " ".join(list(v.values())[0] if isinstance(v, dict) else str(v) for v in (o.get("oz_litwork") or {}).values())
         top_vals = " ".join(list(v.values())[0] if isinstance(v, dict) else str(v) for v in (o.get("oz_topic") or {}).values())
+        subj_vals = " ".join(list(v.values())[0] if isinstance(v, dict) else str(v) for v in (o.get("oz_subject") or {}).values())
         years, yn, decs = extract_years(title, lit_vals)
-        parsha = detect_parsha_or_holiday(title, top_vals)
+        parsha = detect_parsha_or_holiday(title) or detect_parsha_or_holiday(top_vals, lit_vals)
         stem = strip_part_for_series_stem(title)
         blob = f"{title} {lit_vals}"
-        if "מלוקט" in blob:
+
+        cat, r, b, vol, sec = "", "", "", "כללי", stem
+        if "א חסידיש" in title:
+            cat, r, b, vol = "פרשיות השבוע", "", PARSHA_TO_CHUMASH.get(parsha, "פרשיות כללי"), parsha or "כללי"
+        elif "תניא" in subj_vals or "תניא" in blob or "אגרת התשובה" in blob or "שער היחוד" in blob or "אגרת הקודש" in blob:
+            cat, r = "ספרים", REBBE_ZAKEN
+            if "שער היחוד" in blob: b = 'תניא — שער היחוד והאמונה'
+            elif "אגרת התשובה" in blob: b = 'תניא — אגרת התשובה'
+            elif "אגרת הקודש" in blob or "קונטרס אחרון" in blob: b = 'תניא — אגרת הקודש וקונטרס אחרון'
+            else: b = 'תניא — לקוטי אמרים'
+            vol = clean_tanya_perek(f"{lit_vals} {title}") or "כללי"
+            sec = "אוצר החסידות"
+        elif "תורה אור" in subj_vals or "לקוטי תורה" in subj_vals or "תורה אור" in blob or "לקוטי תורה" in blob or "ליקוטי תורה" in blob:
+            cat, r = "ספרים", REBBE_ZAKEN
+            if "תורה אור" in blob and "לקוטי תורה" not in blob:
+                b = "תורה אור"
+                vol = PARSHA_TO_CHUMASH.get(parsha, "כללי") if parsha else ("חנוכה ופורים" if any(k in title for k in ["חנוכה", "פורים", "אסתר"]) else "כללי")
+            else:
+                b = "לקוטי תורה"
+                if parsha in PARSHA_TO_CHUMASH and PARSHA_TO_CHUMASH[parsha] in ("ספר ויקרא", "ספר במדבר", "ספר דברים"):
+                    vol = PARSHA_TO_CHUMASH[parsha]
+                elif "שיר השירים" in blob or "אלול" in top_vals or "אני לדודי" in title:
+                    vol = "שיר השירים / אלול"
+                elif parsha in HOLIDAY_TO_MONTH:
+                    vol = "ימים טובים — מועדים"
+                elif parsha in PARSHA_TO_CHUMASH:
+                    b = "תורה אור"
+                    vol = PARSHA_TO_CHUMASH[parsha]
+                else:
+                    vol = "כללי"
+        elif "דרך מצותיך" in subj_vals or "דרך מצותיך" in blob or "דרך מצוותיך" in blob:
+            cat, r, b = "ספרים", REBBE_ZZ, "דרך מצותיך"
+            vol = re.sub(r'דרך מצוו?תיך', '', lit_vals).strip() or "מצוות ונושאים"
+        elif 'תרס"ו' in blob or "תרס''ו" in blob or "תרסו" in blob:
+            cat, r, b = "ספרים", REBBE_RASHAB, 'המשך תרס"ו (ס"ו)'
+            vol = stem
+        elif 'תער"ב' in blob or "תער''ב" in blob or "תערב" in blob:
+            cat, r, b = "ספרים", REBBE_RASHAB, 'המשך תער"ב (ע"ב)'
+            vol = years[0] if years else "המשך תער\"ב"
+        elif "רש\"ב" in blob or any(y and 5640 <= y <= 5680 for y in [yn]):
+            cat, r, b = "ספרים", REBBE_RASHAB, 'ספרי המאמרים וקונטרסים'
+            vol = years[0] if years else "מאמרים"
+        elif 'ריי"צ' in blob or 'מהריי"צ' in blob or any(y and 5681 <= y <= 5709 for y in [yn]):
+            cat, r, b = "ספרים", REBBE_RAYYATZ, 'ספרי המאמרים וקונטרסים'
+            vol = years[0] if years else "מאמרים"
+        elif "קונטרס" in subj_vals or "קונטרס" in blob:
+            cat, r, b = "ספרים", REBBE_LUBAVITCH, "קונטרסים"
+            vol = "קונטרס ענינה של תורת החסידות" if "ענינה" in blob else (lit_vals or "קונטרסים")
+            sec = vol
+        elif "שיחות" in subj_vals or "לקוטי שיחות" in blob or "ליקוטי שיחות" in blob:
+            cat, r, b = "ספרים", REBBE_LUBAVITCH, "ליקוטי שיחות"
+            vol = extract_ls_chelek_from_text(blob) or (lit_vals if "חלק" in lit_vals else "") or (PARSHA_TO_CHUMASH.get(parsha, "שיחות שונות") if parsha else "שיחות שונות")
+        elif "הדרן" in blob:
+            cat, r, b, vol = "ספרים", REBBE_LUBAVITCH, "הדרנים", "הדרנים"
+        elif "פרשה ומועדים" in subj_vals and "מלוקט" not in blob:
+            if parsha in HOLIDAY_TO_MONTH:
+                cat, r, b, vol = "ענינא דיומא", "", HOLIDAY_TO_MONTH[parsha], parsha
+            elif parsha in PARSHA_TO_CHUMASH:
+                cat, r, b, vol = "פרשיות השבוע", "", PARSHA_TO_CHUMASH[parsha], parsha
+            else:
+                cat, r, b, vol = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", top_vals or "כללי"
+        elif "נושאים בחסידות" in subj_vals:
+            cat, r, b, vol = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", top_vals or "כללי"
+        elif "מאמרים" in subj_vals or "מלוקט" in blob or "ספר המאמרים" in blob:
             cat, r, b = "ספרים", REBBE_LUBAVITCH, 'ספר המאמרים מלוקט'
-            vol = "לפי מועדי השנה" if not parsha else PARSHA_TO_CHUMASH.get(parsha, "כללי")
-            sec = stem
-        elif "קונטרס" in blob:
-            cat, r, b, vol, sec = "ספרים", REBBE_LUBAVITCH, "קונטרסים", "קונטרס ענינה של תורת החסידות", "קונטרס ענינה של תורת החסידות"
-        elif "תניא" in blob:
-            cat, r, b, vol, sec = "ספרים", REBBE_ZAKEN, 'תניא — לקוטי אמרים', clean_tanya_perek(blob) or "כללי", "אוצר החסידות"
-        elif "רש\"ב" in blob or 'תרס"ו' in blob or 'תער"ב' in blob:
-            cat, r, b, vol, sec = "ספרים", REBBE_RASHAB, 'ספרי המאמרים וקונטרסים', years[0] if years else "מאמרים", stem
-        elif "פרשה" in title or (parsha and parsha in PARSHA_TO_CHUMASH):
-            cat, r, b, vol, sec = "פרשיות השבוע", "", PARSHA_TO_CHUMASH.get(parsha, "פרשיות כללי"), parsha or "כללי", stem
+            if parsha in HOLIDAY_TO_MONTH:
+                vol = "לפי מועדי השנה"
+            elif parsha in PARSHA_TO_CHUMASH:
+                vol = PARSHA_TO_CHUMASH[parsha]
+            else:
+                vol = years[0] if years else "מאמרים מלוקטים — כללי"
+        elif parsha in HOLIDAY_TO_MONTH:
+            cat, r, b, vol = "ענינא דיומא", "", HOLIDAY_TO_MONTH[parsha], parsha
+        elif parsha in PARSHA_TO_CHUMASH:
+            cat, r, b, vol = "פרשיות השבוע", "", PARSHA_TO_CHUMASH[parsha], parsha
         else:
-            cat, r, b, vol, sec = "ספרים", REBBE_LUBAVITCH, 'ספר המאמרים מלוקט', years[0] if years else "כללי", stem
+            cat, r, b, vol = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", top_vals or years[0] if (top_vals or years) else "כללי"
+
         dur = 0
         if o.get("length"):
             pts = [int(x) for x in o["length"].split(":") if x.isdigit()]
@@ -1315,7 +1395,7 @@ def build():
         unified.append({
             "id": f"oz_{o['id']}", "t": title,
             "cat": cat, "r": r, "b": b, "v": vol, "sec": sec,
-            "ser": "אוצר החסידות", "ts": "", "gid": f"oz_{stem}", "ord": extract_part_order(title),
+            "ser": "אוצר החסידות", "ts": "", "gid": f"oz_{cat}_{b}_{stem}", "ord": extract_part_order(title),
             "sub": lit_vals or o.get("courtesy") or "אוצר החסידות",
             "l": langs, "f": ["audio", "pdf"] if pdf else ["audio"],
             "y": years, "yn": yn, "decs": decs, "p": parsha, "d": dur, "src": "otzer",
@@ -1324,25 +1404,28 @@ def build():
         })
 
     # --------------------------------------------------------------------------
-    # 8. HEBREWBOOKS PRINTED SEFORIM
+    # 8. HEBREWBOOKS PRINTED SEFORIM & ANASH TORAH ARCHIVES (PDF)
     # --------------------------------------------------------------------------
     printed_seforim = [
-        ("hb_54885", "שער היחוד והאמונה משיעורי הרב יואל כהן", "ספרי עיון וחסידות", "שער היחוד והאמונה", "סיכומי שיעורי ר' יואל כהן על שער היחוד והאמונה בתניא", [], 0, "https://hebrewbooks.org/54885"),
-        ("hb_30546", "ספר הערכים — חב\"ד חלק א' (תשל\"א)", "ספר הערכים — חב\"ד", "חלק א' (תשל\"א)", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", ['תשל"א'], 5731, "https://hebrewbooks.org/30546"),
-        ("hb_30545", "ספר הערכים — חב\"ד חלק ב' (תשל\"ג)", "ספר הערכים — חב\"ד", "חלק ב' (תשל\"ג)", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", ['תשל"ג'], 5733, "https://hebrewbooks.org/30545"),
-        ("hb_30575", "ספר הערכים — חב\"ד חלק ג' (תשל\"ה)", "ספר הערכים — חב\"ד", "חלק ג' (תשל\"ה)", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", ['תשל"ה'], 5735, "https://hebrewbooks.org/30575"),
-        ("hb_58852", "ספר הערכים — חב\"ד חלק ח'", "ספר הערכים — חב\"ד", "חלק ח'", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", [], 0, "https://hebrewbooks.org/58852"),
-        ("hb_60795", "ספר הערכים — חב\"ד חלק ט'", "ספר הערכים — חב\"ד", "חלק ט'", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", [], 0, "https://hebrewbooks.org/60795"),
-        ("hb_31639", "מחשבת החסידות — חלק א'", "ספרי עיון וחסידות", "מחשבת החסידות א'", "ביאורים יסודיים בתורת החסידות מאת הרב יואל כהן", [], 0, "https://hebrewbooks.org/31639"),
+        ("hb_54885", "שער היחוד והאמונה משיעורי הרב יואל כהן", "ספרי עיון וחסידות", "שער היחוד והאמונה", "סיכומי שיעורי ר' יואל כהן על שער היחוד והאמונה בתניא", [], 0, "https://hebrewbooks.org/54885", "hebrewbooks"),
+        ("hb_30546", "ספר הערכים — חב\"ד חלק א' (תשל\"א)", "ספר הערכים — חב\"ד", "חלק א' (תשל\"א)", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", ['תשל"א'], 5731, "https://hebrewbooks.org/30546", "hebrewbooks"),
+        ("hb_30545", "ספר הערכים — חב\"ד חלק ב' (תשל\"ג)", "ספר הערכים — חב\"ד", "חלק ב' (תשל\"ג)", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", ['תשל"ג'], 5733, "https://hebrewbooks.org/30545", "hebrewbooks"),
+        ("hb_30575", "ספר הערכים — חב\"ד חלק ג' (תשל\"ה)", "ספר הערכים — חב\"ד", "חלק ג' (תשל\"ה)", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", ['תשל"ה'], 5735, "https://hebrewbooks.org/30575", "hebrewbooks"),
+        ("hb_58852", "ספר הערכים — חב\"ד חלק ח'", "ספר הערכים — חב\"ד", "חלק ח'", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", [], 0, "https://hebrewbooks.org/58852", "hebrewbooks"),
+        ("hb_60795", "ספר הערכים — חב\"ד חלק ט'", "ספר הערכים — חב\"ד", "חלק ט'", "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן", [], 0, "https://hebrewbooks.org/60795", "hebrewbooks"),
+        ("hb_31639", "מחשבת החסידות — חלק א'", "ספרי עיון וחסידות", "מחשבת החסידות א'", "ביאורים יסודיים בתורת החסידות מאת הרב יואל כהן", [], 0, "https://hebrewbooks.org/31639", "hebrewbooks"),
+        ("anash_yoman_1", "יומן החוזר — חלק א' (יומני ר' יואל כהן)", "יומנים ורשימות ב-PDF", "יומן החוזר א'", "רשימות ויומני הגה\"ח ר' יואל כהן מחצרו של הרבי — חלק א'", [], 0, "https://files.anash.org/uploads/2021/01/%D7%99%D7%95%D7%9E%D7%9F-%D7%94%D7%97%D7%95%D7%96%D7%A8-%D7%90.pdf", "gdrive"),
+        ("anash_yoman_2", "יומן החוזר — חלק ב' (יומני ר' יואל כהן)", "יומנים ורשימות ב-PDF", "יומן החוזר ב'", "רשימות ויומני הגה\"ח ר' יואל כהן מחצרו של הרבי — חלק ב'", [], 0, "https://files.anash.org/uploads/2021/03/%D7%99%D7%95%D7%9E%D7%9F-%D7%94%D7%97%D7%95%D7%96%D7%A8-%D7%97%D7%9C%D7%A7-%D7%91.pdf", "gdrive"),
+        ("anash_yoman_3", "יומן החוזר — חלק ג' (יומני ר' יואל כהן)", "יומנים ורשימות ב-PDF", "יומן החוזר ג'", "רשימות ויומני הגה\"ח ר' יואל כהן מחצרו של הרבי — חלק ג'", [], 0, "https://files.anash.org/uploads/2022/08/%D7%99%D7%95%D7%9E%D7%9F-%D7%94%D7%97%D7%95%D7%96%D7%A8-%D7%97%D7%9C%D7%A7-%D7%92.pdf", "gdrive"),
     ]
-    for hid, title, vol, sec, sub, yrs, yn, url in printed_seforim:
+    for hid, title, vol, sec, sub, yrs, yn, url, src_name in printed_seforim:
         decs = [year_to_decade(yn)] if yn else []
         unified.append({
             "id": hid, "t": title,
-            "cat": "ספרים וכתבים (PDF)", "r": "", "b": "ספרי ר' יואל (HebrewBooks)",
+            "cat": "ספרים וכתבים (PDF)", "r": "", "b": "ספרי ר' יואל (HebrewBooks)" if src_name == "hebrewbooks" else "יומנים ורשימות (PDF)",
             "v": vol, "sec": sec, "ser": vol, "ts": "", "gid": f"hb_{vol}", "ord": 10,
             "sub": sub, "l": ["he"], "f": ["pdf"], "y": yrs, "yn": yn, "decs": decs, "p": "", "d": 0,
-            "src": "hebrewbooks", "pd": url, "pg": url,
+            "src": src_name, "pd": url, "pg": url,
         })
 
     # --------------------------------------------------------------------------
@@ -1924,6 +2007,27 @@ def build():
                             ma = 'החודש הזה'
                     else:
                         ma = canon_h66_maamar(it.get("ser", "").replace("Google Drive: ", "") or vname)
+            elif src == "otzer":
+                raw_oz = re.sub(r'^המשך תרס["\'\u05f4\u05f3]?ו\s*(?:ד["\'\u05f4\u05f3]?ה\s*)?', '', it.get("sec", "") or t).strip()
+                oz_map = {
+                    'ושבתה הארץ': "כי תבואו וגו' ושבתה",
+                    'ויולך': "ויולך ה'",
+                    'אז ישיר': 'אז ישיר ישראל',
+                    'כי עמך': 'כי עמך מקור חיים',
+                    'החודש': 'החודש הזה',
+                    'כל השונה תרס"ז': 'כל השונה הלכות',
+                    'בסוכות תשבו תרס"ז': 'בסוכות תשבו - ביום השמיני (תרס"ז)',
+                    'תקעו תרס"ז': 'תקעו בחודש (תרס"ז)',
+                    'אנכי תרס"ז': "אנכי ה' אלקיך (תרס\"ז)",
+                    'בשעה שהקדימו תרס"ז': 'בשעה שהקדימו (תרס"ז)',
+                    'פנים בפנים תרס"ז': 'פנים בפנים (תרס"ז)',
+                    'קדש ישראל תרס"ח': "קדש ישראל לה' (תרס\"ח)",
+                    'היושבת בגנים תרס"ז': 'היושבת בגנים (תרס"ז)',
+                }
+                ma = oz_map.get(raw_oz, canon_h66_maamar(raw_oz))
+                if ma:
+                    it["v"] = ma
+                    it["sec"] = ma
             if ma:
                 it["ma"] = ma
                 if mas:

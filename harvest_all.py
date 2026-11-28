@@ -134,10 +134,11 @@ def harvest_podcasts():
             return data
 
     feeds = [
-        ("podcast_chazara", "חזרות על התוועדויות הרבי (Chazara - R' Yoel Kahn)", "yi", "https://anchor.fm/s/da801cec/podcast/rss"),
-        ("podcast_tanya", "שיעורי תניא בעברית | הרב יואל כהן", "he", "https://anchor.fm/s/d53b97d4/podcast/rss"),
-        ("podcast_study", "Study Chassidus with Rabbi Yoel Kahn", "en_yi", "https://anchor.fm/s/45ba83a4/podcast/rss"),
-        ("podcast_fabrenguen", "התוועדויות ר' יואל כהן - עברית", "he", "https://anchor.fm/s/67553a2c/podcast/rss"),
+        ("podcast_chazara", "חזרות על התוועדויות הרבי (Chazara - R' Yoel Kahn)", "yi", "https://anchor.fm/s/da801cec/podcast/rss", None),
+        ("podcast_tanya", "שיעורי תניא בעברית | הרב יואל כהן", "he", "https://anchor.fm/s/d53b97d4/podcast/rss", None),
+        ("podcast_study", "Study Chassidus with Rabbi Yoel Kahn", "en_yi", "https://anchor.fm/s/45ba83a4/podcast/rss", None),
+        ("podcast_fabrenguen", "התוועדויות ר' יואל כהן - עברית", "he", "https://anchor.fm/s/67553a2c/podcast/rss", None),
+        ("podcast_fabrenguen", "סדר דא\"ח 770 — שיעורי הרב יואל כהן", "he", "https://anchor.fm/s/eb85baec/podcast/rss", "יואל כהן"),
     ]
     all_eps = []
     ns = {"itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd"}
@@ -155,16 +156,18 @@ def harvest_podcasts():
             return parts[0]*60 + parts[1]
         return 0
 
-    for src_key, feed_name, lang, url in feeds:
+    for src_key, feed_name, lang, url, req_kw in feeds:
         try:
             xml_txt = fetch(url)
             root = ET.fromstring(xml_txt)
             items = root.findall("./channel/item")
-            print(f"[Podcasts] {feed_name}: {len(items)} episodes")
+            kept = 0
             for idx, it in enumerate(items):
                 title = (it.findtext("title") or "").strip()
                 desc = re.sub(r"<[^>]+>", " ", it.findtext("description") or "").strip()
                 desc = html_lib.unescape(re.sub(r"\s+", " ", desc))
+                if req_kw and req_kw not in title and req_kw not in desc:
+                    continue
                 pub = it.findtext("pubDate") or ""
                 link = it.findtext("link") or ""
                 enc = it.find("enclosure")
@@ -182,6 +185,8 @@ def harvest_podcasts():
                     "duration": dur,
                     "idx": idx,
                 })
+                kept += 1
+            print(f"[Podcasts] {feed_name}: {kept} episodes")
         except Exception as e:
             print(f"[Podcasts] ERR {src_key}: {e}")
 
@@ -518,10 +523,16 @@ def harvest_youtube_sinun():
     print("[YouTube] Crawling Sinun770 Reb Yoel channel & YouTube playlists...")
     yt_map = {}  # videoId -> item
 
-    # A. YouTube Playlist Feeds
+    # A. YouTube Playlist & Channel Feeds
     playlists = [
         ("PLSPKgUP5UiIq2n_aXB0NG5TXEPXsUvmMS", "נאומי ר' יואל כהן תנש\"א - תשנ\"ד", "yi"),
         ("PLnDn_AIZad-sSIf-a_yhCRNtRSeha20ba", "התוועדויות ושיעורים — הרב יואל כהן", "he"),
+        ("PLm09RSUFU4CezIuJZDDkFgGfS8AehmOxf", "חזרות על התוועדויות הרבי — תשמ\"א–תשמ\"ב (YouTube)", "yi"),
+        ("PLm09RSUFU4CcluICUfW49iRHqSHGq223t", "חזרות על התוועדויות הרבי — תשמ\"ג–תשמ\"ה (YouTube)", "yi"),
+    ]
+    channel_feeds = [
+        ("UCXLHkspz27EL3VTH4KJPZ4A", "חזרות על התוועדויות הרבי — תש\"מ–תשמ\"ה (YouTube)", "yi"),
+        ("UCHNCfybOXvA1N3P1B1Eyg-A", "מאמרי חסידות ביוטיוב (אידיש)", "yi"),
     ]
     ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
     for pl_id, pl_name, lang in playlists:
@@ -542,18 +553,42 @@ def harvest_youtube_sinun():
         except Exception as e:
             print(f"  [YT] playlist {pl_id} err: {e}")
 
-    # B. Sinun770 channel pages (UCHNCfybOXvA1N3P1B1Eyg-A - Reb Yoel Kahn Mamarim Yiddish)
+    for ch_id, ch_name, lang in channel_feeds:
+        try:
+            xml_txt = fetch(f"https://www.youtube.com/feeds/videos.xml?channel_id={ch_id}")
+            root = ET.fromstring(xml_txt)
+            for e in root.findall("a:entry", namespaces=ns):
+                vid = e.findtext("yt:videoId", namespaces=ns)
+                title = e.findtext("a:title", namespaces=ns) or ""
+                if vid and vid not in yt_map:
+                    yt_map[vid] = {
+                        "videoId": vid,
+                        "title": title.strip(),
+                        "series": ch_name,
+                        "lang": lang,
+                        "url": f"https://www.youtube.com/watch?v={vid}",
+                    }
+        except Exception as e:
+            print(f"  [YT] channel {ch_id} err: {e}")
+
+    # B. Sinun770 channel pages (all pages until 404/empty)
     post_links = []
-    for p in [1, 2, 3]:
+    seen_sinun_urls = set()
+    for p in range(1, 25):
         u = "https://sinun770.org/author/UCHNCfybOXvA1N3P1B1Eyg-A/" if p == 1 else f"https://sinun770.org/author/UCHNCfybOXvA1N3P1B1Eyg-A/page/{p}/"
         try:
             sn = fetch(u)
+            found_any = False
             for art in re.findall(r'<article[^>]*>.*?</article>', sn, re.S):
                 t_m = re.search(r'<h[1-4][^>]*>(.*?)</h[1-4]>', art, re.S)
                 lnk_m = re.search(r'href=["\'](https://sinun770\.org/[^"\']+)["\']', art)
-                if lnk_m:
+                if lnk_m and lnk_m.group(1) not in seen_sinun_urls:
+                    seen_sinun_urls.add(lnk_m.group(1))
+                    found_any = True
                     title = html_lib.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t_m.group(1))).strip()) if t_m else ""
                     post_links.append((lnk_m.group(1), title))
+            if not found_any:
+                break
         except Exception:
             break
 
@@ -614,7 +649,7 @@ def harvest_youtube_sinun():
     return results
 
 # ==============================================================================
-# 8. OTZER HACHASSIDUS (Initial public browseFilter items from Reb Yoel page)
+# 8. OTZER HACHASSIDUS (Presenter page + all public taxonomy pages for Reb Yoel)
 # ==============================================================================
 def harvest_otzer():
     cache_file = os.path.join(CACHE_DIR, "otzer.json")
@@ -624,31 +659,78 @@ def harvest_otzer():
             print(f"[Otzer] Loaded {len(data)} cached items")
             return data
 
-    print("[Otzer] Fetching public Reb Yoel Kahn page...")
-    html = fetch("https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/")
-    m = re.search(r'var\s+browseFilter\s*=\s*(\{.*?\});\s*</script>', html, re.S)
-    if not m:
-        m = re.search(r'var\s+browseFilter\s*=\s*(\{.*?\});', html, re.S)
-    items = []
-    if m:
+    print("[Otzer] Fetching Reb Yoel Kahn presenter page & taxonomy terms...")
+    pres_url = "https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/"
+    html = fetch(pres_url, extra_headers={"Accept": "text/html,application/xhtml+xml,*/*"})
+
+    raw_by_id = {}
+    def collect_bf(page_html, require_presenter=True):
+        m = re.search(r'var\s+browseFilter\s*=\s*(\{.*?\});\s*</script>', page_html, re.S)
+        if not m:
+            m = re.search(r'var\s+browseFilter\s*=\s*(\{.*?\});', page_html, re.S)
+        if not m:
+            return
         bf = json.loads(m.group(1))
-        data_dict = bf.get("data", {})
-        for pid, obj in data_dict.items():
-            src = obj.get("src", "")
-            if src.startswith("//"):
-                src = "https:" + src
-            items.append({
-                "id": pid,
-                "title": html_lib.unescape(obj.get("display_title", "").strip()),
-                "src": src,
-                "length": obj.get("length", ""),
-                "attachment": obj.get("attachment", ""),
-                "oz_lang": obj.get("oz_lang", {}),
-                "oz_topic": obj.get("oz_topic", {}),
-                "oz_subject": obj.get("oz_subject", {}),
-                "oz_litwork": obj.get("oz_litwork", {}),
-                "courtesy": (obj.get("courtesy") or {}).get("courtesy", ""),
-            })
+        for pid, obj in (bf.get("data") or {}).items():
+            pres = obj.get("oz_presenter") or {}
+            if require_presenter and "763" not in pres and "יואל" not in json.dumps(pres, ensure_ascii=False):
+                continue
+            raw_by_id[str(pid)] = obj
+
+    collect_bf(html, require_presenter=False)
+
+    tax_urls = set()
+    for u in re.findall(r'href=["\'](https://otzerhachassidus\.com/[^"\'#?]+)["\']', html):
+        du = urllib.parse.unquote(u)
+        if any(p in du for p in ["/ספר/", "/נושא/", "/מדור/", "/שפה/"]):
+            tax_urls.add(u)
+
+    def fetch_tax(u):
+        try:
+            return fetch(u, extra_headers={"Accept": "text/html,application/xhtml+xml,*/*"}, timeout=20, retries=1)
+        except Exception:
+            return ""
+
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for th in ex.map(fetch_tax, sorted(tax_urls)):
+            if th:
+                collect_bf(th, require_presenter=True)
+
+    # Second pass on sub-taxonomy slugs referenced inside recovered items
+    sub_urls = set()
+    for obj in raw_by_id.values():
+        for tax, pref in [("oz_litwork", "ספר"), ("oz_topic", "נושא"), ("oz_subject", "מדור")]:
+            for slugs in (obj.get(tax) or {}).values():
+                if isinstance(slugs, dict):
+                    for s in slugs:
+                        cand = f"https://otzerhachassidus.com/{pref}/{s}/"
+                        if cand not in tax_urls:
+                            sub_urls.add(cand)
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for th in ex.map(fetch_tax, sorted(sub_urls)):
+            if th:
+                collect_bf(th, require_presenter=True)
+
+    items = []
+    for pid, obj in raw_by_id.items():
+        src = obj.get("src", "")
+        if src.startswith("//"):
+            src = "https:" + src
+        att = obj.get("attachment", "")
+        if att.startswith("//"):
+            att = "https:" + att
+        items.append({
+            "id": pid,
+            "title": html_lib.unescape((obj.get("display_title") or "").strip()),
+            "src": src,
+            "length": obj.get("length", ""),
+            "attachment": att,
+            "oz_lang": obj.get("oz_lang", {}),
+            "oz_topic": obj.get("oz_topic", {}),
+            "oz_subject": obj.get("oz_subject", {}),
+            "oz_litwork": obj.get("oz_litwork", {}),
+            "courtesy": (obj.get("courtesy") or {}).get("courtesy", "") if isinstance(obj.get("courtesy"), dict) else "",
+        })
     with open(cache_file, "w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False)
     print(f"[Otzer] Harvested {len(items)} public items (out of 665 on Otzer HaChassidus)!")
