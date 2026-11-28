@@ -1,20 +1,17 @@
 # אוצר שיעורי ר' יואל (הגה"ח רבי יואל כהן ע"ה)
 
-אתר סטטי מהיר המאחד אינדקס מטה-דאטה של **9,134 שיעורים, חזרות, התוועדויות, ספרי ר' יואל וחוברות לימוד** בתוך **1,488 סדרות רצופות** מ-13 מקורות — **ללא שמירה מקומית של קובצי שמע, וידאו או PDF** (כל המדיה מוזרמת מהשרתים המקוריים בלבד).
+אתר מהיר המאחד אינדקס מטה-דאטה של **9,786 שיעורים, חזרות, התוועדויות, ספרי ר' יואל וחוברות לימוד** בתוך **1,541 סדרות רצופות** — **ללא שמירה מקומית של קובצי שמע, וידאו או PDF** (כל המדיה מוזרמת מהשרתים המקוריים בלבד).
 
-## פרסום חינמי לאינטרנט
-1. **GitHub Pages (מומלץ לחינמיות ארוכת-טווח ללא הגבלת תעבורה נוקשה):**
-   - הריפו ב-GitHub: `https://github.com/aba-tordoz/OTZAR-REB-YOEL.git`
-   - דחיפה מתיקיית הפרויקט:
-     ```powershell
-     git remote add origin https://github.com/aba-tordoz/OTZAR-REB-YOEL.git
-     git push -u origin main
-     ```
-   - ב-GitHub היכנס ל-**Settings ← Pages ← Source: Deploy from a branch (`main` / `(root)`)** — האתר יעלה לכתובת `https://aba-tordoz.github.io/OTZAR-REB-YOEL/`.
-2. **Netlify Drop (העלאה מיידית בגרירה בדפדפן):**
-   - גרור את תיקיית `dist` אל https://app.netlify.com/drop .
-3. **Cloudflare Pages (חינמי עם רוחב פס ללא הגבלה):**
-   - הרץ `npx wrangler pages deploy dist --project-name=reb-yoel-archive` והתחבר בחלון הדפדפן שייפתח.
+## פריסה ושדרוג אוטומטי ב-Vercel (מומלץ)
+הפרויקט מוכן לפריסה מיידית ב-Vercel עם [vercel.json](vercel.json) (כללי Edge CDN מהירים לקובצי ה-chunks, רענון מיידי של `index.html` ו-`sw.js` בכל דחיפה, ותמיכה ב-Serverless API תחת `api/`):
 
-## חיבור Google Form לשליחת משוב ומאגרים
-פתח את הקובץ `config.js` והדבק את הקישור ל-Google Form שיצרת ב-`googleFormArchiveUrl` ו-`googleFormFeedbackUrl`.
+1. היכנס ל-[Vercel Import](https://vercel.com/new/import?s=https://github.com/aba-tordoz/OTZAR-REB-YOEL) והתחבר עם חשבון ה-GitHub של הריפו (`aba-tordoz/OTZAR-REB-YOEL`).
+2. השאר את **Framework Preset** על `Other` (או ללא build command) ולחץ **Deploy**.
+3. מרגע החיבור:
+   - כל `git push` ל-`main` ישדרג את האתר החי תוך שניות בכתובת ה-Vercel (ועם דומיין מותאם אישית אם תרצה).
+   - כל ענף/בדיקה מקבל כתובת Preview נפרדת (`Preview Deployments`) לפני העלאה לפרודקשן.
+   - קיימת נקודת פתיחה לשרת/API אמיתי תחת `api/health.js` (לשדרוגים עתידיים כמו שמירת טפסים, חיפוש שרת או סנכרון מקורות אוטומטי).
+
+## פיתוח ובנייה מקומית
+- עדכון נתוני המאגרים: `python build_site_data.py`
+- בדיקה מקומית: הפעל שרת מקומי מתוך תיקיית הפרויקט (`python -m http.server`) וגלוש ל-`http://localhost:8000/`.
