@@ -292,13 +292,11 @@
   }
 
   function bookHasMultiMaamar(bookPool) {
-    const gidsMa = new Map();
+    const distinctMas = new Set();
     for (const x of bookPool) {
       if (!x.ma) continue;
-      let s = gidsMa.get(x.gid);
-      if (!s) { s = new Set(); gidsMa.set(x.gid, s); }
-      for (const m of (x.mas || [x.ma])) s.add(m);
-      if (s.size >= 2) return true;
+      for (const m of (x.mas || [x.ma])) distinctMas.add(m);
+      if (distinctMas.size >= 2) return true;
     }
     return false;
   }
@@ -1293,7 +1291,7 @@
         bookPool.forEach((x) => {
           const ms = x.mas || [x.ma || x.v || "כללי"];
           ms.forEach((m) => {
-            if (!maMap.has(m)) maMap.set(m, { cnt: 0, gids: new Set(), minOrd: 9999 });
+            if (!maMap.has(m)) maMap.set(m, { cnt: 0, gids: new Set(), minOrd: 9999999 });
             const info = maMap.get(m);
             info.cnt++;
             info.gids.add(x.gid);
@@ -1306,7 +1304,7 @@
           const ka = drillSortKey(a), kb = drillSortKey(b);
           return ka !== kb ? ka.localeCompare(kb, "en") : a.localeCompare(b, "he");
         });
-        renderBookModeTools(maKeys.length > 6, "סנן לפי שם מאמר (לדוג' ביום השמיני, החודש, כי עמך)...");
+        renderBookModeTools(maKeys.length > 6, "סנן לפי שם מאמר (לדוג' באתי לגני, פדה בשלום, כי עמך)...");
 
         el.browseStepKicker.textContent = `שלב 4 — ${br.b} (לפי מאמר)`;
         el.browseStepTitle.textContent = "בחר מאמר לצפייה בכל הסדרות עליו";
@@ -1486,7 +1484,7 @@
     const br = state.browse;
     el.browseStepTools.innerHTML = `
       <div class="tanya-mode-switch">
-        <button type="button" class="tm-btn ${br.bookMode === "vol" ? "active" : ""}" data-bmode="vol">📚 לפי סדרות / חבילות</button>
+        <button type="button" class="tm-btn ${br.bookMode === "vol" ? "active" : ""}" data-bmode="vol">📚 לפי חלקים / חבילות</button>
         <button type="button" class="tm-btn ${br.bookMode === "maamar" ? "active" : ""}" data-bmode="maamar">📑 לפי מאמר (מחולק לפי סדרות)</button>
       </div>`;
     if (showFilter) attachStageFilterInput(placeholder);

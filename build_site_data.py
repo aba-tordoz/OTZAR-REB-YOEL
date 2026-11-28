@@ -574,21 +574,78 @@ GD_MAAMAR_TRANSLIT = [
     ("v’chazaktah", "וחזקת והיית לאיש"),
     ("v'isha achas", "ואשה אחת"),
     ("vaeirah el avraham", "וארא אל אברהם"),
+    ("vaera 5735", "וארא אל אברהם"),
+    ("vaera", "וארא אל אברהם"),
     ("vayedaber elokim", "וידבר אלקים"),
     ("vayoimer...avrohom", "ויאמר ה' אל אברם"),
     ("vayatzay yakov", "ויצא יעקב"),
     ("ve'dovid avdi", "ודוד עבדי"),
+    ("v’david avdi", "ודוד עבדי"),
+    ("veavdi david", "ודוד עבדי"),
     ("ve'eleh hamishpotim", "ואלה המשפטים"),
+    ("v’eileh hamishpatim", "ואלה המשפטים"),
     ("vehaya eikev", "והי' עקב"),
     ("vehinei parach", "והנה פרח מטה אהרן"),
     ("venachah alav", "ונחה עליו"),
     ("vi'atah birachemchah", "ועתה ברחמיך הרבים"),
+    ("v’atah berachamechah", "ועתה ברחמיך הרבים"),
     ("yehi..elkeinu", "יהי ה' אלקינו עמנו"),
+    ("yehi havaye", "יהי ה' אלקינו עמנו"),
     ("yivchar lanu", "יבחר לנו"),
     ("yom tov shel rosh hashana", "יום טוב של ראש השנה"),
     ("zeh hayom", "זה היום עשה ה'"),
     ("zos chukas", "זאת חוקת התורה"),
     ("b’yom ashtei asar", "ביום עשתי עשר יום"),
+    ("atah horeisa", "אתה הראית לדעת"),
+    ("atah echad", "אתה אחד"),
+    ("beha’alaschah", "בהעלותך את הנרות"),
+    ("beha’alosechah", "בהעלותך את הנרות"),
+    ("behaalosecha", "בהעלותך את הנרות"),
+    ("eileh pikudei", "אלה פקודי"),
+    ("eileh toldos", "אלה תולדות נח"),
+    ("gal einay", "גל עיני"),
+    ("habaim yashreish", "הבאים ישרש יעקב"),
+    ("hasam nafshainu", "השם נפשנו בחיים"),
+    ("hashamayim kisi", "השמים כסאי"),
+    ("hashkifah", "השקיפה"),
+    ("kedoshim tihiyu", "קדושים תהיו"),
+    ("keitz sam lachoshech", "קץ שם לחושך"),
+    ("ki sisah", "כי תשא"),
+    ("ki yishalchah", "כי ישאלך בנך"),
+    ("kumi ori", "קומי אורי"),
+    ("lecha amar libi", "לך אמר לבי"),
+    ("lehavin ..techiyas", "להבין ענין תחיית המתים"),
+    ("lehavin inyan neiros", "להבין ענין נרות חנוכה"),
+    ("lehavin inyan pesach", "להבין ענין פסח שני"),
+    ("lo hoyu yomim", "לא היו ימים טובים"),
+    ("machar chodesh", "ויאמר לו יהונתן מחר חודש"),
+    ("vayomer machar chodesh", "ויאמר לו יהונתן מחר חודש"),
+    ("rani vesimchi", "רני ושמחי בת ציון"),
+    ("torah tzivah", "תורה צוה לנו משה"),
+    ("tzion bemishpot", "ציון במשפט תפדה"),
+    ("tzion bemishpat", "ציון במשפט תפדה"),
+    ("vaya’anchah", "ויענך וירעיבך"),
+    ("vaya'anchah", "ויענך וירעיבך"),
+    ("vayigash eilav", "ויגש אליו יהודה"),
+    ("vayihiyu chayai sarah", "ויהיו חיי שרה"),
+    ("vayihiyu chayei sarah", "ויהיו חיי שרה"),
+    ("vayikrah moishe", "ויקרא משה"),
+    ("vehayah bayom hahu", "והיה ביום ההוא יתקע"),
+    ("venikdashti", "ונקדשתי"),
+    ("ve’atah yisroel", "ועתה ישראל"),
+    ("v’atah yisroel", "ועתה ישראל"),
+    ("v'atah yisroel", "ועתה ישראל"),
+    ("v’avraham zakein", "ואברהם זקן"),
+    ("vechozakta", "וחזקת והיית לאיש"),
+    ("vechozokto", "וחזקת והיית לאיש"),
+    ("v’isha achas", "ואשה אחת"),
+    ("v’yiten lechah", "ויתן לך"),
+    ("amar reb oishiya", "אמר רב אושעיא"),
+    ("gan naul", "גן נעול"),
+    ("shir hamalos ledovid", "שיר המעלות הנה מה טוב"),
+    ("asarah sheyoshvin", "עשרה שיושבין"),
+    ("asher barah", "אשר ברא"),
+    ("hadren yartzeit", "הדרן (יארצייט)"),
 ]
 
 def translate_maamar_name(raw, years=None):
@@ -604,6 +661,146 @@ def translate_maamar_name(raw, years=None):
         return f"{heb}{yr_str}"
     cleaned = re.sub(r'\(\s*57\d{2}\s*-?\s*\)|\b57\d{2}\b', '', raw or '').strip(" -_")
     return f"{cleaned}{yr_str}" if yr_str and yr_str not in cleaned else (cleaned or raw)
+
+MELUKAT_MAAMAR_ALIASES = [
+    ("גדול יהיה כבוד הבית", "גדול יהי' כבוד הבית"),
+    ("גדול יהיה", "גדול יהי' כבוד הבית"),
+    ("גדול יהי' כבוד הבית", "גדול יהי' כבוד הבית"),
+    ("גדול יהי", "גדול יהי' כבוד הבית"),
+    ("החודש הזה לכם", "החודש הזה לכם"),
+    ("החודש הזה", "החודש הזה לכם"),
+    ("זאת חוקת התורה", "זאת חוקת התורה"),
+    ("זאת חוקת", "זאת חוקת התורה"),
+    ("והיה עקב תשמעון", "והי' עקב"),
+    ("והיה עקב", "והי' עקב"),
+    ("והי' עקב", "והי' עקב"),
+    ("יו\"ט של ר\"ה", "יום טוב של ראש השנה"),
+    ("יום טוב של ר\"ה", "יום טוב של ראש השנה"),
+    ("יום טוב של ראש השנה", "יום טוב של ראש השנה"),
+    ("זה היום תחלת מעשיך", "זה היום תחלת מעשיך"),
+    ("זה היום תחילת מעשיך", "זה היום תחלת מעשיך"),
+    ("זה היום עשה", "זה היום עשה ה'"),
+    ("זה היום", "זה היום עשה ה'"),
+    ("בשעה שעלה משה למרום", "בשעה שעלה משה"),
+    ("בשעה שעלה משה", "בשעה שעלה משה"),
+    ("ודויד עבדי", "ודוד עבדי"),
+    ("ודוד עבדי", "ודוד עבדי"),
+    ("ויאמר לו יהונתן מחר חודש", "ויאמר לו יהונתן"),
+    ("ויאמר גו' מחר חודש", "ויאמר לו יהונתן"),
+    ("ביום עשתי עשר יום", "ביום עשתי עשר יום"),
+    ("ביום עשתי עשר", "ביום עשתי עשר יום"),
+    ("ונקדשתי בתוך בני ישראל", "ונקדשתי"),
+    ("ויהיו חיי שרה", "ויהיו חיי שרה"),
+    ("מרגלא בפומיה דרבא", "מרגלא בפומי' דרבא"),
+    ("מרגלא בפומיה", "מרגלא בפומי' דרבא"),
+    ("מרגלא בפומי", "מרגלא בפומי' דרבא"),
+    ("רוני ושמחי", "רני ושמחי בת ציון"),
+    ("רני ושמחי בת ציון", "רני ושמחי בת ציון"),
+    ("רני ושמחי", "רני ושמחי בת ציון"),
+    ("להבין עניין נרות חנוכה", "להבין ענין נרות חנוכה"),
+    ("להבין ענין תחיית המתים", "להבין ענין תחיית המתים"),
+    ("להבין עניין תחיית המתים", "להבין ענין תחיית המתים"),
+    ("בבאים ישרש", "הבאים ישרש יעקב"),
+    ("הבאים ישרש", "הבאים ישרש יעקב"),
+    ("לך אמר לבי", "לך אמר לבי"),
+    ("כי ישאלך בנך", "כי ישאלך בנך"),
+    ("שובה ישראל", "שובה ישראל"),
+    ("אתה בחרתנו", "אתה בחרתנו"),
+    ("את ה' האמרת", "את ה' האמרת"),
+    ("יהי ה' אלקינו עמנו", "יהי ה' אלקינו עמנו"),
+    ("ועתה יגדל נא", "ועתה יגדל נא"),
+    ("ואתה יגדל", "ועתה יגדל נא"),
+    ("ואתה ברחמיך הרבים", "ועתה ברחמיך הרבים"),
+    ("ועתה ברחמיך הרבים", "ועתה ברחמיך הרבים"),
+    ("וארא אל אברהם", "וארא אל אברהם"),
+    ("הוי לי בעוזר", "ה' לי בעוזרי"),
+    ("הוי' לי בעוזר", "ה' לי בעוזרי"),
+    ("ארבע ראשי שנים הם", "ארבעה ראשי שנים הם"),
+    ("ונחה עליו רוח הו", "ונחה עליו"),
+    ("על כן קראו לימים", "על כן קראו לימים וכו'"),
+    ("פדה בשלום נפשי הפדיה", "פדה בשלום"),
+]
+
+_UNQUOTED_HEB_YR_MAP = {
+    "תשי": 'תש"י', "תשיא": 'תשי"א', "תשיב": 'תשי"ב', "תשיג": 'תשי"ג', "תשיד": 'תשי"ד',
+    "תשטו": 'תשט"ו', "תשטז": 'תשט"ז', "תשיז": 'תשי"ז', "תשיח": 'תשי"ח', "תשיט": 'תשי"ט',
+    "תשכ": 'תש"כ', "תשכא": 'תשכ"א', "תשכב": 'תשכ"ב', "תשכג": 'תשכ"ג', "תשכד": 'תשכ"ד',
+    "תשכה": 'תשכ"ה', "תשכו": 'תשכ"ו', "תשכז": 'תשכ"ז', "תשכח": 'תשכ"ח', "תשכט": 'תשכ"ט',
+    "תשל": 'תש"ל', "תשלא": 'תשל"א', "תשלב": 'תשל"ב', "תשלג": 'תשל"ג', "תשלד": 'תשל"ד',
+    "תשלה": 'תשל"ה', "תשלו": 'תשל"ו', "תשלז": 'תשל"ז', "תשלח": 'תשל"ח', "תשלט": 'תשל"ט',
+    "תשמ": 'תש"מ', "תשמא": 'תשמ"א', "תשמב": 'תשמ"ב', "תשמג": 'תשמ"ג', "תשמד": 'תשמ"ד',
+    "תשמה": 'תשמ"ה', "תשמו": 'תשמ"ו', "תשמז": 'תשמ"ז', "תשמח": 'תשמ"ח', "תשמט": 'תשמ"ט',
+    "תשנ": 'תש"ן', "תשנא": 'תשנ"א', "תשנב": 'תשנ"ב',
+}
+
+def canon_melukat_maamar(raw, it):
+    """Canonicalize Melukat Maamar name + Hebrew year so all archives merge cleanly."""
+    s = re.sub(r'\s{2,}', ' ', (raw or "").strip())
+    s = re.sub(r'^(?:\d{1,3}[-\s]+(?:[AB]\s+|(?:\d+\s*[-\s]+)?[AB]\s+)|\[\d+\][^\s]*\s*[-—–]?\s*)', '', s, flags=re.I)
+    s = re.sub(r'^(?:ספר המאמרים מלוקט|ספר המאמרים|מאמר מלוקט|מאמר הרבי|מאמר לשבועות|מאמר ליט כסלו|מאמר ד"?ה|מאמר)\s*', '', s).strip()
+    s = re.sub(r'^(?:ל?(?:פורים|י"?ט\s*כסלו|יט\s*כסלו|י"?ב\s*תמוז|ליב\s*תמוז|לטו\s*בשבט|ט"?ו\s*בשבט|חנוכה|שבועות|ר"?ה)|תש[א-ת]["\'\u05f4]?[א-ת]?)\s+(?:ד["\'\u05f4]?ה|דה)\s+', '', s).strip()
+    s = re.sub(r'^(?:ד["\'\u05f4\u05f3]{1,2}ה|דה)\s+', '', s).strip()
+    s = re.sub(r'\s+(?:חלק\s+[א-ו][\'\u05f3]?|הרב\s+(?:יואל\s+)?כהן).*$', '', s).strip()
+    s = re.sub(r'\s*--\s*(?:Class\s*\d+|All Classes.*|Part\s*\d+)$', '', s, flags=re.I).strip()
+    s = re.sub(r'\s*\((?:לגירסא|לעיונא|הא\'|פרט|שיעור|לשמיעה בלבד|כ\s+אב|יא\s+ניסן)[^)]*\)\s*', ' ', s).strip()
+    s = re.sub(r'\s+(?:כ\s+אב|יא\s+ניסן)\b', '', s).strip()
+    s = s.replace("''", '"').replace("”", '"').replace("“", '"')
+    # Fix common Hebrew year typos before extracting/formatting
+    s = s.replace('תשד"מ', 'תשמ"ד').replace('תשדמ', 'תשמ"ד')
+    s = s.replace('תנש"א', 'תשנ"א').replace('תנשא', 'תשנ"א')
+    s = s.replace('תשח"י', 'תשי"ח').replace('תשחי', 'תשי"ח')
+    s = re.sub(r'\s*\(([^)]+)\)\s*$', lambda m: f' - {m.group(1)}' if any(ch in m.group(1) for ch in ('תש', 'תר')) else f' ({m.group(1)})', s)
+    yrs = extract_years(s)[0] or it.get("y") or extract_years(it.get("t", ""))[0]
+    yn = extract_years(s)[1] or it.get("yn") or extract_years(it.get("t", ""))[1]
+    norm_yrs = []
+    for y in (yrs or []):
+        y2 = y.replace('תשד"מ', 'תשמ"ד').replace('תנש"א', 'תשנ"א').replace('תשח"י', 'תשי"ח')
+        y_num = extract_years(y2)[1]
+        if y_num and 5710 <= y_num <= 5764:
+            norm_yrs.append(y2)
+    if not norm_yrs:
+        for tok in re.findall(r'\b(תש[א-ת]{1,2})\b', f"{s} {it.get('t', '')}"):
+            if tok in _UNQUOTED_HEB_YR_MAP:
+                norm_yrs = [_UNQUOTED_HEB_YR_MAP[tok]]
+                break
+    # Remove English translit if present and map to Hebrew
+    low = s.lower()
+    base = ""
+    if any('a' <= ch <= 'z' for ch in low):
+        for k, v in GD_MAAMAR_TRANSLIT:
+            if k in low:
+                base = v
+                break
+    if not base:
+        base = re.sub(r'\s*[-–]\s*(?:ת[שר][א-ת]["\'\u05f4]?[א-ת]?(?:\s*/\s*\d{4})?|\d{4})\s*$', '', s).strip()
+        base = re.sub(r'\s+\bת[שר][א-ת]["\'\u05f4][א-ת]{0,2}\b\s*$', '', base).strip()
+        base = re.sub(r'\s+\b\d{4}(?:\s*-\s*\d{4})?\b\s*$', '', base).strip()
+        toks = base.split()
+        if len(toks) > 1 and toks[-1] in _UNQUOTED_HEB_YR_MAP:
+            base = " ".join(toks[:-1])
+    base = re.sub(r'\s{2,}', ' ', base).strip(" -–.,")
+    for k, canon_b in MELUKAT_MAAMAR_ALIASES:
+        if k in base:
+            base = canon_b
+            break
+    if not base or base in ("כללי", "מאמרים"):
+        base = it.get("p") or "מאמרים מלוקטים — כללי"
+    yr_str = ""
+    if norm_yrs:
+        yr_str = f" - {norm_yrs[-1]}"
+    return f"{base}{yr_str}" if (yr_str and norm_yrs[-1] not in base) else base
+
+def calc_maamar_month_offset(ma_name, parsha=""):
+    s = f"{ma_name} {parsha}"
+    if any(k in s for k in ["אתה הראית", "תשרי", "ראש השנה", "יו\"ט", "שובה", "כי תשא", "סוכות", "ולקחתם", "בסוכות", "בראשית", "נח"]): return 10
+    if any(k in s for k in ["פדה בשלום", "לך לך", "וירא", "חיי שרה", "תולדות", "ויצא", "וישלח", "חשון", "מרגלא"]): return 20
+    if any(k in s for k in ["כסלו", "חנוכה", "נר חנוכה", "ונחה עליו", "וישב", "מקץ", "ויגש", "ויחי"]): return 30
+    if any(k in s for k in ["באתי לגני", "שבט", "וארא", "בא", "בשלח", "יתרו", "משפטים", "תרומה", "תצוה", "אלה המשפטים"]): return 40
+    if any(k in s for k in ["זכור", "פורים", "בלילה ההוא", "על כן קראו", "החודש", "פסח", "מצה", "ניסן", "תזריע", "מצורע", "אחרי", "קדושים"]): return 50
+    if any(k in s for k in ["אייר", "פסח שני", "אמור", "בהר", "בחוקותי", "סיון", "שבועות", "בחודש השלישי", "במדבר", "נשא", "בהעלותך", "שלח", "קרח"]): return 60
+    if any(k in s for k in ["תמוז", "חוקת", "בלק", "פנחס", "מטות", "מסעי", "כימי צאתך"]): return 70
+    if any(k in s for k in ["אב", "אלול", "אני לדודי", "דברים", "ואתחנן", "עקב", "ראה", "שופטים", "כי תצא", "כי תבא", "נצבים", "וילך", "האזינו", "וזאת הברכה", "ציון במשפט", "זה היום"]): return 80
+    return 50
 
 GD_TZ_MITZVA_MAP = {
     "eved ivri": "דין עבד עברי",
@@ -1056,12 +1253,28 @@ def build():
         elif 'תער"ב' in blob or 'ע"ב' in blob:
             cat, r, b = "ספרים", REBBE_RASHAB, 'המשך תער"ב (ע"ב)'
             vol = stem
-        elif 'רש"ב' in blob:
+        elif 'רש"ב' in blob or "תרנז" in blob or "מוסקבה" in blob:
             cat, r, b = "ספרים", REBBE_RASHAB, 'ספרי המאמרים וקונטרסים'
-            vol = years[0] if years else "מאמרים"
+            if "וידעת" in blob or "תרנז" in blob:
+                years, yn = ['תרנ"ז'], 5657
+                vol = 'ספר המאמרים תרנ"ז'
+                sec = 'וידעת - מאסקאווא (תרנ"ז)'
+            else:
+                yr = years[0] if years else ""
+                vol = f"ספר המאמרים {yr}" if yr else "מאמרים"
         elif 'ריי"צ' in blob:
             cat, r, b = "ספרים", REBBE_RAYYATZ, 'ספרי המאמרים וקונטרסים'
-            vol = years[0] if years else "מאמרים"
+            yr = years[0] if years else ""
+            vol = f"ספר המאמרים {yr}" if yr else "מאמרים"
+        elif "נקודה מלקוטי לוי יצחק" in title or "לקוטי לוי יצחק" in title:
+            cat, b, vol = "סוגיות בחסידות", "מושגים וסוגיות בחסידות", "לקוטי לוי יצחק"
+        elif title.startswith("נקודה ל"):
+            if parsha and parsha in PARSHA_TO_CHUMASH:
+                cat, b, vol = "פרשיות השבוע", PARSHA_TO_CHUMASH[parsha], parsha
+            elif parsha and parsha in HOLIDAY_TO_MONTH:
+                cat, b, vol = "ענינא דיומא", HOLIDAY_TO_MONTH[parsha], parsha
+            else:
+                cat, b, vol = "פרשיות השבוע", "פרשיות כללי", parsha or "כללי"
         elif "מאמר" in title or "ד\"ה" in title or "דה " in title:
             if yn and yn < 5680:
                 cat, r, b = "ספרים", REBBE_RASHAB, 'ספרי המאמרים וקונטרסים'
@@ -1073,7 +1286,12 @@ def build():
                 vol = f"ספר המאמרים {years[0]}" if years else "מאמרים"
             else:
                 cat, r, b = "ספרים", REBBE_LUBAVITCH, 'ספר המאמרים מלוקט'
-                vol = years[0] if years else (PARSHA_TO_CHUMASH.get(parsha, "מאמרים"))
+                if parsha and parsha in HOLIDAY_TO_MONTH:
+                    vol = "לפי מועדי השנה"
+                elif parsha and parsha in PARSHA_TO_CHUMASH:
+                    vol = PARSHA_TO_CHUMASH[parsha]
+                else:
+                    vol = "מאמרים מלוקטים — כללי"
         elif "התוועדות" in blob:
             cat, b = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות"
             vol = HOLIDAY_TO_MONTH.get(parsha, "") or (years[0] if years else "התוועדויות")
@@ -1227,20 +1445,20 @@ def build():
     # 6. YOUTUBE & SINUN770
     # --------------------------------------------------------------------------
     YT_MELUKAT_MAAMARIM = [
-        ("pada beshalom", 'פדה בשלום (תשכ"ו)', "חלק ו'"),
-        ("venacha alav", 'ונחה עליו (תשכ"ה)', "חלק ב'"),
-        ("bachodesh hashlishi", 'בחודש השלישי (תשכ"ט)', "חלק ד'"),
-        ("balaila hahu", 'בלילה ההוא (תשכ"ה)', "חלק ד'"),
-        ("gadol ihie", 'גדול יהיה כבוד הבית (תשכ"ב)', "חלק ד'"),
-        ("baruch sheasa", 'ברוך שעשה נסים (תשט"ו)', "חלק ה'"),
-        ("patach eliahu", 'פתח אליהו (תשט"ו)', "חלק ה'"),
-        ("lehavin inyan nerot", 'להבין ענין נרות חנוכה (תשכ"ו)', "חלק ו'"),
+        ("pada beshalom", 'פדה בשלום (תשכ"ו)', 'מלוקט (מהדורת קה"ת) — חלק ו\''),
+        ("venacha alav", 'ונחה עליו (תשכ"ה)', 'מלוקט (מהדורת קה"ת) — חלק ב\''),
+        ("bachodesh hashlishi", 'בחודש השלישי (תשכ"ט)', 'מלוקט (מהדורת קה"ת) — חלק ד\''),
+        ("balaila hahu", 'בלילה ההוא (תשכ"ה)', 'מלוקט (מהדורת קה"ת) — חלק ד\''),
+        ("gadol ihie", 'גדול יהיה כבוד הבית (תשכ"ב)', 'מלוקט (מהדורת קה"ת) — חלק ד\''),
+        ("baruch sheasa", 'ברוך שעשה נסים (תשט"ו)', 'מלוקט (מהדורת קה"ת) — חלק ה\''),
+        ("patach eliahu", 'פתח אליהו (תשט"ו)', 'מלוקט (מהדורת קה"ת) — חלק ה\''),
+        ("lehavin inyan nerot", 'להבין ענין נרות חנוכה (תשכ"ו)', 'מלוקט (מהדורת קה"ת) — חלק ו\''),
         ("margela bepumei", 'מרגלא בפומיה (תש"מ)', "מאמרים מלוקטים — כללי"),
         ("vele pikudei", 'ואלה פקודי', "מאמרים מלוקטים — כללי"),
-        ("beyom ashtei asar", 'ביום עשתי עשר (תשל"א)', "חלק ג'"),
-        ("vedavid avdi", 'ודויד עבדי (תשל"ב)', "חלק ו'"),
-        ("bati legani", 'באתי לגני (תשל"ב)', "חלק ו'"),
-        ("rani vessimcha", 'רוני ושמחי (תשכ"ז)', "חלק ד'"),
+        ("beyom ashtei asar", 'ביום עשתי עשר (תשל"א)', 'מלוקט (מהדורת קה"ת) — חלק ג\''),
+        ("vedavid avdi", 'ודויד עבדי (תשל"ב)', 'מלוקט (מהדורת קה"ת) — חלק ו\''),
+        ("bati legani", 'באתי לגני (תשל"ב)', 'מלוקט (מהדורת קה"ת) — חלק ו\''),
+        ("rani vessimcha", 'רוני ושמחי (תשכ"ז)', 'מלוקט (מהדורת קה"ת) — חלק ד\''),
     ]
     yts = json.load(open(os.path.join(CACHE_DIR, "youtube.json"), encoding="utf-8"))
     for yt in yts:
@@ -1312,13 +1530,21 @@ def build():
         cat, r, b, vol, sec = "", "", "", "כללי", stem
         if "א חסידיש" in title:
             cat, r, b, vol = "פרשיות השבוע", "", PARSHA_TO_CHUMASH.get(parsha, "פרשיות כללי"), parsha or "כללי"
+        elif "לקוטי שיחות" in blob and ("אגרת התשובה" in blob or "תניא" in blob):
+            cat, r, b = "ספרים", REBBE_LUBAVITCH, "ליקוטי שיחות"
+            vol = extract_ls_chelek_from_text(blob) or "שיחות שונות"
         elif "תניא" in subj_vals or "תניא" in blob or "אגרת התשובה" in blob or "שער היחוד" in blob or "אגרת הקודש" in blob:
             cat, r = "ספרים", REBBE_ZAKEN
             if "שער היחוד" in blob: b = 'תניא — שער היחוד והאמונה'
             elif "אגרת התשובה" in blob: b = 'תניא — אגרת התשובה'
             elif "אגרת הקודש" in blob or "קונטרס אחרון" in blob: b = 'תניא — אגרת הקודש וקונטרס אחרון'
             else: b = 'תניא — לקוטי אמרים'
-            vol = clean_tanya_perek(f"{lit_vals} {title}") or "כללי"
+            if b == 'תניא — לקוטי אמרים' and "חינוך קטן" in blob:
+                vol = "דף השער והקדמה"
+            else:
+                vol = clean_tanya_perek(f"{lit_vals} {title}") or "כללי"
+                if b == 'תניא — אגרת הקודש וקונטרס אחרון' and vol.startswith("סימן "):
+                    vol = "פרק " + vol[len("סימן "):]
             sec = "אוצר החסידות"
         elif "תורה אור" in subj_vals or "לקוטי תורה" in subj_vals or "תורה אור" in blob or "לקוטי תורה" in blob or "ליקוטי תורה" in blob:
             cat, r = "ספרים", REBBE_ZAKEN
@@ -1327,10 +1553,12 @@ def build():
                 vol = PARSHA_TO_CHUMASH.get(parsha, "כללי") if parsha else ("חנוכה ופורים" if any(k in title for k in ["חנוכה", "פורים", "אסתר"]) else "כללי")
             else:
                 b = "לקוטי תורה"
-                if parsha in PARSHA_TO_CHUMASH and PARSHA_TO_CHUMASH[parsha] in ("ספר ויקרא", "ספר במדבר", "ספר דברים"):
+                if "שיר השירים" in blob or "אני לדודי" in title or "שחורה אני" in title or "להבין הטעם" in title:
+                    vol = "שיר השירים"
+                elif parsha in PARSHA_TO_CHUMASH and PARSHA_TO_CHUMASH[parsha] in ("ספר ויקרא", "ספר במדבר", "ספר דברים"):
                     vol = PARSHA_TO_CHUMASH[parsha]
-                elif "שיר השירים" in blob or "אלול" in top_vals or "אני לדודי" in title:
-                    vol = "שיר השירים / אלול"
+                elif "אלול" in top_vals:
+                    vol = "שיר השירים"
                 elif parsha in HOLIDAY_TO_MONTH:
                     vol = "ימים טובים — מועדים"
                 elif parsha in PARSHA_TO_CHUMASH:
@@ -1340,28 +1568,51 @@ def build():
                     vol = "כללי"
         elif "דרך מצותיך" in subj_vals or "דרך מצותיך" in blob or "דרך מצוותיך" in blob:
             cat, r, b = "ספרים", REBBE_ZZ, "דרך מצותיך"
-            vol = re.sub(r'דרך מצוו?תיך', '', lit_vals).strip() or "מצוות ונושאים"
+            raw_dm = re.sub(r'דרך מצוו?תיך', '', lit_vals).strip()
+            OZ_DM_MAP = [
+                ("אחדות", "אחדות ה'"), ("מילה", "מילה"), ("ציצית", "ציצית"), ("עמלק", "זכירת ומחיית עמלק"),
+                ("אמה העברי", "יעוד ופדיון אמה העבריה"), ("מצורע", "תגלחת המצורע"), ("האמנת", "האמנת אלקות"),
+                ("שאור", "השבתת חמץ ואכילת מצה"), ("מצה", "השבתת חמץ ואכילת מצה"), ("עבד עברי", "דין עבד עברי"),
+                ("מינוי מלך", "מינוי מלך"), ("אהבת ישראל", "אהבת ישראל"), ("תפלה", "שרש מצות התפלה"),
+            ]
+            vol = next((canon for k, canon in OZ_DM_MAP if k in blob), raw_dm or "מצוות ונושאים")
         elif 'תרס"ו' in blob or "תרס''ו" in blob or "תרסו" in blob:
             cat, r, b = "ספרים", REBBE_RASHAB, 'המשך תרס"ו (ס"ו)'
             vol = stem
         elif 'תער"ב' in blob or "תער''ב" in blob or "תערב" in blob:
             cat, r, b = "ספרים", REBBE_RASHAB, 'המשך תער"ב (ע"ב)'
-            vol = years[0] if years else "המשך תער\"ב"
+            OZ_72_MAP = [
+                ("אתם נצבים", "אתם נצבים"), ("ביום השמיני", "ביום השמיני עצרת"),
+                ("ואלה שמות", 'ואלה שמות העת"ר - וידבר אלקים העת"ר'), ("וידבר אלקים", 'ואלה שמות העת"ר - וידבר אלקים העת"ר'),
+                ("ויגש", 'ויגש - העת"ר'), ("ועתה ישראל", "ועתה ישראל"), ("יהודה אתה", 'יהודה אתה - העת"ר'),
+                ("כי תבא", "כי תבא"), ("כי תצא", "כי תצא"), ("מצה זו", "מצה זו"), ("שופטים", "שופטים"),
+            ]
+            vol = next((canon for k, canon in OZ_72_MAP if k in blob), 'כללי (ע"ב)')
+            sec = vol
         elif "רש\"ב" in blob or any(y and 5640 <= y <= 5680 for y in [yn]):
             cat, r, b = "ספרים", REBBE_RASHAB, 'ספרי המאמרים וקונטרסים'
-            vol = years[0] if years else "מאמרים"
-        elif 'ריי"צ' in blob or 'מהריי"צ' in blob or any(y and 5681 <= y <= 5709 for y in [yn]):
+            yr = 'עת"ר' if (years and years[0] == 'תר"ע') else (years[0] if years else "")
+            vol = f"ספר המאמרים {yr}" if yr else "מאמרים"
+        elif 'ריי"צ' in blob or 'מהריי"צ' in blob or any(y and 5681 <= y <= 5709 for y in [yn]) or ("באתי לגני" in blob and yn == 5710):
             cat, r, b = "ספרים", REBBE_RAYYATZ, 'ספרי המאמרים וקונטרסים'
-            vol = years[0] if years else "מאמרים"
+            vol = f"ספר המאמרים {years[0]}" if years else "מאמרים"
+            if "באתי לגני" in blob and yn == 5710:
+                sec = 'באתי לגני (תש"י)'
         elif "קונטרס" in subj_vals or "קונטרס" in blob:
             cat, r, b = "ספרים", REBBE_LUBAVITCH, "קונטרסים"
             vol = "קונטרס ענינה של תורת החסידות" if "ענינה" in blob else (lit_vals or "קונטרסים")
             sec = vol
+        elif "הדרן" in blob:
+            cat, r, b = "ספרים", REBBE_LUBAVITCH, "הדרנים"
+            if "רמב" in blob:
+                vol = 'הדרנים על הרמב"ם'
+            elif "ש\"ס" in blob or "מסכת" in blob or "ברכות" in blob:
+                vol = 'הדרנים על הש"ס'
+            else:
+                vol = "הדרנים"
         elif "שיחות" in subj_vals or "לקוטי שיחות" in blob or "ליקוטי שיחות" in blob:
             cat, r, b = "ספרים", REBBE_LUBAVITCH, "ליקוטי שיחות"
             vol = extract_ls_chelek_from_text(blob) or (lit_vals if "חלק" in lit_vals else "") or (PARSHA_TO_CHUMASH.get(parsha, "שיחות שונות") if parsha else "שיחות שונות")
-        elif "הדרן" in blob:
-            cat, r, b, vol = "ספרים", REBBE_LUBAVITCH, "הדרנים", "הדרנים"
         elif "פרשה ומועדים" in subj_vals and "מלוקט" not in blob:
             if parsha in HOLIDAY_TO_MONTH:
                 cat, r, b, vol = "ענינא דיומא", "", HOLIDAY_TO_MONTH[parsha], parsha
@@ -1373,12 +1624,16 @@ def build():
             cat, r, b, vol = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", top_vals or "כללי"
         elif "מאמרים" in subj_vals or "מלוקט" in blob or "ספר המאמרים" in blob:
             cat, r, b = "ספרים", REBBE_LUBAVITCH, 'ספר המאמרים מלוקט'
-            if parsha in HOLIDAY_TO_MONTH:
+            m_hk = re.search(r'(חלק\s+[א-ו][\'\u05f3]?)', lit_vals)
+            if m_hk:
+                hk = m_hk.group(1) if m_hk.group(1).endswith(("'", "\u05f3")) else m_hk.group(1) + "'"
+                vol = f'מלוקט (מהדורת קה"ת) — {hk}'
+            elif parsha in HOLIDAY_TO_MONTH:
                 vol = "לפי מועדי השנה"
             elif parsha in PARSHA_TO_CHUMASH:
                 vol = PARSHA_TO_CHUMASH[parsha]
             else:
-                vol = years[0] if years else "מאמרים מלוקטים — כללי"
+                vol = "מאמרים מלוקטים — כללי"
         elif parsha in HOLIDAY_TO_MONTH:
             cat, r, b, vol = "ענינא דיומא", "", HOLIDAY_TO_MONTH[parsha], parsha
         elif parsha in PARSHA_TO_CHUMASH:
@@ -1500,12 +1755,12 @@ def build():
                 if "likutei torah" in p1:
                     b = 'לקוטי תורה'
                     raw_m = (path[2] if len(path) > 2 else "").lower()
-                    if "ani lidodi" in raw_m: vol, sec = "ספר דברים / שיר השירים", "אני לדודי"
+                    if "ani lidodi" in raw_m: vol, sec = "שיר השירים", "אני לדודי"
                     elif "atam nitzavi" in raw_m: vol, sec = "ספר דברים", "אתם נצבים"
                     elif "ushavtem" in raw_m: vol, sec = "ימים טובים — מועדים", "ושאבתם מים בששון"
                     elif "sos osis" in raw_m: vol, sec = "ימים טובים — מועדים", "שוש אשיש"
                     elif "shchora" in raw_m: vol, sec = "שיר השירים", "שחורה אני"
-                    else: vol, sec = "מועדים", path[2] if len(path) > 2 else clean_name
+                    else: vol, sec = "ימים טובים — מועדים", path[2] if len(path) > 2 else clean_name
                 else:
                     if "shaar hayichud" in p1: b = 'תניא — שער היחוד והאמונה'
                     elif "igeres hatishuva" in p1: b = 'תניא — אגרת התשובה'
@@ -1517,7 +1772,7 @@ def build():
                         vol = "כל הפרקים (תניא בעברית 1–35)"
                         langs = ["he"]
                     elif "[001]PHONE" in series_dir:
-                        vol = f"פרשת {parsha}" if (parsha and parsha in PARSHA_TO_CHUMASH) else (parsha or "שיעורים לפי פרשיות")
+                        vol = "שיעורים לפי פרשיות"
                     else:
                         m_ch = re.match(r'^0*(\d{1,2})(?:[ab\s-]|$)', clean_name, re.I)
                         if m_ch and 1 <= int(m_ch.group(1)) <= 53:
@@ -2015,19 +2270,23 @@ def build():
                     'אז ישיר': 'אז ישיר ישראל',
                     'כי עמך': 'כי עמך מקור חיים',
                     'החודש': 'החודש הזה',
-                    'כל השונה תרס"ז': 'כל השונה הלכות',
+                    'כל השונה תרס"ז': 'כל השונה הלכות - תרס"ז',
                     'בסוכות תשבו תרס"ז': 'בסוכות תשבו - ביום השמיני (תרס"ז)',
-                    'תקעו תרס"ז': 'תקעו בחודש (תרס"ז)',
-                    'אנכי תרס"ז': "אנכי ה' אלקיך (תרס\"ז)",
+                    'תקעו תרס"ז': 'תקעו בחודש - תרס"ז',
+                    'אנכי תרס"ז': "אנכי ה' אלקיך - תרס\"ז",
                     'בשעה שהקדימו תרס"ז': 'בשעה שהקדימו (תרס"ז)',
                     'פנים בפנים תרס"ז': 'פנים בפנים (תרס"ז)',
-                    'קדש ישראל תרס"ח': "קדש ישראל לה' (תרס\"ח)",
-                    'היושבת בגנים תרס"ז': 'היושבת בגנים (תרס"ז)',
+                    'קדש ישראל תרס"ח': "קדש ישראל לה' - תרס\"ח",
+                    'היושבת בגנים תרס"ז': 'היושבת בגנים - תרס"ז',
                 }
                 ma = oz_map.get(raw_oz, canon_h66_maamar(raw_oz))
                 if ma:
                     it["v"] = ma
                     it["sec"] = ma
+            if it.get("v") == "קדש ישראל לה' (תרס\"ח)":
+                it["v"] = "קדש ישראל לה' - תרס\"ח"
+            elif it.get("v") == 'היושבת בגנים (תרס"ז)':
+                it["v"] = 'היושבת בגנים - תרס"ז'
             if ma:
                 it["ma"] = ma
                 if mas:
@@ -2060,10 +2319,12 @@ def build():
                 it["vo"] = h72_ord[vname]
 
         elif bk == 'דרך מצותיך':
+            if it.get("v") == "מצות אחדות ה'":
+                it["v"] = "אחדות ה'"
             dm_ord = {
                 'מילה': 1, 'ציצית': 2, 'זכירת ומחיית עמלק': 3, 'יעוד ופדיון אמה העבריה': 4,
                 'תגלחת המצורע': 5, 'האמנת אלקות': 6, 'השבתת חמץ ואכילת מצה': 7,
-                'דין עבד עברי': 8, 'מינוי מלך': 9, "אחדות ה'": 10, "מצות אחדות ה'": 10,
+                'דין עבד עברי': 8, 'מינוי מלך': 9, "אחדות ה'": 10,
                 'אהבת ישראל': 11, 'שרש מצות התפלה': 12,
             }
             vname = it.get("v", "")
@@ -2071,15 +2332,96 @@ def build():
                 it["vo"] = dm_ord[vname]
 
         elif bk in ('תורה אור', 'לקוטי תורה'):
+            if it.get("v") == 'שיר השירים / אלול':
+                it["v"] = 'שיר השירים'
             chumash_vo = {
                 'ספר בראשית': 1, 'ספר שמות': 2, 'חנוכה ופורים': 3,
                 'ספר ויקרא': 1, 'ספר במדבר': 2, 'ספר דברים': 3,
-                'ספר דברים / שיר השירים': 4, 'ימים טובים — מועדים': 5,
-                'שיר השירים': 6, 'שיר השירים / אלול': 7,
+                'ימים טובים — מועדים': 4, 'שיר השירים': 5,
             }
             vname = it.get("v", "")
             if vname in chumash_vo:
                 it["vo"] = chumash_vo[vname]
+            raw_sec = (it.get("sec") or t or "").strip()
+            # Unify sec variations like "וירא מאמר דה פתח אליהו" -> "וירא › פתח אליהו"
+            if "פתח אליהו" in raw_sec and ("וירא" in raw_sec or it.get("p") == "וירא"):
+                it["sec"] = "וירא › פתח אליהו"
+            raw_ma = it["sec"].split("›")[-1].strip()
+            raw_ma = re.sub(r'^(?:תורה אור|לקוטי תורה|ליקוטי תורה)\s*(?:פרשת\s+\S+\s*)?(?:מאמר\s+)?(?:ד["\'\u05f4]?ה\s+|דה\s+)?', '', raw_ma).strip()
+            raw_ma = re.sub(r'\s*[-–]\s*[א-ת]{1,2}[\':.]?\s*-\s*#\d+\s*$', '', raw_ma).strip()
+            if "any lidody" in t.lower() or "אני לדודי" in raw_ma:
+                raw_ma = "אני לדודי"
+            elif "shchora" in t.lower() or "שחורה אני" in raw_ma:
+                raw_ma = "שחורה אני"
+            it["ma"] = raw_ma or vname
+
+        elif bk == 'ספר המאמרים מלוקט':
+            vname = (it.get("v") or "").strip()
+            # Unify bare חלק ב'-ו' or stray volume labels into clean canonical volumes
+            if re.fullmatch(r"חלק\s+[א-ו][\'\u05f3]?", vname):
+                hk = vname if vname.endswith(("'", "\u05f3")) else vname + "'"
+                vname = f'מלוקט (מהדורת קה"ת) — {hk}'
+            elif vname == "ספר המאמרים מלוקט (Drive)":
+                vname = "מאמרים מלוקטים — כללי"
+            elif vname in ("ספר בראשית", "ספר שמות", "ספר ויקרא", "ספר במדבר", "ספר דברים"):
+                vname = "לפי פרשיות השבוע"
+            elif vname not in (
+                'חלק א - תשרי-חשון', 'חלק ב - כסלו-שבט', 'חלק ג - אדר-סיון', 'חלק ד - תמוז-אלול',
+                'מלוקט (מהדורת קה"ת) — חלק א\'', 'מלוקט (מהדורת קה"ת) — חלק ב\'',
+                'מלוקט (מהדורת קה"ת) — חלק ג\'', 'מלוקט (מהדורת קה"ת) — חלק ד\'',
+                'מלוקט (מהדורת קה"ת) — חלק ה\'', 'מלוקט (מהדורת קה"ת) — חלק ו\'',
+                'לפי מועדי השנה', 'לפי פרשיות השבוע', 'מאמרים מלוקטים — כללי',
+            ):
+                p_hint = it.get("p") or ""
+                if p_hint in HOLIDAY_TO_MONTH:
+                    vname = "לפי מועדי השנה"
+                elif p_hint in PARSHA_TO_CHUMASH:
+                    vname = "לפי פרשיות השבוע"
+                else:
+                    vname = "מאמרים מלוקטים — כללי"
+            it["v"] = vname
+            mlk_vo = {
+                'חלק א - תשרי-חשון': 1, 'חלק ב - כסלו-שבט': 2, 'חלק ג - אדר-סיון': 3, 'חלק ד - תמוז-אלול': 4,
+                'מלוקט (מהדורת קה"ת) — חלק א\'': 11, 'מלוקט (מהדורת קה"ת) — חלק ב\'': 12,
+                'מלוקט (מהדורת קה"ת) — חלק ג\'': 13, 'מלוקט (מהדורת קה"ת) — חלק ד\'': 14,
+                'מלוקט (מהדורת קה"ת) — חלק ה\'': 15, 'מלוקט (מהדורת קה"ת) — חלק ו\'': 16,
+                'לפי מועדי השנה': 21, 'לפי פרשיות השבוע': 22, 'מאמרים מלוקטים — כללי': 23,
+            }
+            it["vo"] = mlk_vo.get(vname, 99)
+            canon_ma = canon_melukat_maamar(it.get("sec") or t, it)
+            it["sec"] = canon_ma
+            it["ma"] = canon_ma
+            yn_m = extract_years(canon_ma)[1]
+            if not (yn_m and 5710 <= yn_m < 5765):
+                yn_cand = it.get("yn")
+                yn_m = yn_cand if (yn_cand and 5710 <= yn_cand < 5765) else None
+            it["mo"] = ((yn_m or 5790) * 100) + calc_maamar_month_offset(canon_ma, it.get("p") or "")
+
+        elif bk == 'מאמרים (בלתי מוגה ותורת מנחם)':
+            canon_ma = canon_melukat_maamar(it.get("sec") or t, it)
+            it["sec"] = canon_ma
+            it["ma"] = canon_ma
+            yn_m = it.get("yn") if (it.get("yn") and it.get("yn") < 5765) else None
+            it["mo"] = ((yn_m or 5790) * 100) + calc_maamar_month_offset(canon_ma, it.get("p") or "")
+
+        elif bk == 'הדרנים':
+            sec_s = (it.get("sec") or t or "").strip()
+            blob_h = f"{it.get('v','')} {sec_s} {t}".lower()
+            if "ברכות" in blob_h or "moed" in blob_h or "ש\"ס" in blob_h:
+                it["v"] = 'הדרנים על הש"ס'
+                it["sec"] = 'הדרן על מסכתות ברכות ומועד קטן'
+            elif "יארצייט" in blob_h or "משניות" in blob_h:
+                it["v"] = 'הדרנים על משניות ויארצייט'
+                it["sec"] = 'הדרן על סדר לימוד משניות (יארצייט)'
+            elif "תשל\"ה" in blob_h or "תשלה" in blob_h or "5735" in blob_h:
+                it["v"] = 'הדרנים על הרמב"ם'
+                it["sec"] = 'הדרן על הרמב"ם — תשל"ה'
+            elif "תשמ\"ו" in blob_h or "תשמו" in blob_h or "5746" in blob_h or "5746" in it.get("gid", ""):
+                it["v"] = 'הדרנים על הרמב"ם'
+                it["sec"] = 'הדרן על הרמב"ם (תשמ"ו)'
+            else:
+                it["v"] = 'הדרנים על הרמב"ם'
+                it["sec"] = 'הדרן על הרמב"ם'
 
         elif bk == 'ספרי המאמרים וקונטרסים':
             vname = it.get("v", "")
