@@ -3,12 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <script>
-    // Keep the old GitHub Pages links working after the move to Vercel.
+    // Show the move notice only at the old GitHub Pages address.
     if (location.origin === "https://aba-tordoz.github.io" &&
         /^\/OTZAR-REB-YOEL(?:\/index\.html|\/)?$/i.test(location.pathname)) {
-      location.replace("https://otzar-reb-yoel.vercel.app/" + location.search + location.hash);
+      document.documentElement.classList.add("pages-move");
     }
   </script>
+  <style>
+    .pages-move body > :not(#pagesMoveNotice) { display: none !important; }
+    .pages-move #pagesMoveNotice {
+      display: block;
+      max-width: 34rem;
+      margin: 12vh auto 0;
+      padding: 1.5rem;
+      text-align: center;
+    }
+  </style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#1B3B6F" />
   <meta name="description" content="אוצר שיעורי ר' יואל — הארכיון המאוחד של אלפי שיעורי חסידות, חזרות, התוועדויות וספרים מפי המשפיע הגה\"ח רבי יואל כהן ע\"ה (תניא, ליקוטי שיחות, המשך תרס\"ו, המשך תער\"ב, ספרי המאמרים, דרך מצותיך ועוד)." />
@@ -29,6 +39,19 @@
   <link rel="stylesheet" href="styles.css?v=bf301f76da" />
 </head>
 <body>
+  <section id="pagesMoveNotice" hidden>
+    <h1>האתר עבר לכתובת חדשה</h1>
+    <p>המעבר לאתר החדש יתבצע אוטומטית בעוד שלוש שניות.</p>
+    <a id="pagesMoveLink" href="https://otzar-reb-yoel.vercel.app/">מעבר לאתר החדש עכשיו</a>
+  </section>
+  <script>
+    if (document.documentElement.classList.contains("pages-move")) {
+      const link = document.getElementById("pagesMoveLink");
+      const destination = link.href + location.search + location.hash;
+      link.href = destination;
+      setTimeout(() => location.replace(destination), 3000);
+    }
+  </script>
   <div class="top-gold-ribbon" aria-hidden="true"></div>
 
   <!-- Clean Sticky Header -->
