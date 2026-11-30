@@ -31,6 +31,15 @@ def find_browser_executable():
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/_vercel/"):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.end_headers()
+            self.wfile.write(b"/* local vercel analytics stub */")
+            return
+        super().do_GET()
+
     def log_message(self, format, *args):
         pass
 
@@ -52,6 +61,7 @@ try:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.route("**/*.mp3*", lambda route: route.abort())
         page.route("**/*.mp4*", lambda route: route.abort())
+        page.route("**/_vercel/**", lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* vercel analytics stub */"))
         page.route("https://drive.google.com/file/**", lambda route: route.fulfill(status=200, content_type="text/html", body="<html><body>Drive Preview OK</body></html>"))
         page.route("https://docs.google.com/forms/**", lambda route: route.fulfill(status=200, content_type="text/html", body="<html><body>Google Form Stub</body></html>"))
         page.on("pageerror", lambda err: errors.append(f"PAGEERROR: {err}"))
@@ -135,6 +145,7 @@ try:
         tpage = touch_ctx.new_page()
         tpage.route("**/*.mp3*", lambda route: route.abort())
         tpage.route("**/*.mp4*", lambda route: route.abort())
+        tpage.route("**/_vercel/**", lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* vercel analytics stub */"))
         tpage.route("https://docs.google.com/forms/**", lambda route: route.fulfill(status=200, content_type="text/html", body="<html><body>Form OK</body></html>"))
         tpage.on("pageerror", lambda err: errors.append(f"TOUCH PAGEERROR: {err}"))
         tpage.goto(url, wait_until="networkidle", timeout=30000)
@@ -155,6 +166,9 @@ try:
         assert len({x.get("v") for x in audit_items if x.get("b") == "לקוטי תורה"}) == 5
         assert not [x for x in audit_items if x.get("b") == "תניא — אגרת הקודש וקונטרס אחרון" and (x.get("v") or "").startswith("סימן ")]
         assert not [x for x in audit_items if x.get("b") == 'המשך תער"ב (ע"ב)' and x.get("v") == 'תרע"ב']
+        assert len([x for x in audit_items if x.get("b") == "ביאורי ר' יואל על התניא (PDF)"]) == 4
+        assert len([x for x in audit_items if "1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum" in x.get("pg", "")]) == 443
+        assert not [x for x in audit_items if x.get("t") == "צור קשר"]
 
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))

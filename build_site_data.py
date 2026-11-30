@@ -2056,6 +2056,150 @@ def build():
             })
 
     # --------------------------------------------------------------------------
+    # 10. EXTRA PUBLIC GOOGLE DRIVE ARCHIVES (Biurim PDFs & Farbrengen Recordings)
+    # --------------------------------------------------------------------------
+    extra_gd_path = os.path.join(CACHE_DIR, "extra_gdrive.json")
+    if os.path.exists(extra_gd_path):
+        extra_gd = json.load(open(extra_gd_path, encoding="utf-8"))
+        seen_ids_gd = {x["id"] for x in unified}
+        month_prefix_map = [
+            ("תשרי", "תשרי"), ("חשוון", "חשון"), ("חשון", "חשון"), ("כסלו", "כסלו"),
+            ("טבת", "טבת"), ("שבט", "שבט"), ("אדר", "אדר"), ("ניסן", "ניסן"),
+            ("אייר", "אייר"), ("סיון", "סיון"), ("תמוז", "תמוז"), ("אב", "אב"), ("אלול", "אלול"),
+        ]
+        heb_letter_ord = {
+            "א": 1, "ב": 2, "ג": 3, "ד": 4, "ה": 5, "ו": 6, "ז": 7, "ח": 8, "ט": 9, "י": 10,
+            "יא": 11, "יב": 12, "יג": 13, "יד": 14, "טו": 15, "טז": 16, "יז": 17, "יח": 18, "יט": 19,
+            "כ": 20, "כא": 21, "כב": 22, "כג": 23, "כד": 24, "כה": 25,
+        }
+        farb_short_yr = {
+            "לו": ('תשל"ו', 5736), "מו": ('תשמ"ו', 5746), "מה": ('תשמ"ה', 5745), "מט": ('תשמ"ט', 5749),
+            "מג": ('תשמ"ג', 5743), "מד": ('תשמ"ד', 5744), "מז": ('תשמ"ז', 5747),
+            "סג": ('תשס"ג', 5763), "סה": ('תשס"ה', 5765), "סו": ('תשס"ו', 5766),
+            "סז": ('תשס"ז', 5767), "סח": ('תשס"ח', 5768), "עג": ('תשע"ג', 5773), "עא": ('תשע"א', 5771),
+        }
+
+        # A. 1wLhPGcsilz8aaCja5rg1L3ntlVGyC8GR ("ביאורי ר' יואל") -> 4 Tanya Biurim PDFs
+        biurim_folder = extra_gd.get("1wLhPGcsilz8aaCja5rg1L3ntlVGyC8GR") or {}
+        for f in biurim_folder.get("files", []):
+            item_id = f"gd_{f['id']}"
+            if item_id in seen_ids_gd:
+                continue
+            seen_ids_gd.add(item_id)
+            raw_t = f["title"]
+            clean_name = re.sub(r'\.pdf$', '', raw_t, flags=re.I).strip()
+            gid_key = "gd_biurim_tanya_pninim" if "פנינים" in clean_name else f"gd_biurim_{clean_name}"
+            ord_n = 10 if clean_name.endswith("א") else (20 if clean_name.endswith("ב") else 0)
+            rk_q = f"?resourcekey={f['rkey']}" if f.get("rkey") else ""
+            rk_amp = f"&resourcekey={f['rkey']}" if f.get("rkey") else ""
+            unified.append({
+                "id": item_id,
+                "t": clean_name,
+                "cat": "ספרים וכתבים (PDF)",
+                "r": "",
+                "b": "ביאורי ר' יואל על התניא (PDF)",
+                "v": "ביאורים ופנינים על התניא",
+                "sec": "תניא — ליקוטי אמרים, שער היחוד ואגרת התשובה" if "פנינים" in clean_name else clean_name,
+                "ser": "ביאורי ר' יואל על התניא (Google Drive PDF)",
+                "ts": "",
+                "gid": gid_key,
+                "ord": ord_n,
+                "sub": "תיקיית ביאורי ר' יואל (PDF)",
+                "l": ["he"],
+                "f": ["pdf"],
+                "y": [], "yn": None, "decs": [], "p": "", "d": 0, "src": "gdrive",
+                "pd": f"https://drive.google.com/file/d/{f['id']}/preview{rk_q}",
+                "dr": "",
+                "dl": f"https://drive.google.com/uc?export=download&id={f['id']}{rk_amp}",
+                "pg": "https://drive.google.com/drive/folders/1wLhPGcsilz8aaCja5rg1L3ntlVGyC8GR",
+            })
+
+        # B. 1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum ("התוועדויות ר' יואל") -> 443 Farbrengen Recordings
+        farb_folder = extra_gd.get("1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum") or {}
+        for f in farb_folder.get("files", []):
+            raw_t = f["title"]
+            href = f.get("href", "")
+            # Skip non-audio Docs such as "צור קשר"
+            if "docs.google.com/document" in href or raw_t.strip() == "צור קשר":
+                continue
+            item_id = f"gd_{f['id']}"
+            if item_id in seen_ids_gd:
+                continue
+            seen_ids_gd.add(item_id)
+
+            path = f.get("path") or []
+            clean_name = re.sub(r'\.(mp3|wav|wma|m4a|ogg)$', '', raw_t, flags=re.I).strip()
+            p0 = path[0] if path else ""
+            month_heb = next((heb for tok, heb in month_prefix_map if tok in p0), "התוועדויות")
+            sub_dir = path[1] if len(path) > 1 else ""
+            sub_clean = re.sub(r"''", '"', sub_dir).strip()
+
+            blob_txt = f"{' / '.join(path)} {clean_name}"
+            low_txt = blob_txt.lower()
+            years, yn, decs = extract_years(sub_clean, clean_name)
+            if not years:
+                m_sh = re.search(r'(?:תש|\b)(לו|מו|מה|מט|מג|מד|מז|סג|סה|סו|סז|סח|עג|עא)\b', blob_txt.replace('"', '').replace("''", ""))
+                if m_sh and m_sh.group(1) in farb_short_yr:
+                    y_h, y_n = farb_short_yr[m_sh.group(1)]
+                    years = [y_h]
+                    yn = y_n
+                    dec_start = ((y_n - 5700) // 10) * 10 + 5700
+                    decs = [f"{num_to_hebrew_year(dec_start)}–{num_to_hebrew_year(dec_start + 9)}"]
+
+            if any(k in blob_txt for k in ['לה"ק', 'להק', 'בנייני האומה', 'בית רבקה', 'לוד', 'כפח']) or (clean_name in heb_letter_ord and 'אידיש' not in blob_txt):
+                langs = ["he"]
+            elif any(k in low_txt for k in ['אידיש', 'farbr', 'farbreingens', 'בארא פארק', 'bp', 'audio']):
+                langs = ["yi"]
+            else:
+                langs = ["he"] if re.search(r'[\u05d0-\u05ea]', sub_clean or clean_name) and 'אידיש' not in blob_txt else ["yi"]
+
+            if sub_dir:
+                sec = sub_clean
+                ser = f"התוועדות {sub_clean}"
+                gid_key = f"gd_farb_{month_heb}_{sub_dir}"
+                if clean_name in heb_letter_ord:
+                    ord_n = heb_letter_ord[clean_name] * 10
+                    disp_title = f"{sub_clean} — חלק {clean_name}"
+                else:
+                    ord_n = extract_part_order(raw_t)
+                    disp_title = clean_name if len(clean_name) > 10 else f"{sub_clean} — {clean_name}"
+            else:
+                # Loose files directly under a month folder (group A/B parts of the same event)
+                stem_base = re.sub(r'\s*-\s*RY-Farbreingens.*$', '', clean_name, flags=re.I).strip()
+                stem_base = re.sub(r'(?:[\s_-]*\d*\s*[AB]|[\s_-]+part\s*\d+)$', '', stem_base, flags=re.I).strip()
+                sec = "י\"ט כסלו (בארא פארק)" if "kislav bp" in low_txt else ("י\"ט כסלו" if "kislav" in low_txt else ("ז' אדר" if "7 adar" in low_txt else stem_base))
+                ser = f"התוועדות {sec} (Google Drive)"
+                gid_key = f"gd_farb_{month_heb}_{sec}"
+                ord_n = extract_part_order(raw_t)
+                disp_title = clean_name
+
+            parsha = detect_parsha_or_holiday(blob_txt)
+            rk_q = f"?resourcekey={f['rkey']}" if f.get("rkey") else ""
+            rk_amp = f"&resourcekey={f['rkey']}" if f.get("rkey") else ""
+            unified.append({
+                "id": item_id,
+                "t": disp_title,
+                "cat": "חזרות והתוועדויות",
+                "r": "",
+                "b": "התוועדויות חסידים וזיכרונות",
+                "v": month_heb,
+                "vo": (HEB_MONTHS_ORD.get(month_heb, 99) + 1),
+                "sec": sec,
+                "ser": ser,
+                "ts": "",
+                "gid": gid_key,
+                "ord": ord_n,
+                "sub": f"מאגר התוועדויות ר' יואל (Drive) › {' / '.join(path)}",
+                "l": langs,
+                "f": ["audio"],
+                "y": years, "yn": yn, "decs": decs, "p": parsha, "d": 0, "src": "gdrive",
+                "pd": "",
+                "dr": f"https://drive.google.com/file/d/{f['id']}/preview{rk_q}",
+                "dl": f"https://drive.google.com/uc?export=download&id={f['id']}{rk_amp}",
+                "pg": "https://drive.google.com/drive/folders/1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum",
+            })
+
+    # --------------------------------------------------------------------------
     # Auto-number anonymous multi-series under same (cat, r, b, v, sec)
     # --------------------------------------------------------------------------
     by_parent = defaultdict(list)

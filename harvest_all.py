@@ -811,6 +811,85 @@ def harvest_user_gdrive():
     print(f"[UserGDrive] Harvested metadata for {len(files)} files across {len(visited_folders)} folders!")
     return files
 
+def harvest_extra_gdrive():
+    cache_file = os.path.join(CACHE_DIR, "extra_gdrive.json")
+    if os.path.exists(cache_file):
+        with open(cache_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            print(f"[ExtraGDrive] Loaded cached folders ({len(data)})")
+            return data
+
+    extra_roots = [
+        ("1wLhPGcsilz8aaCja5rg1L3ntlVGyC8GR", ""),
+        ("1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum", ""),
+    ]
+
+    def parse_embedded(fid, rkey=""):
+        u = f"https://drive.google.com/embeddedfolderview?id={fid}" + (f"&resourcekey={rkey}" if rkey else "") + "#list"
+        body = fetch(u, timeout=25)
+        title_m = re.search(r"<title>(.*?)</title>", body, re.S)
+        folder_title = html_lib.unescape(title_m.group(1)).strip() if title_m else fid
+        entries = []
+        for p in body.split('<div class="flip-entry" id="entry-')[1:]:
+            eid = p.split('"', 1)[0]
+            href_m = re.search(r'href="([^"]+)"', p)
+            href = html_lib.unescape(href_m.group(1)) if href_m else ""
+            t_m = re.search(r'<div class="flip-entry-title"[^>]*>(.*?)</div>', p, re.S)
+            title = html_lib.unescape(re.sub(r"<[^>]+>", "", t_m.group(1)).strip()) if t_m else ""
+            is_folder = 'aria-label="Folder"' in p or '/drive/folders/' in href
+            rk_m = re.search(r'resourcekey=([a-zA-Z0-9_-]+)', href)
+            entries.append({
+                "id": eid,
+                "title": title,
+                "is_folder": is_folder,
+                "href": href,
+                "rkey": rk_m.group(1) if rk_m else "",
+            })
+        return folder_title, entries
+
+    out = {}
+    for root_id, root_rk in extra_roots:
+        visited = set()
+        files = []
+        root_name = root_id
+        queue = [(root_id, root_rk, [])]
+        with ThreadPoolExecutor(max_workers=10) as ex:
+            while queue:
+                batch = []
+                while queue:
+                    fid, rk, path = queue.pop(0)
+                    if fid in visited:
+                        continue
+                    visited.add(fid)
+                    batch.append((fid, path, ex.submit(parse_embedded, fid, rk)))
+                if not batch:
+                    break
+                for fid, path, fut in batch:
+                    try:
+                        ftitle, entries = fut.result()
+                        if fid == root_id:
+                            root_name = ftitle
+                        for e in entries:
+                            if e["is_folder"]:
+                                if e["id"] not in visited:
+                                    queue.append((e["id"], e["rkey"], path + [e["title"]]))
+                            else:
+                                files.append({
+                                    "id": e["id"],
+                                    "title": e["title"],
+                                    "path": path,
+                                    "href": e["href"],
+                                    "rkey": e["rkey"],
+                                })
+                    except Exception as err:
+                        print(f"  [ExtraGDrive] err {fid}: {err}")
+        out[root_id] = {"root_name": root_name, "folders": len(visited), "files": files}
+
+    with open(cache_file, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False)
+    print(f"[ExtraGDrive] Harvested {sum(len(v['files']) for v in out.values())} files!")
+    return out
+
 if __name__ == "__main__":
     t0 = time.time()
     harvest_heichalapp()
@@ -822,4 +901,5 @@ if __name__ == "__main__":
     harvest_youtube_sinun()
     harvest_otzer()
     harvest_user_gdrive()
+    harvest_extra_gdrive()
     print(f"\nALL DONE in {time.time()-t0:.1f}s!")
