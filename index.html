@@ -2,6 +2,13 @@
 <html lang="he" dir="rtl" data-theme="light">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // Keep the old GitHub Pages links working after the move to Vercel.
+    if (location.origin === "https://aba-tordoz.github.io" &&
+        /^\/OTZAR-REB-YOEL(?:\/index\.html|\/)?$/i.test(location.pathname)) {
+      location.replace("https://otzar-reb-yoel.vercel.app/" + location.search + location.hash);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#1B3B6F" />
   <meta name="description" content="אוצר שיעורי ר' יואל — הארכיון המאוחד של אלפי שיעורי חסידות, חזרות, התוועדויות וספרים מפי המשפיע הגה\"ח רבי יואל כהן ע\"ה (תניא, ליקוטי שיחות, המשך תרס\"ו, המשך תער\"ב, ספרי המאמרים, דרך מצותיך ועוד)." />
