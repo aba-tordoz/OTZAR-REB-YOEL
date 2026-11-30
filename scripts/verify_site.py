@@ -169,6 +169,17 @@ try:
         assert len([x for x in audit_items if x.get("b") == "ביאורי ר' יואל על התניא (PDF)"]) == 4
         assert len([x for x in audit_items if "1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum" in x.get("pg", "")]) == 443
         assert not [x for x in audit_items if x.get("t") == "צור קשר"]
+        # Ensure zero same-gid identical track titles & exact dupes stay removed
+        audit_ids = {x["id"] for x in audit_items}
+        assert len({"ha_47968", "ha_215"} & audit_ids) == 1
+        assert len({"vc_10410", "vc_10349"} & audit_ids) == 1
+        assert len({"vc_8329", "vc_8305"} & audit_ids) == 1
+        by_gid_chk = {}
+        for x in audit_items:
+            by_gid_chk.setdefault(x["gid"], set())
+            kt = (x["src"], x["t"].strip().lower())
+            assert kt not in by_gid_chk[x["gid"]], f"Duplicate inside gid {x['gid']}: {kt}"
+            by_gid_chk[x["gid"]].add(kt)
 
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))

@@ -837,11 +837,16 @@ def build():
     # 1. HEICHALAPP (Chassidus App - 3,661 tracks)
     # --------------------------------------------------------------------------
     ha = json.load(open(os.path.join(CACHE_DIR, "heichalapp.json"), encoding="utf-8"))
+    seen_ha_file_dur = set()
     for it in ha:
         fn = it.get("fileName") or ""
         fp = it.get("filePath") or ""
         if not fn or not fp:
             continue
+        ha_sig = (fn.strip().lower(), int(it.get("duration") or 0))
+        if ha_sig in seen_ha_file_dur:
+            continue
+        seen_ha_file_dur.add(ha_sig)
         paths = it.get("paths", [])
         sefer_paths = [p for p in paths if p and p[0] == "ספרים"]
         chosen = sorted(sefer_paths, key=lambda p: -len(p))[0] if sefer_paths else (sorted(paths, key=lambda p: -len(p))[0] if paths else [])
@@ -1193,13 +1198,21 @@ def build():
         })
 
     # --------------------------------------------------------------------------
-    # 3. VIDEO.CHASIDUT.NET (364 videos)
+    # 3. VIDEO.CHASIDUT.NET (364 videos, deduped against exact same-event re-uploads)
     # --------------------------------------------------------------------------
     vc = json.load(open(os.path.join(CACHE_DIR, "video_chasidut.json"), encoding="utf-8"))
+    seen_vc_sig = set()
     for v_item in vc:
         title = v_item["title"]
         desc = v_item.get("desc", "")
         tags = v_item.get("tags", "")
+        nt_vc = re.sub(r'\s+', ' ', title.strip())
+        yrs_vc, _, _ = extract_years(title, desc)
+        # Only preserve multiple posts with identical title when they explicitly come from different teaching years (e.g. תשע"ג vs תשע"ד)
+        vc_sig = (nt_vc, yrs_vc[0] if (nt_vc == "פרשת החודש באור החסידות הרב יואל כהן" and yrs_vc) else "")
+        if vc_sig in seen_vc_sig:
+            continue
+        seen_vc_sig.add(vc_sig)
         blob = f"{title} {desc} {tags}"
         langs = []
         if "לשון הקודש" in blob or "עברית" in blob:
@@ -1305,12 +1318,14 @@ def build():
             cat, b = "סוגיות בחסידות", "מושגים וסוגיות בחסידות"
             vol = stem
 
+        # Keep video_chasidut items from different years in separate titles/groups when sharing identical generic title
+        yr_tag_vc = f"_{years[0]}" if (nt_vc == "פרשת החודש באור החסידות הרב יואל כהן" and years) else ""
         unified.append({
             "id": f"vc_{v_item['id']}",
-            "t": title,
+            "t": f"{title} ({years[0]})" if yr_tag_vc else title,
             "cat": cat, "r": r, "b": b, "v": vol, "sec": sec,
             "ser": "סדרת וידאו (חסידות.נט)", "ts": ts,
-            "gid": f"vc_{stem}", "ord": extract_part_order(title),
+            "gid": f"vc_{stem}{yr_tag_vc}", "ord": extract_part_order(title),
             "sub": (desc[:120] if desc else tags) or "וידאו חסידות.נט",
             "l": langs, "f": ["video"], "y": years, "yn": yn, "decs": decs, "p": parsha,
             "d": 0, "src": "video_chasidut", "vi": v_item.get("mp4") or "", "pg": v_item["url"],
@@ -2198,6 +2213,92 @@ def build():
                 "dl": f"https://drive.google.com/uc?export=download&id={f['id']}{rk_amp}",
                 "pg": "https://drive.google.com/drive/folders/1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum",
             })
+
+    # --------------------------------------------------------------------------
+    # Split collided Otzer/Heichal series & disambiguate Part 1 / Part 2 titles
+    # --------------------------------------------------------------------------
+    by_gid_raw = defaultdict(list)
+    for it in unified:
+        by_gid_raw[it["gid"]].append(it)
+
+    for gid, arr in list(by_gid_raw.items()):
+        if len(arr) < 2:
+            continue
+        src_g = arr[0].get("src", "")
+
+        if src_g in ("otzer", "heichal"):
+            # Disambiguate multi-part tracks inside same Heichal recording whose titles lack #1/#2
+            by_t = defaultdict(list)
+            for x in arr:
+                by_t[x["t"]].append(x)
+            for same_t_items in by_t.values():
+                if len(same_t_items) > 1 and src_g == "heichal":
+                    part_nums = []
+                    for x in same_t_items:
+                        m_pt = re.search(r'_part_(\d+)', x.get("au") or "", re.I)
+                        part_nums.append((m_pt.group(1) if m_pt else "", x))
+                    if len({p for p, _ in part_nums if p}) == len(same_t_items):
+                        for p, x in part_nums:
+                            heb_pt = num_to_heb_letters(int(p)) if p.isdigit() else p
+                            x["t"] = f"{x['t']} (חלק {heb_pt})"
+                    elif any("5710" in (x.get("au") or "") for x in same_t_items) and any("5711" in (x.get("au") or "") for x in same_t_items):
+                        for x in same_t_items:
+                            yr_lbl = 'תש"י' if "5710" in (x.get("au") or "") else 'תשי"א'
+                            x["t"] = f"{x['t']} ({yr_lbl})"
+
+            # Detect if 2+ distinct recordings collided into the same gid (identical title OR identical ord)
+            t_counts = defaultdict(int)
+            for x in arr:
+                t_counts[x["t"]] += 1
+            if any(c > 1 for c in t_counts.values()):
+                def sub_series_key(x):
+                    au = x.get("au") or ""
+                    if src_g == "otzer":
+                        m_ym = re.search(r'/(\d{4}/\d{2})/', au)
+                        return m_ym.group(1) if m_ym else "0"
+                    m_cd = re.search(r'_((?:mr|lt|tk)[0-9a-z-]+)(?:_part|_|\.)', au, re.I)
+                    return m_cd.group(1).lower() if m_cd else "0"
+
+                by_sub = defaultdict(list)
+                for x in arr:
+                    by_sub[sub_series_key(x)].append(x)
+
+                # Assign clean slot index within each sub-batch when the same ord/title appears again
+                final_buckets = []
+                for skey in OrderedDict.fromkeys(sub_series_key(x) for x in arr):
+                    sub_arr = by_sub[skey]
+                    used_slots = []  # list of sets of seen (ord, title)
+                    for x in sub_arr:
+                        tok = (x.get("ord"), x["t"])
+                        placed = False
+                        for slot_idx, seen_toks in enumerate(used_slots):
+                            if tok not in seen_toks:
+                                seen_toks.add(tok)
+                                final_buckets.append((f"{skey}#{slot_idx}", x))
+                                placed = True
+                                break
+                        if not placed:
+                            used_slots.append({tok})
+                            final_buckets.append((f"{skey}#{len(used_slots)-1}", x))
+
+                bucket_order = list(OrderedDict.fromkeys(bk_k for bk_k, _ in final_buckets))
+                if len(bucket_order) > 1:
+                    b_map = {bk_k: idx + 1 for idx, bk_k in enumerate(bucket_order)}
+                    for bk_k, x in final_buckets:
+                        n_idx = b_map[bk_k]
+                        x["gid"] = f"{gid}__rec{n_idx}"
+                        base_ser = x.get("ser") or ("אוצר החסידות" if src_g == "otzer" else "היכל מנחם")
+                        x["ser"] = f"{base_ser} — הקלטה {num_to_heb_letters(n_idx)}"
+        elif src_g == "gdrive":
+            # Disambiguate separate Drive files that happen to share exact display title (e.g. 'לא ברור' or '16'/'16 ')
+            by_t = defaultdict(list)
+            for x in arr:
+                x["t"] = x["t"].strip()
+                by_t[x["t"]].append(x)
+            for same_t_items in by_t.values():
+                if len(same_t_items) > 1:
+                    for idx_dup, x in enumerate(same_t_items, start=1):
+                        x["t"] = f"{x['t']} ({idx_dup})"
 
     # --------------------------------------------------------------------------
     # Auto-number anonymous multi-series under same (cat, r, b, v, sec)
