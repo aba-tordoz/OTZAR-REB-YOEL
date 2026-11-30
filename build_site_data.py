@@ -1760,7 +1760,7 @@ def build():
             if f["id"] == "1087zR_Xj05ir_tvvwk0xJGSxDZBPJQW8ZX94v87Elfw":
                 doc_title_override = 'וידעת מאסקאווא (תרנ"ז) — הערות'
             elif f["id"] == "0B7BtXyKG9O_rZWpJUEgxeWotenc" or "maenechacham" in clean_name.lower():
-                doc_title_override = 'קונטרס מענה חכם (דעת חב"ד על הציונות) — 01.08'
+                doc_title_override = 'קונטרס מענה חכם — 01.08'
                 langs = ["he"]
             if is_doc:
                 cat = "ספרים וכתבים (PDF)"
