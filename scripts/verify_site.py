@@ -7,6 +7,7 @@ import glob
 import json
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
+from urllib.parse import parse_qs, urlencode, urlsplit
 from playwright.sync_api import sync_playwright
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -59,6 +60,7 @@ try:
             launch_kwargs["executable_path"] = exe
         browser = p.chromium.launch(**launch_kwargs)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("https://fonts.googleapis.com/**", lambda route: route.fulfill(status=200, content_type="text/css", body=""))
         page.route("**/*.mp3*", lambda route: route.abort())
         page.route("**/*.mp4*", lambda route: route.abort())
         page.route("**/_vercel/**", lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* vercel analytics stub */"))
@@ -104,6 +106,11 @@ try:
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
         page.locator("[data-step-action='pick-book'][data-step-val='המשך תרס\"ו (ס\"ו)']").click()
         page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
+        assert page.locator("[data-bmode='toc']").get_attribute("aria-pressed") == "true"
+        toc_vols = page.locator("#browseStageContent .step-card-title").all_text_contents()
+        assert toc_vols.index("החודש הזה") < toc_vols.index("כי עמך מקור חיים") < toc_vols.index("אז ישיר ישראל")
+        assert 'המשך החודש הזה (י"ט–כ"ד)' not in toc_vols
+        page.locator("[data-bmode='vol']").click()
         sv_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert (
             sv_vols[0].startswith('יו"ט של ר"ה')
@@ -131,6 +138,79 @@ try:
         page.wait_for_timeout(150)
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 180 and "bm=maamar" in page.url
 
+        # A single recording spanning Tanya chapters is discoverable from each chapter.
+        tanya = dict(cat="ספרים", r='כ"ק אדמו"ר הזקן', b="תניא — לקוטי אמרים")
+        page.goto(f"{url}?{urlencode(tanya)}", wait_until="domcontentloaded")
+        vols = page.locator("#browseStageContent [data-step-action='pick-vol']")
+        vols.first.wait_for()
+        names = vols.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
+        assert names.index("פרק ד") < names.index("פרק ו") < names.index("פרק ח") < names.index("פרק ט")
+        assert "פרקים ד–ח" not in names and "פרקים שונים" in names
+        assert "דף השער והקדמה" in names
+        page.locator("#stageFilterInput").fill("פרק 8")
+        assert vols.count() == 1 and vols.first.get_attribute("data-step-val") == "פרק ח"
+        page.locator("#stageFilterInput").clear()
+        recording = "#browseStageContent .series-track-row [data-action='bookmark'][data-id='pod_podcast_tanya_44']"
+        for chapter in ("פרק ד", "פרק ו", "פרק ח", "פרק ט"):
+            card = page.locator(f"[data-step-action=pick-vol][data-step-val={json.dumps(chapter, ensure_ascii=False)}]")
+            track_count = int(card.locator(".step-card-foot span").first.inner_text().split()[0])
+            card.click()
+            assert parse_qs(urlsplit(page.url).query)["bm"] == ["toc"]
+            assert page.locator(recording).count() == (chapter != "פרק ט")
+            assert page.locator("#browseStageContent .series-track-row").count() == track_count
+            if chapter == "פרק ד":
+                chapter_url = page.url
+                page.reload(wait_until="domcontentloaded")
+                page.locator(recording).wait_for()
+            page.go_back(wait_until="domcontentloaded")
+            vols.first.wait_for()
+
+        # The catalog receives the selected unit, and the old exact and cycle routes still work.
+        page.goto(chapter_url, wait_until="domcontentloaded")
+        page.locator(recording).wait_for()
+        page.locator("#browseOpenInCatalogBtn").click()
+        page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
+        assert parse_qs(urlsplit(page.url).query)["v"] == ["פרק ד"]
+        catalog_summary = page.locator("#resultsSummary").inner_text()
+        assert catalog_summary and "לא נמצאו" not in catalog_summary
+        page.goto(f"{url}?{urlencode(dict(tanya, v='פרקים ד–ח'))}", wait_until="domcontentloaded")
+        page.locator(recording).wait_for()
+        assert page.locator("[data-bmode='vol']").get_attribute("aria-pressed") == "true"
+        page.locator("[data-tmode='cycle']").click()
+        assert page.locator("[data-step-action='pick-ts']").count() > 0
+        page.locator("[data-bmode='toc']").click()
+        vols.first.wait_for()
+
+        # Explicit simanim in Igeret Hakodesh share one canonical heading across sources.
+        ig = dict(tanya, b="תניא — אגרת הקודש וקונטרס אחרון")
+        page.goto(f"{url}?{urlencode(ig)}", wait_until="domcontentloaded")
+        page.locator("[data-step-action='pick-vol'][data-step-val='סימן א']").click()
+        assert page.locator("#browseStageContent [data-action='bookmark'][data-id='oz_4763']").count() == 1
+        assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_10012']").count() == 1
+
+        # Ayen Beis links a source series to each indexed siman, preserving its original scope.
+        ayen = dict(cat="ספרים", r='כ"ק אדמו"ר הרש"ב', b='המשך תער"ב (ע"ב)')
+        page.goto(f"{url}?{urlencode(ayen)}", wait_until="domcontentloaded")
+        vols.first.wait_for()
+        labels = vols.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
+        assert labels.index('סימן מ"ט') < labels.index('סימן פ"ח') < labels.index("מצה זו")
+        assert 'סימן שפ"ד' in labels and 'סימן שצ"ט' in labels
+        assert 'סימנים שפ"ד–שצ"ט' not in labels
+        siman = json.dumps('סימן שצ"ט', ensure_ascii=False)
+        page.locator(f"[data-step-action=pick-vol][data-step-val={siman}]").click()
+        assert 'טווח הסדרה: סימנים שפ"ד–שצ"ט' in page.locator("#browseStageContent").inner_text()
+
+        # Disjoint section coverage stays disjoint in Kuntres Inyana Shel Torat HaChasidut.
+        kuntres = dict(cat="ספרים", r='כ"ק אדמו"ר', b="קונטרסים", bm="toc", v="קונטרס ענינה של תורת החסידות")
+        page.goto(f"{url}?{urlencode(kuntres)}", wait_until="domcontentloaded")
+        secs = page.locator("#browseStageContent [data-step-action='pick-sec']")
+        secs.first.wait_for()
+        labels = secs.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
+        assert 'סעיף י"ד' in labels and 'סעיף י"ט' in labels and 'סעיף ט"ו' not in labels
+        section = json.dumps('סעיף י"ט', ensure_ascii=False)
+        page.locator(f"[data-step-action=pick-sec][data-step-val={section}]").click()
+        assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_2184']").count() == 1
+
         # Catalog search + reload retention
         page.locator("#globalSearchInput").fill("כי ישאלך")
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
@@ -143,6 +223,7 @@ try:
         # Touch mobile check
         touch_ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         tpage = touch_ctx.new_page()
+        tpage.route("https://fonts.googleapis.com/**", lambda route: route.fulfill(status=200, content_type="text/css", body=""))
         tpage.route("**/*.mp3*", lambda route: route.abort())
         tpage.route("**/*.mp4*", lambda route: route.abort())
         tpage.route("**/_vercel/**", lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* vercel analytics stub */"))
@@ -151,6 +232,9 @@ try:
         tpage.goto(url, wait_until="networkidle", timeout=30000)
         assert tpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert tpage.locator("#breadcrumbBar").evaluate("e => e.classList.contains('hidden')")
+        tpage.goto(chapter_url, wait_until="domcontentloaded")
+        tpage.locator(recording).wait_for()
+        assert tpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         touch_ctx.close()
 
         # Data audit assertions across chunks
