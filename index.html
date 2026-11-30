@@ -3,21 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <script>
-    // Show the move notice only at the old GitHub Pages address.
+    // Tell the destination to show the move notice without changing the shared link.
     if (location.origin === "https://aba-tordoz.github.io" &&
         /^\/OTZAR-REB-YOEL(?:\/index\.html|\/)?$/i.test(location.pathname)) {
-      document.documentElement.classList.add("pages-move");
+      const query = location.search ? "&" + location.search.slice(1) : "";
+      location.replace("https://otzar-reb-yoel.vercel.app/?from=github-pages" + query + location.hash);
     }
   </script>
   <style>
-    .pages-move body > :not(#pagesMoveNotice) { display: none !important; }
-    .pages-move #pagesMoveNotice {
-      display: block;
-      max-width: 34rem;
-      margin: 12vh auto 0;
+    #pagesMoveNotice {
+      max-width: min(28rem, calc(100% - 2rem));
       padding: 1.5rem;
-      text-align: center;
+      border: 1px solid #c9972c;
+      border-radius: 0.75rem;
+      background: Canvas;
+      color: CanvasText;
     }
+    #pagesMoveNotice::backdrop { background: rgb(0 0 0 / 55%); }
+    #pagesMoveNotice button { padding: 0.4em 1em; cursor: pointer; }
   </style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#1B3B6F" />
@@ -39,17 +42,17 @@
   <link rel="stylesheet" href="styles.css?v=bf301f76da" />
 </head>
 <body>
-  <section id="pagesMoveNotice" hidden>
-    <h1>האתר עבר לכתובת חדשה</h1>
-    <p>המעבר לאתר החדש יתבצע אוטומטית בעוד שלוש שניות.</p>
-    <a id="pagesMoveLink" href="https://otzar-reb-yoel.vercel.app/">מעבר לאתר החדש עכשיו</a>
-  </section>
+  <dialog id="pagesMoveNotice" aria-labelledby="pagesMoveTitle" aria-describedby="pagesMoveText">
+    <h2 id="pagesMoveTitle">האתר עבר לכתובת חדשה</h2>
+    <p id="pagesMoveText">הועברתם אוטומטית מהכתובת הישנה לאתר החדש.</p>
+    <form method="dialog"><button type="submit" autofocus>הבנתי</button></form>
+  </dialog>
   <script>
-    if (document.documentElement.classList.contains("pages-move")) {
-      const link = document.getElementById("pagesMoveLink");
-      const destination = link.href + location.search + location.hash;
-      link.href = destination;
-      setTimeout(() => location.replace(destination), 3000);
+    const moveMarker = /^\?from=github-pages(?:&|$)/;
+    if (location.origin === "https://otzar-reb-yoel.vercel.app" && moveMarker.test(location.search)) {
+      const query = location.search.replace(moveMarker, "");
+      history.replaceState(history.state, "", location.pathname + (query ? "?" + query : "") + location.hash);
+      document.getElementById("pagesMoveNotice").showModal();
     }
   </script>
   <div class="top-gold-ribbon" aria-hidden="true"></div>
