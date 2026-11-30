@@ -1,7 +1,9 @@
 raw_cache/
 dist/
+scripts/
 __pycache__/
 *.pyc
 harvest_all.py
 build_site_data.py
+AGENTS.md
 .nojekyll
