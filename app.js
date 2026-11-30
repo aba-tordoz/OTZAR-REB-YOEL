@@ -340,6 +340,153 @@
     return false;
   }
 
+  const HEMSHECH_SAMECH_VOV = 'המשך תרס"ו (ס"ו)';
+  const HEMSHECH_AYEN_BEIS = 'המשך תער"ב (ע"ב)';
+  const IGERET_HAKODESH = "תניא — אגרת הקודש וקונטרס אחרון";
+  const BOOK_UNIT_NUMBER = `(?:[א-ת"'״׳“”‘’]{1,8}|[0-9]{1,3})`;
+  const BOOK_UNIT_RANGE = new RegExp(`^(${BOOK_UNIT_NUMBER})(?:\\s*[-–—־]\\s*(${BOOK_UNIT_NUMBER}))?$`);
+  const IGERET_SIGNS = { פרק: "סימן", פרקים: "סימן", סימן: "סימן", סימנים: "סימן" };
+  const IGERET_TITLE_UNIT = new RegExp(`(?:^|\\s)אגרת הקודש סימן\\s+(${BOOK_UNIT_NUMBER})(?=$|[\\s:–—-])`);
+  const SHAAR_YICHUD_TITLE_UNIT = new RegExp(`(?:^|\\s)שער היחוד והאמונה פרק\\s+(${BOOK_UNIT_NUMBER})(?=$|[\\s:–—-])`);
+  const bookVolumeCache = new WeakMap();
+  const bookSectionCache = new WeakMap();
+
+  function bookUnitNumber(value) {
+    return chapterNumber(value.replace(/["'״׳“”‘’]/g, ""));
+  }
+
+  function numberedBookUnits(value, labels) {
+    const match = /^(פרק|פרקים|סימן|סימנים|סעיף|סעיפים)\s+(.+)$/.exec(value);
+    if (!match) return [];
+    const kind = labels[match[1]];
+    if (!kind) return [];
+    const numbers = new Set();
+    for (const part of match[2].split(/\s*,\s*/)) {
+      const range = BOOK_UNIT_RANGE.exec(part.trim());
+      if (!range) return [];
+      const first = bookUnitNumber(range[1]);
+      const last = range[2] ? bookUnitNumber(range[2]) : first;
+      if (!first || !last || last < first || last - first > 100) return [];
+      for (let n = first; n <= last; n++) numbers.add(n);
+    }
+    return [...numbers].map(n => `${kind} ${bookNumberLabel(n)}`);
+  }
+
+  function bookNumberLabel(n) {
+    if (n < 100) return numToHebOrder(n).replace(/'$/, "");
+    if (n >= 400) return String(n);
+    const suffix = n % 100 ? bookNumberLabel(n % 100).replace(/"/g, "") : "";
+    const letters = " קרש"[Math.floor(n / 100)] + suffix;
+    return letters.length < 2 ? letters : letters.slice(0, -1) + '"' + letters.slice(-1);
+  }
+
+  const chapterLabels = { פרק: "פרק", פרקים: "פרק" };
+  const simanLabels = { סימן: "סימן", סימנים: "סימן" };
+  const sectionLabels = { סעיף: "סעיף", סעיפים: "סעיף" };
+
+  function tanyaBookVolumes(it, volume) {
+    const isIgeret = it.b === IGERET_HAKODESH;
+    if (isIgeret) {
+      // The edition joins two parts of the book. Keep an explicit Kuntres Acharon heading separate.
+      const kuntres = /^(?:תניא\s*[-–—:]?\s*)?קונטרס אחרון(?=$|[\s:–—-])/.test(it.t) || volume.startsWith("קונטרס אחרון");
+      if (kuntres) {
+        const label = volume.replace(/^קונטרס אחרון\s*[-–—:]?\s*/, "");
+        const units = numberedBookUnits(label, { ...chapterLabels, ...simanLabels });
+        return units.length ? units.map(unit => `קונטרס אחרון — ${unit}`) : ["קונטרס אחרון"];
+      }
+      const named = IGERET_TITLE_UNIT.exec(volume);
+      const number = named && bookUnitNumber(named[1]);
+      if (number) return [`סימן ${bookNumberLabel(number)}`];
+      return numberedBookUnits(volume, IGERET_SIGNS);
+    }
+    const units = numberedBookUnits(volume, chapterLabels);
+    if (units.length) return units;
+    // These titles explicitly name the chapter even where the source classified it with its introduction.
+    if (it.b === "תניא — שער היחוד והאמונה") {
+      const named = SHAAR_YICHUD_TITLE_UNIT.exec(it.t);
+      const number = named && bookUnitNumber(named[1]);
+      if (number) return [`פרק ${bookNumberLabel(number)}`];
+    }
+    if (volume === "הקדמת המלקט תניא הקדמת המלקט") return ["הקדמת המלקט"];
+    return [];
+  }
+
+  function bookVolumes(it) {
+    let units = bookVolumeCache.get(it);
+    if (units) return units;
+    const volume = it.v || "כללי";
+    units = [];
+    if (it.b.startsWith("תניא")) units = tanyaBookVolumes(it, volume);
+    else if (it.b === HEMSHECH_AYEN_BEIS) units = numberedBookUnits(volume, simanLabels);
+    if (!units.length && (it.b === HEMSHECH_SAMECH_VOV || it.b === HEMSHECH_AYEN_BEIS) && it.ma) {
+      units = it.mas || [it.ma];
+      if (it.b === HEMSHECH_SAMECH_VOV) {
+        units = units.map(unit => unit.replace(/ - (תרס"[זח])$/, " ($1)"));
+        if (it.v === 'כל השונה הלכות - תרס"ז') units = ["כל השונה הלכות"];
+      }
+    }
+    if (!units.length) units = [volume];
+    bookVolumeCache.set(it, units);
+    return units;
+  }
+
+  function bookSections(it) {
+    let units = bookSectionCache.get(it);
+    if (units) return units;
+    const section = it.sec || it.t;
+    units = it.b === "קונטרסים" ? numberedBookUnits(section, sectionLabels) : [];
+    if (!units.length) units = it.mas || [it.ma || section];
+    bookSectionCache.set(it, units);
+    return units;
+  }
+
+  function bookContentsSortKey(label) {
+    if (label === "הקדמת המלקט") return "0_0001";
+    const numbered = /^(פרק|סימן|סעיף) (\S+)$/.exec(label);
+    const number = numbered && bookUnitNumber(numbered[2]);
+    if (number) return "0_" + String(number + 10).padStart(5, "0");
+    if (/^קונטרס אחרון/.test(label)) return "6_" + label;
+    if (/^פרקים שונים$|^כמה פרקים$|^כל הפרקים/.test(label)) return "8_" + label;
+    return drillSortKey(label).replace(/^0_(\d{4})$/, "0_0$1");
+  }
+
+  function bookSectionOrder(item) {
+    if (item.mo != null) return item.mo;
+    if (item.b !== "תורה אור" && item.b !== "לקוטי תורה") return undefined;
+    const sectionParsha = item.sec.includes("›") ? item.sec.split("›", 1)[0].trim() : "";
+    const titleParsha = /פרשת\s+(.+?)\s+ד["״]ה/.exec(item.t)?.[1] || "";
+    const parsha = (sectionParsha || titleParsha).replace(/^אחרי$/, "אחרי מות").replace("כי תבא", "כי תבוא");
+    const order = PARSHA_ORDER.indexOf(parsha);
+    return order < 0 ? undefined : order;
+  }
+
+  function matchesBookContentsFilter(label, query) {
+    if (!query.trim()) return true;
+    const unit = /^(פרק|סימן|סעיף) (\S+)$/.exec(normSearchText(label));
+    const requested = /^(?:(פרק|סימן|סעיף) )?(\S+)$/.exec(normSearchText(query));
+    if (unit && requested && (!requested[1] || requested[1] === unit[1])) {
+      const n = bookUnitNumber(requested[2]);
+      if (n) return n === bookUnitNumber(unit[2]);
+    }
+    return normSearchText(label).includes(normSearchText(query));
+  }
+
+  function groupBookUnits(items, getLabels, getOrder) {
+    const map = new Map();
+    for (const item of items) {
+      for (const label of new Set(getLabels(item))) {
+        if (!map.has(label)) map.set(label, { tracks: [], gids: new Set(), order: Infinity });
+        const entry = map.get(label);
+        entry.tracks.push(item);
+        entry.gids.add(item.gid || item.id);
+        entry.order = Math.min(entry.order, getOrder(item) ?? Infinity);
+      }
+    }
+    const labels = [...map.keys()].sort((a, b) =>
+      map.get(a).order - map.get(b).order || bookContentsSortKey(a).localeCompare(bookContentsSortKey(b), "en") || a.localeCompare(b, "he"));
+    return { map, labels };
+  }
+
   // Persistent User Data
   function loadJSON(k, fallback) {
     try { return JSON.parse(localStorage.getItem(k) || "null") || fallback; } catch { return fallback; }
@@ -365,7 +512,7 @@
       r: null,
       b: null,
       tanyaMode: "perek", // "perek" | "cycle"
-      bookMode: "vol",    // "vol" | "maamar"
+      bookMode: "toc",    // "toc" | "vol" | "maamar"
       ts: null,
       ma: null,
       v: null,
@@ -381,6 +528,7 @@
       cat: "all",
       rebbe: "all",
       book: "all",
+      toc: false,
       vol: "all",
       sec: "all",
       yearMode: "decades",
@@ -628,7 +776,7 @@
     }
     el.playerErrorBanner.classList.remove("hidden");
   }
-  function buildTracksSeriesGroups(items) {
+  function buildTracksSeriesGroups(items, scope = "") {
     const map = new Map();
     for (const it of items) {
       const gid = it.gid || it.id;
@@ -638,7 +786,7 @@
     const groups = [];
     map.forEach((tracks, gid) => {
       tracks.sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.t.localeCompare(b.t, "he"));
-      groups.push({ gid, first: tracks[0], tracks });
+      groups.push({ gid: scope ? `${scope}:${gid}` : gid, first: tracks[0], tracks, scoped: !!scope });
     });
     return groups;
   }
@@ -689,6 +837,7 @@
         if (f.cat !== "all") p.set("cat", f.cat);
         if (f.rebbe !== "all") p.set("r", f.rebbe);
         if (f.book !== "all") p.set("b", f.book);
+        if (f.toc) p.set("bm", "toc");
         if (f.vol !== "all") p.set("v", f.vol);
         if (f.sec !== "all") p.set("sec", f.sec);
         if (f.yearMode !== "decades") p.set("ym", f.yearMode);
@@ -710,7 +859,7 @@
       if (br.r) p.set("r", br.r);
       if (br.b) p.set("b", br.b);
       if (br.tanyaMode === "cycle") p.set("tm", "cycle");
-      if (br.bookMode === "maamar") p.set("bm", "maamar");
+      if (br.bookMode === "maamar" || (br.cat === "ספרים" && (br.bookMode === "vol" || br.v || br.sec))) p.set("bm", br.bookMode);
       if (br.ts) p.set("ts", br.ts);
       if (br.ma) p.set("ma", br.ma);
       if (br.v) p.set("v", br.v);
@@ -795,7 +944,7 @@
           r: p.get("r") || null,
           b: p.get("b") || null,
           tanyaMode: p.get("tm") || "perek",
-          bookMode: p.get("bm") || "vol",
+          bookMode: p.get("bm") || (p.has("v") || p.has("sec") ? "vol" : "toc"),
           ts: p.get("ts") || null,
           ma: p.get("ma") || null,
           v: p.get("v") || null,
@@ -814,6 +963,7 @@
             cat: p.get("cat") || "all",
             rebbe: p.get("r") || "all",
             book: p.get("b") || "all",
+            toc: p.get("cat") === "ספרים" && p.has("b") && p.get("bm") === "toc",
             vol: p.get("v") || "all",
             sec: p.get("sec") || "all",
             yearMode: p.get("ym") || "decades",
@@ -939,7 +1089,7 @@
     else if (br.ma) { br.ma = null; }
     else if (br.v) { br.v = null; }
     else if (br.ts) { br.ts = null; }
-    else if (br.b) { br.b = null; br.ma = null; br.bookMode = "vol"; br.includeParshaBooks = false; }
+    else if (br.b) { br.b = null; br.ma = null; br.bookMode = "toc"; br.includeParshaBooks = false; }
     else if (br.r) { br.r = null; }
     else if (br.cat) { br.cat = null; }
     renderBrowse();
@@ -951,15 +1101,15 @@
     br.stageFilter = "";
     if (level === "root") {
       br.cat = br.r = br.b = br.ts = br.ma = br.v = br.sec = null;
-      br.bookMode = "vol";
+      br.bookMode = "toc";
       br.includeParshaBooks = false;
     } else if (level === "cat") {
       br.r = br.b = br.ts = br.ma = br.v = br.sec = null;
-      br.bookMode = "vol";
+      br.bookMode = "toc";
       br.includeParshaBooks = false;
     } else if (level === "rebbe") {
       br.b = br.ts = br.ma = br.v = br.sec = null;
-      br.bookMode = "vol";
+      br.bookMode = "toc";
       br.includeParshaBooks = false;
     } else if (level === "book") {
       br.ts = br.ma = br.v = br.sec = null;
@@ -1243,12 +1393,13 @@
     }
 
     // Active pool inside chosen book
-    let bookPool = catPool.filter((x) => (!br.r || x.r === br.r) && x.b === br.b);
+    const bookPool = catPool.filter((x) => (!br.r || x.r === br.r) && x.b === br.b);
+    const hasMaamarMode = bookHasMultiMaamar(bookPool);
 
     // Special handling for Tanya dual mode (By Perek OR By Complete Series)
     const isTanya = br.b && br.b.startsWith("תניא");
-    if (isTanya) {
-      renderTanyaTools(!br.ts && !br.v);
+    if (isTanya && (br.tanyaMode === "cycle" || br.bookMode !== "toc")) {
+      renderBookModeTools(!br.ts && !br.v, "סנן פרק או סדרה...", false);
       if (br.tanyaMode === "cycle") {
         if (!br.ts) {
           el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
@@ -1290,11 +1441,11 @@
         renderSeriesList(el.browseStageContent, [{ gid: `ts_${br.b}_${br.ts}`, first: tsPool[0], tracks: tsPool, customTitle: br.ts }], { openAll: true, hidePath: true });
         return;
       }
-      // Tanya by Perek mode: Step 4 picks Perek, Step 5 shows ALL series covering that Perek!
+      // Exact groups include recording ranges and source packages.
       if (!br.v) {
         el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
-        el.browseStepTitle.textContent = "בחר פרק בתניא";
-        el.browseStepSub.textContent = "לאחר בחירת הפרק תראה את כל סדרות השיעורים השונות על פרק זה";
+        el.browseStepTitle.textContent = "בחר קבוצת הקלטות";
+        el.browseStepSub.textContent = "הקבוצות מוצגות לפי שמותיהן בארכיון";
 
         const vMap = new Map();
         bookPool.forEach((x) => {
@@ -1315,7 +1466,7 @@
         renderStepGrid(cards, { compact: true });
         return;
       }
-      // Inside selected Tanya Perek -> show Series Cards for that Perek immediately!
+      // Show the exact recording group selected.
       const pPool = bookPool.filter((x) => (x.v || "כללי") === br.v);
       const groups = buildTracksSeriesGroups(pPool);
       el.browseStepKicker.textContent = `שיעורים לסדרה — ${br.b}`;
@@ -1326,7 +1477,10 @@
     }
 
     // Maamar-based Browse Mode for Hemshachim & Books with Multi-Maamar Series (e.g. המשך ס"ו)
-    const hasMaamarMode = bookHasMultiMaamar(bookPool);
+    if (br.cat === "ספרים" && br.bookMode === "toc") {
+      renderBookContents(br, bookPool, hasMaamarMode);
+      return;
+    }
     if (hasMaamarMode && br.bookMode === "maamar") {
       if (!br.ma) {
         const maMap = new Map();
@@ -1346,7 +1500,7 @@
           const ka = drillSortKey(a), kb = drillSortKey(b);
           return ka !== kb ? ka.localeCompare(kb, "en") : a.localeCompare(b, "he");
         });
-        renderBookModeTools(maKeys.length > 6, "סנן לפי שם מאמר (לדוג' באתי לגני, פדה בשלום, כי עמך)...");
+        renderBookModeTools(maKeys.length > 6, "סנן לפי שם מאמר (לדוג' באתי לגני, פדה בשלום, כי עמך)...", true);
 
         el.browseStepKicker.textContent = `שלב 4 — ${br.b} (לפי מאמר)`;
         el.browseStepTitle.textContent = "בחר מאמר לצפייה בכל הסדרות עליו";
@@ -1369,7 +1523,7 @@
       }
 
       // Selected Maamar (`br.ma`): display every Series containing tracks for this Maamar cleanly numbered
-      renderBookModeTools(false);
+      renderBookModeTools(false, "", true);
       const maPool = bookPool.filter((x) => (x.mas ? x.mas.includes(br.ma) : (x.ma || x.v || "כללי") === br.ma));
       const rawGroups = buildTracksSeriesGroups(maPool);
       const numberedGroups = rawGroups.map((g, i) => {
@@ -1419,7 +1573,7 @@
         el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
         el.browseStepTitle.textContent = `איזה ${lbls[0]}?`;
         el.browseStepSub.textContent = `בחר מתוך ${vols.length} חלקים וקבצים בתוך ${br.b}`;
-        if (hasMaamarMode) renderBookModeTools(vols.length > 10, "סנן ברשימה זו...");
+        if (br.cat === "ספרים" || hasMaamarMode) renderBookModeTools(vols.length > 10, "סנן ברשימה זו...", hasMaamarMode);
         else if (vols.length > 10) attachStageFilterInput("סנן ברשימה זו...");
 
         const filteredVols = vols.filter((v) => !br.stageFilter || normSearchText(v).includes(normSearchText(br.stageFilter)));
@@ -1478,7 +1632,7 @@
         const tools = [];
         if (secs.length > 10) tools.push("filter");
         if ((br.cat === "פרשיות השבוע" || br.cat === "ענינא דיומא")) tools.push("cross");
-        if (hasMaamarMode) renderBookModeTools(secs.length > 10, "סנן מאמרים / שיחות...");
+        if (br.cat === "ספרים" || hasMaamarMode) renderBookModeTools(secs.length > 10, "סנן מאמרים / שיחות...", hasMaamarMode);
         else renderVolTools(tools);
 
         const filteredSecs = secs.filter((s) => !br.stageFilter || normSearchText(s).includes(normSearchText(br.stageFilter)));
@@ -1503,7 +1657,7 @@
     const seriesGroups = buildTracksSeriesGroups(leafPool);
     const leafTitle = br.sec || br.v;
 
-    if (hasMaamarMode) renderBookModeTools(false);
+    if (br.cat === "ספרים" || hasMaamarMode) renderBookModeTools(false, "", hasMaamarMode);
     else if (br.cat === "פרשיות השבוע" || br.cat === "ענינא דיומא") renderVolTools(["cross"]);
     el.browseStepKicker.textContent = `שלב אחרון — סדרות שיעורים ברצף`;
     el.browseStepTitle.textContent = leafTitle;
@@ -1512,22 +1666,71 @@
     renderSeriesList(el.browseStageContent, seriesGroups, { openAll: seriesGroups.length <= 12, hidePath: true });
   }
 
-  function renderTanyaTools(showFilter) {
-    const br = state.browse;
-    el.browseStepTools.innerHTML = `
-      <div class="tanya-mode-switch">
-        <button type="button" class="tm-btn ${br.tanyaMode === "perek" ? "active" : ""}" data-tmode="perek">📑 לפי פרק בתניא</button>
-        <button type="button" class="tm-btn ${br.tanyaMode === "cycle" ? "active" : ""}" data-tmode="cycle">🎬 לפי סדרה שלמה</button>
-      </div>`;
-    if (showFilter) attachStageFilterInput("סנן פרק או סדרה...");
+  function renderBookContents(br, pool, hasMaamarMode) {
+    const isTanya = br.b.startsWith("תניא");
+    const byMaamar = br.b === HEMSHECH_SAMECH_VOV || br.b === HEMSHECH_AYEN_BEIS;
+    const directToLessons = isTanya || byMaamar || br.b === "דרך מצותיך";
+    const [volumeLabel, sectionLabel] = BOOK_INFO[br.b] || ["חלק", "מאמר"];
+    const getVolumeOrder = item => byMaamar && !(item.b === HEMSHECH_AYEN_BEIS && item.v.startsWith("סימנים"))
+      ? item.mo ?? item.vo
+      : item.vo;
+    const volumePool = br.v ? pool.filter(item => bookVolumes(item).includes(br.v)) : pool;
+    let level = !br.v ? groupBookUnits(pool, bookVolumes, getVolumeOrder) : null;
+    if (br.v && !br.sec && !directToLessons) {
+      const sections = groupBookUnits(volumePool, bookSections, bookSectionOrder);
+      if (sections.labels.length > 1) level = sections;
+    }
+
+    renderBookModeTools(!!level && level.labels.length > 6, "סנן בתוכן העניינים...", hasMaamarMode && !isTanya);
+    el.browseStepKicker.textContent = br.b;
+    if (level) {
+      el.browseStepTitle.textContent = br.v || "תוכן העניינים";
+      el.browseStepSub.textContent = `בחר ${br.v ? sectionLabel : volumeLabel} להצגת השיעורים`;
+      const labels = level.labels.filter(label => matchesBookContentsFilter(label, br.stageFilter));
+      const cards = labels.map(label => {
+        const entry = level.map.get(label);
+        const groups = entry.gids.size;
+        const tracks = entry.tracks.length;
+        return {
+          action: br.v ? "pick-sec" : "pick-vol",
+          val: label,
+          icon: br.v ? "📖" : "📑",
+          badge: `${groups} ${groups === 1 ? "סדרה" : "סדרות"}`,
+          title: label,
+          foot: `${tracks} ${tracks === 1 ? "שיעור" : "שיעורים"}`,
+        };
+      });
+      if (!cards.length && br.stageFilter) {
+        el.browseStageContent.innerHTML = '<div class="empty-state"><h3>אין התאמה בתוכן העניינים</h3></div>';
+      } else {
+        renderStepGrid(cards, { compact: labels.length > 8 });
+      }
+      return;
+    }
+
+    const tracks = br.sec ? volumePool.filter(item => bookSections(item).includes(br.sec)) : volumePool;
+    // Scope playback to the visible lessons while keeping each recording's original ID and order.
+    const scope = JSON.stringify(["toc", br.b, br.v, br.sec]);
+    const groups = buildTracksSeriesGroups(tracks, scope);
+    el.browseStepTitle.textContent = br.sec || br.v;
+    const seriesLabel = groups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים";
+    const tracksLabel = tracks.length === 1 ? "שיעור" : "שיעורים";
+    el.browseStepSub.textContent = `${groups.length} ${seriesLabel} (${tracks.length} ${tracksLabel})`;
+    renderSeriesList(el.browseStageContent, groups, { openAll: isTanya || groups.length <= 12, hidePath: true, showRange: br.b === HEMSHECH_AYEN_BEIS });
   }
 
-  function renderBookModeTools(showFilter, placeholder = "סנן מאמר...") {
+  function renderBookModeTools(showFilter, placeholder, hasMaamarMode) {
     const br = state.browse;
+    const isTanya = br.b.startsWith("תניא");
+    const mode = br.tanyaMode === "cycle" && isTanya ? "cycle" : br.bookMode;
+    const button = (value, label, modeAttr = "data-bmode") =>
+      `<button type="button" class="tm-btn ${mode === value ? "active" : ""}" aria-pressed="${mode === value}" ${modeAttr}="${value}">${label}</button>`;
     el.browseStepTools.innerHTML = `
       <div class="tanya-mode-switch">
-        <button type="button" class="tm-btn ${br.bookMode === "vol" ? "active" : ""}" data-bmode="vol">📚 לפי חלקים / חבילות</button>
-        <button type="button" class="tm-btn ${br.bookMode === "maamar" ? "active" : ""}" data-bmode="maamar">📑 לפי מאמר (מחולק לפי סדרות)</button>
+        ${br.cat === "ספרים" ? button("toc", "תוכן העניינים") : ""}
+        ${button("vol", br.cat === "ספרים" ? "לפי קבוצות ההקלטה" : "לפי חלקים / חבילות")}
+        ${isTanya ? button("cycle", "לפי סדרה שלמה", "data-tmode") : ""}
+        ${hasMaamarMode ? button("maamar", "לפי מאמר (מחולק לפי סדרות)") : ""}
       </div>`;
     if (showFilter) attachStageFilterInput(placeholder);
   }
@@ -1557,7 +1760,7 @@
     }
 
     container.innerHTML = `<div class="series-stack">${groups.map((grp) => {
-      if (grp.customTitle || !GROUPS_MAP.has(grp.gid)) GROUPS_MAP.set(grp.gid, grp.tracks);
+      if (grp.scoped || grp.customTitle || !GROUPS_MAP.has(grp.gid)) GROUPS_MAP.set(grp.gid, grp.tracks);
       const f = grp.first;
       const tracks = grp.tracks;
       const isMulti = tracks.length >= 2;
@@ -1597,6 +1800,7 @@
               </div>
               <div class="series-badges">
                 ${getLangBadges(f)}
+                ${opts.showRange && f.v.startsWith("סימנים") ? `<span class="badge">טווח הסדרה: ${escHtml(f.v)}</span>` : ""}
                 ${yrBadge}
                 ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== seriesTitle ? `<span class="badge badge-series">${escHtml(f.ser)}</span>` : ""}
                 ${cardSrcUrl
@@ -1752,8 +1956,8 @@
       if (f.cat !== "all" && it.cat !== f.cat) continue;
       if (f.rebbe !== "all" && it.r !== f.rebbe) continue;
       if (f.book !== "all" && it.b !== f.book) continue;
-      if (f.vol !== "all" && it.v !== f.vol) continue;
-      if (f.sec !== "all" && it.sec !== f.sec) continue;
+      if (f.vol !== "all" && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc)) continue;
+      if (f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc)) continue;
       if (f.yearMode === "decades" && f.decade !== "all" && !(it.decs || []).includes(f.decade)) continue;
       if (f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) continue;
       if (f.parsha !== "all" && it.p !== f.parsha) continue;
@@ -1780,12 +1984,18 @@
     else if (relevance.size) out.sort((a, b) => relevance.get(b) - relevance.get(a) || a.id.localeCompare(b.id));
 
     state.filtered = out;
-    state.groupedSeries = buildTracksSeriesGroups(out);
+    const scope = f.toc ? JSON.stringify(["catalog-toc", f.book, f.vol, f.sec]) : "";
+    state.groupedSeries = buildTracksSeriesGroups(out, scope);
     if (resetPage) state.page = 1;
     if (state.view === "catalog") {
       renderCatalog();
       if (urlMode !== "none" && urlMode !== true) syncUrlState(urlMode === "push");
     }
+  }
+
+  function matchesCatalogBookUnit(item, label, key, toc) {
+    if (!toc) return item[key === "vol" ? "v" : "sec"] === label;
+    return (key === "vol" ? bookVolumes(item) : bookSections(item)).includes(label);
   }
 
   function renderSidebarFacets() {
@@ -1797,8 +2007,8 @@
       if (excludeKey !== "cat" && f.cat !== "all" && it.cat !== f.cat) return false;
       if (excludeKey !== "rebbe" && f.rebbe !== "all" && it.r !== f.rebbe) return false;
       if (excludeKey !== "book" && f.book !== "all" && it.b !== f.book) return false;
-      if (excludeKey !== "vol" && f.vol !== "all" && it.v !== f.vol) return false;
-      if (excludeKey !== "sec" && f.sec !== "all" && it.sec !== f.sec) return false;
+      if (excludeKey !== "vol" && f.vol !== "all" && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc)) return false;
+      if (excludeKey !== "sec" && f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc)) return false;
       if (excludeKey !== "year" && f.yearMode === "decades" && f.decade !== "all" && !(it.decs || []).includes(f.decade)) return false;
       if (excludeKey !== "year" && f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) return false;
       if (excludeKey !== "parsha" && f.parsha !== "all" && it.p !== f.parsha) return false;
@@ -1852,7 +2062,11 @@
     if (f.book !== "all") {
       const vPool = baseFor("vol");
       const vCnt = new Map();
-      vPool.forEach((x) => { if (x.v) vCnt.set(x.v, (vCnt.get(x.v) || 0) + 1); });
+      for (const item of vPool) {
+        for (const label of new Set(f.toc ? bookVolumes(item) : [item.v])) {
+          if (label) vCnt.set(label, (vCnt.get(label) || 0) + 1);
+        }
+      }
       const vKeys = sortValuesClean([...vCnt.keys()]);
       el.filterVolGroup.classList.toggle("hidden", vKeys.length < 2);
       el.filterVolTitle.textContent = (BOOK_INFO[f.book]?.[0]) || "חלק / פרק";
@@ -1867,7 +2081,11 @@
     if (f.book !== "all" && f.vol !== "all") {
       const sPool = baseFor("sec");
       const sCnt = new Map();
-      sPool.forEach((x) => { if (x.sec) sCnt.set(x.sec, (sCnt.get(x.sec) || 0) + 1); });
+      for (const item of sPool) {
+        for (const label of new Set(f.toc ? bookSections(item) : [item.sec])) {
+          if (label) sCnt.set(label, (sCnt.get(label) || 0) + 1);
+        }
+      }
       const sKeys = sortValuesClean([...sCnt.keys()]);
       el.filterSecGroup.classList.toggle("hidden", sKeys.length < 2);
       el.filterSecTitle.textContent = (BOOK_INFO[f.book]?.[1]) || "שיחה / מאמר";
@@ -1911,8 +2129,8 @@
     if (f.cat !== "all") chips.push(["cat", `מדור: ${f.cat}`]);
     if (f.rebbe !== "all") chips.push(["rebbe", `אדמו"ר: ${f.rebbe}`]);
     if (f.book !== "all") chips.push(["book", `ספר: ${f.book}`]);
-    if (f.vol !== "all") chips.push(["vol", `חלק: ${f.vol}`]);
-    if (f.sec !== "all") chips.push(["sec", `מאמר: ${f.sec}`]);
+    if (f.vol !== "all") chips.push(["vol", f.toc ? f.vol : `חלק: ${f.vol}`]);
+    if (f.sec !== "all") chips.push(["sec", f.toc ? f.sec : `מאמר: ${f.sec}`]);
     if (f.yearMode === "decades" && f.decade !== "all") chips.push(["decade", `תקופה: ${f.decade}`]);
     if (f.yearMode === "years" && f.year !== "all") chips.push(["year", `שנה: ${f.year}`]);
     if (f.parsha !== "all") chips.push(["parsha", `פרשה/מועד: ${f.parsha}`]);
@@ -2533,6 +2751,7 @@
       state.filters.cat = br.cat || "all";
       state.filters.rebbe = br.r || "all";
       state.filters.book = br.b || "all";
+      state.filters.toc = br.cat === "ספרים" && !!br.b && br.bookMode === "toc" && br.tanyaMode !== "cycle";
       state.filters.vol = br.v || "all";
       state.filters.sec = br.sec || "all";
       state.page = 1;
@@ -2544,7 +2763,9 @@
       const tbtn = e.target.closest("[data-tmode]");
       if (tbtn) {
         state.browse.tanyaMode = tbtn.dataset.tmode;
+        state.browse.bookMode = "toc";
         state.browse.v = null;
+        state.browse.sec = null;
         state.browse.ts = null;
         state.browse.stageFilter = "";
         renderBrowse();
@@ -2554,6 +2775,8 @@
       const bbtn = e.target.closest("[data-bmode]");
       if (bbtn) {
         state.browse.bookMode = bbtn.dataset.bmode;
+        state.browse.tanyaMode = "perek";
+        state.browse.ts = null;
         state.browse.v = null;
         state.browse.sec = null;
         state.browse.ma = null;
@@ -2583,7 +2806,11 @@
         state.browse.stageFilter = "";
         if (act === "pick-cat") state.browse.cat = val;
         else if (act === "pick-rebbe") state.browse.r = val;
-        else if (act === "pick-book") state.browse.b = val;
+        else if (act === "pick-book") {
+          state.browse.b = val;
+          state.browse.bookMode = "toc";
+          state.browse.tanyaMode = "perek";
+        }
         else if (act === "pick-ts") state.browse.ts = val;
         else if (act === "pick-ma") state.browse.ma = val;
         else if (act === "pick-vol") state.browse.v = val;
@@ -2626,6 +2853,7 @@
       if (!opt) return;
       const k = opt.dataset.filter;
       const v = opt.dataset.val;
+      if (k === "cat" || k === "rebbe" || k === "book") state.filters.toc = false;
       if (k === "cat") { state.filters.cat = v; state.filters.rebbe = "all"; state.filters.book = "all"; state.filters.vol = "all"; state.filters.sec = "all"; }
       else if (k === "rebbe") { state.filters.rebbe = v; state.filters.book = "all"; state.filters.vol = "all"; state.filters.sec = "all"; }
       else if (k === "book") { state.filters.book = v; state.filters.vol = "all"; state.filters.sec = "all"; }
@@ -2635,7 +2863,7 @@
     });
 
     const resetCatalogAll = () => {
-      state.filters = { q: "", lang: "all", format: "all", cat: "all", rebbe: "all", book: "all", vol: "all", sec: "all", yearMode: "decades", decade: "all", year: "all", parsha: "all", source: "all", sort: "default" };
+      state.filters = { q: "", lang: "all", format: "all", cat: "all", rebbe: "all", book: "all", toc: false, vol: "all", sec: "all", yearMode: "decades", decade: "all", year: "all", parsha: "all", source: "all", sort: "default" };
       el.searchInput.value = "";
       el.clearSearchBtn.classList.add("hidden");
       el.sortSelect.value = "default";
@@ -2649,6 +2877,7 @@
       const btn = e.target.closest("[data-clear-chip]");
       if (!btn) return;
       const k = btn.dataset.clearChip;
+      if (k === "cat" || k === "rebbe" || k === "book") state.filters.toc = false;
       if (k === "q") { state.filters.q = ""; el.searchInput.value = ""; el.clearSearchBtn.classList.add("hidden"); }
       else if (k === "cat") { state.filters.cat = "all"; state.filters.rebbe = "all"; state.filters.book = "all"; state.filters.vol = "all"; state.filters.sec = "all"; }
       else if (k === "rebbe") { state.filters.rebbe = "all"; state.filters.book = "all"; state.filters.vol = "all"; state.filters.sec = "all"; }
