@@ -320,6 +320,7 @@
           <button type="button" class="pill-filter" data-pdflang="en">אנגלית (חוברות לימוד)</button>
         </div>
       </div>
+      <input type="search" class="stage-filter-input" id="pdfSearchInput" placeholder="חפש ספר או נושא במדף..." aria-label="חיפוש בספרים ובחומרי לימוד" autocomplete="off" />
       <div id="seforimPdfGrid" class="results-flat-grid"></div>
     </section>
 
@@ -449,6 +450,7 @@
       </div>
 
       <div class="player-extras">
+        <button type="button" id="playerShareTimeBtn" class="pill-small-btn" title="שתף קישור לשיעור מהזמן הנוכחי">שתף מהזמן הזה</button>
         <button type="button" id="playerSpeedBtn" class="pill-small-btn" title="מהירות האזנה">1x</button>
         <label class="autoplay-toggle" title="מעבר אוטומטי לשיעור הבא בסדרה">
           <input type="checkbox" id="playerAutoNext" checked />
@@ -495,7 +497,7 @@
 
   <script src="config.js?v=48aa16de4f"></script>
   <script src="data/boot.js?v=48aa16de4f"></script>
-  <script src="app.js?v=48aa16de4f"></script>
+  <script src="app.js?v=learning-20261129b"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {

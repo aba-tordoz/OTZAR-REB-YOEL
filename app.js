@@ -25,14 +25,49 @@
   const ITEMS_BY_ID = new Map();
   const GROUPS_MAP = new Map(); // gid -> ordered array of tracks
 
-  // Normalized search cache helper
+  const chapterNumbers = new Map();
+  for (let n = 1; n < 400; n++) {
+    const rest = n % 100;
+    const suffix = rest === 15 ? "טו" : rest === 16 ? "טז" :
+      (" יכלמנסעפצ"[Math.floor(rest / 10)] + " אבגדהוזחט"[rest % 10]).trim();
+    chapterNumbers.set((" קרש"[Math.floor(n / 100)] + suffix).trim(), n);
+  }
+
   function normSearchText(str) {
     return (str || "")
       .toLowerCase()
-      .replace(/[\u0591-\u05C7]/g, "")
+      .replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, "")
+      .replace(/([א-ת])["'״׳“”‘’`]+(?=[א-ת])/g, "$1")
+      .replace(/\btanya\b/g, "תניא")
+      .replace(/־/g, " ")
       .replace(/["'״׳”’`\-–_.,:/\\()\[\]]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  function chapterNumber(word) {
+    return /^\d+$/.test(word) ? Number(word) : chapterNumbers.get(word);
+  }
+
+  function catalogSearchText(str) {
+    return normSearchText(str).replace(/(^| )פרק ([א-ת]+|\d+)(?= |$)/g, (match, space, word) => {
+      const n = chapterNumber(word);
+      return n ? space + "פרק#" + n + "#" : match;
+    });
+  }
+
+  // The structured volume field also identifies recordings spanning several chapters.
+  function indexedChapters(volume) {
+    const range = /^פרקים (\S+) (\S+)$/.exec(normSearchText(volume));
+    if (!range) return catalogSearchText(volume);
+    const first = chapterNumber(range[1]);
+    const last = chapterNumber(range[2]);
+    if (!first || !last || last < first || last - first > 100) return "";
+    return Array.from({ length: last - first + 1 }, (_, i) => "פרק#" + (first + i) + "#").join(" ");
+  }
+
+  function matchesCatalog(entry, terms) {
+    return terms.every(term => entry.text.includes(term));
   }
 
   function hydrateAndIndexItems(rawItems) {
@@ -56,11 +91,14 @@
       if (!it.decs) it.decs = [];
       ITEMS_BY_ID.set(it.id, it);
       ITEMS.push(it);
-      SEARCH_INDEX.push(
-        normSearchText(
-          [it.t, it.cat, it.r, it.b, it.v, it.sec, it.ser, it.ts, it.sub, it.p, (it.y || []).join(" "), SOURCES[it.src]?.name || ""].join(" ")
-        )
-      );
+      const book = catalogSearchText(it.b);
+      const volume = catalogSearchText(it.v);
+      const title = catalogSearchText(it.t);
+      const chapters = indexedChapters(it.v);
+      const otherFields = [it.cat, it.r, it.sec, it.ser, it.ts, it.sub, it.p, it.ma,
+        ...(it.mas || []), ...it.y, SOURCES[it.src]?.name];
+      const text = [book, volume, title, chapters, ...otherFields.map(field => catalogSearchText(field))].join(" ");
+      SEARCH_INDEX.push({ book, volume, title, chapters, text });
       const gid = it.gid || it.id;
       if (!GROUPS_MAP.has(gid)) GROUPS_MAP.set(gid, []);
       GROUPS_MAP.get(gid).push(it);
@@ -197,6 +235,7 @@
     bookmarks: "reb_yoel_bookmarks_v1",
     history: "reb_yoel_history_v1",
     progress: "reb_yoel_progress_v1",
+    listeningSession: "reb_yoel_listening_session_v1",
     speed: "reb_yoel_speed_v1",
     autoNext: "reb_yoel_autonext_v1",
     submittedArchives: "reb_yoel_submitted_archives_v1",
@@ -800,7 +839,10 @@
       }
 
       if (resolvedItem) {
-        if (resolvedItem.au) startSeriesPlayback(resolvedItem.gid, resolvedItem.id, { fromUrl: true });
+        if (resolvedItem.au) {
+          const seconds = /^\d+$/.test(p.get("t") || "") ? Number(p.get("t")) : null;
+          startSeriesPlayback(resolvedItem.gid, resolvedItem.id, { fromUrl: true, startAt: seconds });
+        }
         else if (resolvedItem.dr) openMediaModal(resolvedItem, "drive", resolvedItem.gid, { fromUrl: true });
         else if (resolvedItem.vi) openMediaModal(resolvedItem, "video", resolvedItem.gid, { fromUrl: true });
         else if (resolvedItem.pd) openMediaModal(resolvedItem, "pdf", resolvedItem.gid, { fromUrl: true });
@@ -1526,6 +1568,7 @@
       const seriesTitle = grp.customTitle || (isMulti ? (f.ser || f.sec || f.t) : f.t);
       const pathParts = [f.cat, f.r, f.b, f.v, (f.sec && f.sec !== f.v ? f.sec : "")].filter(Boolean);
       const totalDur = tracks.reduce((acc, t) => acc + (t.d || 0), 0);
+      const partialDur = tracks.some(t => !(t.d > 0));
       const hasAu = tracks.some((t) => !!t.au);
       const hasDr = tracks.some((t) => !!t.dr);
       const hasVi = tracks.some((t) => !!t.vi);
@@ -1559,7 +1602,7 @@
                 ${cardSrcUrl
                   ? `<a class="badge badge-link ${f.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="עבור לדף המקור של השיעור">🔗 מקור: ${escHtml(srcName)} ↗</a>`
                   : `<span class="badge ${f.src === "gdrive" ? "badge-gdrive" : ""}">${escHtml(srcName)}</span>`}
-                ${totalDur > 0 ? `<span class="badge">⏱️ ${formatTime(totalDur)}</span>` : ""}
+                ${totalDur > 0 ? `<span class="badge">⏱️ ${partialDur ? "לפחות " : ""}${formatTime(totalDur)}${partialDur ? " (משך חלקי)" : ""}</span>` : ""}
               </div>
             </div>
             <div class="series-head-actions">
@@ -1577,6 +1620,16 @@
     }).join("")}</div>`;
   }
 
+  function reportLink(it) {
+    const base = SITE_CFG.googleFormFeedbackUrl;
+    const field = SITE_CFG.googleFormFeedbackEntries?.fullMessage;
+    if (!base || !field) return "";
+    const url = new URL(base);
+    url.searchParams.set("usp", "pp_url");
+    url.searchParams.set(field, `דיווח על פריט: ${it.t}\nמזהה: ${it.id}\nתיאור הבעיה: `);
+    return `<a class="btn-ghost btn-sm" href="${escHtml(url.href)}" target="_blank" rel="noopener">דווח על בעיה</a>`;
+  }
+
   function renderSeriesTrackRow(it, num, gid) {
     const isPlaying = state.currentTrackId === it.id;
     const isSaved = state.bookmarks.has(it.id);
@@ -1592,6 +1645,7 @@
     if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">📄 PDF / מסמך</button>`);
     if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">🔗 מקור ↗</a>`);
     if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">⬇</a>`);
+    btns.push(reportLink(it));
     btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" title="שמור בסימניות">${isSaved ? "🔖" : "☆"}</button>`);
 
     return `
@@ -1629,6 +1683,7 @@
       if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">📄 פתח</button>`);
       if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 מקור ↗</a>`);
       if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">⬇ הורד</a>`);
+      btns.push(reportLink(it));
 
       return `
         <article class="track-flat-card">
@@ -1684,8 +1739,10 @@
 
   function applyCatalogFilters(resetPage = true, urlMode = "push") {
     const f = state.filters;
-    const qNorm = normSearchText(f.q);
+    const qNorm = catalogSearchText(f.q);
     const terms = qNorm ? qNorm.split(" ").filter(Boolean) : [];
+    const chapter = terms.find(term => term.startsWith("פרק#"));
+    const relevance = new Map();
 
     const out = [];
     for (let i = 0; i < ITEMS.length; i++) {
@@ -1702,12 +1759,16 @@
       if (f.parsha !== "all" && it.p !== f.parsha) continue;
       if (f.source !== "all" && it.src !== f.source) continue;
       if (terms.length) {
-        const hay = SEARCH_INDEX[i];
-        let ok = true;
-        for (const t of terms) {
-          if (!hay.includes(t)) { ok = false; break; }
+        const entry = SEARCH_INDEX[i];
+        if (!matchesCatalog(entry, terms)) continue;
+        if (f.sort === "default") {
+          let score = terms.filter(term => entry.book.includes(term)).length * 2;
+          if (entry.title.includes(qNorm)) score += 3;
+          if (entry.book.includes(qNorm)) score += 5;
+          if (chapter && entry.chapters.includes(chapter)) score += 8;
+          if (chapter && entry.volume === chapter) score += 16;
+          relevance.set(it, score);
         }
-        if (!ok) continue;
       }
       out.push(it);
     }
@@ -1716,6 +1777,7 @@
     else if (f.sort === "year_desc") out.sort((a, b) => (b.yn || 0) - (a.yn || 0) || (a.ord || 0) - (b.ord || 0));
     else if (f.sort === "title_asc") out.sort((a, b) => a.t.localeCompare(b.t, "he"));
     else if (f.sort === "dur_desc") out.sort((a, b) => (b.d || 0) - (a.d || 0));
+    else if (relevance.size) out.sort((a, b) => relevance.get(b) - relevance.get(a) || a.id.localeCompare(b.id));
 
     state.filtered = out;
     state.groupedSeries = buildTracksSeriesGroups(out);
@@ -1728,6 +1790,7 @@
 
   function renderSidebarFacets() {
     const f = state.filters;
+    const terms = catalogSearchText(f.q).split(" ").filter(Boolean);
     const baseFor = (excludeKey) => ITEMS.filter((it, idx) => {
       if (excludeKey !== "lang" && f.lang !== "all" && !(it.l || []).includes(f.lang)) return false;
       if (excludeKey !== "format" && f.format !== "all" && !(it.f || []).includes(f.format)) return false;
@@ -1740,10 +1803,7 @@
       if (excludeKey !== "year" && f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) return false;
       if (excludeKey !== "parsha" && f.parsha !== "all" && it.p !== f.parsha) return false;
       if (excludeKey !== "source" && f.source !== "all" && it.src !== f.source) return false;
-      if (f.q) {
-        const hay = SEARCH_INDEX[idx];
-        for (const t of normSearchText(f.q).split(" ").filter(Boolean)) if (!hay.includes(t)) return false;
-      }
+      if (!matchesCatalog(SEARCH_INDEX[idx], terms)) return false;
       return true;
     });
 
@@ -1939,7 +1999,8 @@
       }
       return;
     }
-    const pdfs = ITEMS.filter((it) => (it.f || []).includes("pdf") && (state.pdfLang === "all" || (it.l || []).includes(state.pdfLang)));
+    const terms = catalogSearchText($("pdfSearchInput").value).split(" ").filter(Boolean);
+    const pdfs = ITEMS.filter((it, idx) => (it.f || []).includes("pdf") && (state.pdfLang === "all" || (it.l || []).includes(state.pdfLang)) && matchesCatalog(SEARCH_INDEX[idx], terms));
     renderFlatCards(el.seforimPdfGrid, pdfs);
   }
 
@@ -1959,9 +2020,16 @@
     renderFlatCards(el.historyList, histItems);
   }
 
+  function resumePosition(id) {
+    const progress = state.progress[id];
+    return progress?.t > 5 && (!progress.d || progress.t < progress.d - 10) ? progress.t : 0;
+  }
+
   function renderResumeBanner() {
     if (!state.history.length) { el.resumeBanner.classList.add("hidden"); return; }
-    const lastId = state.history[0];
+    const session = loadJSON(LS_KEYS.listeningSession, null);
+    const lastId = (resumePosition(session?.id) && session.id)
+      || state.history.find(id => resumePosition(id)) || state.history[0];
     if (!ITEMS_BY_ID.has(lastId)) {
       if (ALL_DATA_CHUNKS.length) {
         ensureItemsByIds([lastId]).then(() => {
@@ -1971,22 +2039,32 @@
       return;
     }
     const last = ITEMS_BY_ID.get(lastId);
-    if (!last || (!last.au && !last.dr)) { el.resumeBanner.classList.add("hidden"); return; }
-    const prog = state.progress[last.id];
-    const timeStr = prog && prog.t > 10 ? ` (עצרת ב-${formatTime(prog.t)})` : "";
+    const time = last.au ? resumePosition(last.id) : 0;
     el.resumeBanner.classList.remove("hidden");
     el.resumeBanner.innerHTML = `
       <div>
-        <strong>🕒 המשך לימוד מאיפה שעצרת:</strong>
-        <span>${escHtml(last.t)}${escHtml(timeStr)}</span>
+        <strong>${time ? "להמשך ההאזנה" : "נפתח לאחרונה"}</strong>
+        <span>${escHtml(last.t)}${time ? " · " + formatTime(time) : ""}</span>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
-        <button type="button" class="btn-primary btn-sm" id="resumePlayBtn">▶ המשך עכשיו</button>
+        <button type="button" class="btn-primary btn-sm" id="resumePlayBtn">${time ? "המשך האזנה" : "פתח שוב"}</button>
         <button type="button" class="btn-ghost btn-sm" id="dismissResumeBtn">סגור</button>
       </div>`;
-    $("resumePlayBtn")?.addEventListener("click", () => {
-      if (last.au) startAudioQueue([last], 0, last.ser || "");
-      else if (last.dr) openMediaModal(last, "drive");
+    $("resumePlayBtn")?.addEventListener("click", async () => {
+      if (!last.au) {
+        openMediaModal(last, last.dr ? "drive" : last.vi ? "video" : "pdf");
+        return;
+      }
+      if (session?.id === lastId && Array.isArray(session.trackIds)) {
+        try { await ensureItemsByIds(session.trackIds); } catch {}
+        const tracks = session.trackIds.map(id => ITEMS_BY_ID.get(id)).filter(track => track?.au);
+        const index = tracks.findIndex(track => track.id === lastId);
+        if (index >= 0) {
+          startAudioQueue(tracks, index, session.seriesLabel || last.ser);
+          return;
+        }
+      }
+      startSeriesPlayback(last.gid, last.id);
     });
     $("dismissResumeBtn")?.addEventListener("click", () => el.resumeBanner.classList.add("hidden"));
   }
@@ -2014,8 +2092,10 @@
     startAudioQueue(audioTracks, idx, serLabel, opts);
   }
 
+  let listeningContextSaved = false;
   function startAudioQueue(tracks, idx, seriesLabel = "", opts = {}) {
     if (!tracks.length || !tracks[idx]?.au) return;
+    listeningContextSaved = false;
     state.queue = tracks;
     state.queueIndex = idx;
     state.queueSeriesName = seriesLabel;
@@ -2045,11 +2125,10 @@
     el.playerDuration.textContent = formatTime(it.d);
     el.nativeAudio.src = it.au;
     el.nativeAudio.playbackRate = state.speeds[state.speedIdx];
-    const saved = state.progress[it.id];
-    const startAt = saved && saved.t > 12 && (!saved.d || saved.t < saved.d - 20) ? saved.t : 0;
+    const startAt = opts.startAt ?? resumePosition(it.id);
     el.nativeAudio.onloadedmetadata = () => {
       try {
-        if (startAt && el.nativeAudio.duration && startAt < el.nativeAudio.duration - 10) {
+        if (startAt > 0 && startAt < el.nativeAudio.duration) {
           el.nativeAudio.currentTime = startAt;
         }
       } catch {}
@@ -2100,7 +2179,14 @@
       el.playerCurrentTime.textContent = formatTime(cur);
       el.playerDuration.textContent = formatTime(dur);
       el.playerSeek.value = dur > 0 ? (cur / dur) * 100 : 0;
-      if (state.currentTrackId && Math.floor(cur) % 5 === 0 && cur > 5) {
+      if (state.currentTrackId && !el.nativeAudio.seeking && !el.nativeAudio.paused && cur >= 6 &&
+          (!listeningContextSaved || Math.abs(cur - (state.progress[state.currentTrackId]?.t || 0)) >= 5)) {
+        if (!listeningContextSaved) {
+          saveJSON(LS_KEYS.listeningSession, {
+            id: state.currentTrackId, trackIds: state.queue.map(track => track.id), seriesLabel: state.queueSeriesName,
+          });
+          listeningContextSaved = true;
+        }
         state.progress[state.currentTrackId] = { t: Math.floor(cur), d: Math.floor(dur) };
         saveJSON(LS_KEYS.progress, state.progress);
       }
@@ -2175,6 +2261,13 @@
       el.nativeAudio.playbackRate = spd;
       el.playerSpeedBtn.textContent = `${spd}x`;
       saveJSON(LS_KEYS.speed, state.speedIdx);
+    });
+    $("playerShareTimeBtn").addEventListener("click", () => {
+      const track = state.queue[state.queueIndex];
+      if (!track) return;
+      const seconds = Math.floor(el.nativeAudio.currentTime || 0);
+      shareLink({ title: track.t, text: `${track.t} · ${formatTime(seconds)}`,
+        hash: `shiur=${encodeURIComponent(track.id)}&t=${seconds}` });
     });
     el.playerAutoNext.addEventListener("change", () => {
       saveJSON(LS_KEYS.autoNext, !!el.playerAutoNext.checked);
@@ -2599,6 +2692,7 @@
     el.mobileDrawerDoneBtn?.addEventListener("click", closeMobileFilters);
 
     // PDF Filter & History Clear
+    $("pdfSearchInput").addEventListener("input", renderSeforimPdfView);
     el.pdfLangFilterPills.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-pdflang]");
       if (!btn) return;
@@ -2609,6 +2703,7 @@
     });
     el.clearHistoryBtn.addEventListener("click", () => {
       state.history = [];
+      saveJSON(LS_KEYS.listeningSession, null);
       saveJSON(LS_KEYS.history, []);
       renderSavedView();
       renderResumeBanner();
