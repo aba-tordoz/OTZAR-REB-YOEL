@@ -449,9 +449,11 @@ def extract_part_order(title, fn=""):
     # 0. Explicit JEM / Drive multi-part tape codes like '01-A', '001-B', '5666 01b', '(01)', '- 001-A'
     m = re.search(r'(?:_part_|#|Part\s*|חלק\s*|שיעור\s*)(\d+)\s*([ab])?', t, re.I)
     if not m:
-        m = re.search(r'_part_(\d+)$', f, re.I)
+        m = re.search(r'_part_(\d+)\s*([ab])?(?:_|\.|$)', f, re.I)
     if not m:
         m = re.search(r'\b0*(\d{1,3})\s*[-_]?\s*([ab])(?:\b|[\s\]\[_-])', t, re.I)
+    if not m:
+        m = re.match(r'^0*(\d{1,3})\s+(?:.+\s+)?([ab])$', t, re.I)
     if not m:
         m = re.match(r'^0*(\d+)(?:\s*[-–]|$|\s*\|)', t)
     if not m:
@@ -865,7 +867,7 @@ def build():
         tape_code = ""
         teach_yr_heb = ""
         if m_kahn:
-            rest = re.sub(r'(?:_part_\d+|_[a-z]|-\d+)$', '', m_kahn.group(1), flags=re.I)
+            rest = re.sub(r'(?:_part_\d+[a-z]?|_[a-z]|-\d+)$', '', m_kahn.group(1), flags=re.I)
             m_ty = re.match(r'(57\d{2})_(.+)$', rest)
             if m_ty:
                 teach_yr_heb = num_to_hebrew_year(int(m_ty.group(1)))
@@ -1869,7 +1871,8 @@ def build():
                         ser = f"Google Drive: {path[-1]}"
                     else:
                         # Files directly inside (Milukat 4-Ligirsa) etc.: group per Maamar name inside filename
-                        sec = translate_maamar_name(re.sub(r'^\d+[-\s]*(?:[AB]\s+|(?:\d+\s*-\s*)?[AB]\s+)', '', clean_name, flags=re.I), years)
+                        lig_stem = re.sub(r'^\d+(?:-\d+)?[-\s]*(?:[AB]\b[-\s]*|(?:\d+\s*-\s*)?[AB]\b[-\s]*|\d+[-\s]+)', '', clean_name, flags=re.I)
+                        sec = translate_maamar_name(lig_stem, years)
                         ser = f"Google Drive: {p2}"
                         gid_key = f"gd_lig_{p2}_{sec}"
                 elif p1 == "bilty muga":
@@ -2050,7 +2053,7 @@ def build():
                 disp_title = f"רשימת וציוני חזרות — {yr_doc}" if yr_doc else "רשימת וציוני חזרות"
             elif musogim_heb:
                 disp_title = musogim_heb
-            elif len(clean_name) <= 14 or re.match(r'^[\d\sA-Ba-b_-]+$', clean_name):
+            elif len(re.sub(r'\s+', ' ', clean_name).strip()) <= 14 or re.match(r'^[\d\sA-Ba-b_-]+$', clean_name):
                 disp_title = f"{ctx_label} — {clean_name}" if ctx_label else clean_name
             else:
                 disp_title = clean_name
@@ -2289,12 +2292,14 @@ def build():
                 if len(same_t_items) > 1 and src_g == "heichal":
                     part_nums = []
                     for x in same_t_items:
-                        m_pt = re.search(r'_part_(\d+)', x.get("au") or "", re.I)
-                        part_nums.append((m_pt.group(1) if m_pt else "", x))
-                    if len({p for p, _ in part_nums if p}) == len(same_t_items):
-                        for p, x in part_nums:
-                            heb_pt = num_to_heb_letters(int(p)) if p.isdigit() else p
-                            x["t"] = f"{x['t']} (חלק {heb_pt})"
+                        m_pt = re.search(r'_part_(\d+)([ab])?(?:_|\.|$)', x.get("au") or "", re.I)
+                        tok = f"{m_pt.group(1)}{(m_pt.group(2) or '').lower()}" if m_pt else ""
+                        part_nums.append((tok, m_pt.group(1) if m_pt else "", (m_pt.group(2) or "").upper() if m_pt else "", x))
+                    if len({p for p, _, _, _ in part_nums if p}) == len(same_t_items):
+                        for p, num_s, side_s, x in part_nums:
+                            heb_pt = num_to_heb_letters(int(num_s)) if num_s.isdigit() else num_s
+                            side_lbl = f" צד {side_s}" if side_s else ""
+                            x["t"] = f"{x['t']} (חלק {heb_pt}{side_lbl})"
                     elif any("5710" in (x.get("au") or "") for x in same_t_items) and any("5711" in (x.get("au") or "") for x in same_t_items):
                         for x in same_t_items:
                             yr_lbl = 'תש"י' if "5710" in (x.get("au") or "") else 'תשי"א'
@@ -2492,7 +2497,7 @@ def build():
                     ma = canon_h66_maamar(stem)
             elif src == "gdrive":
                 if "019-024 Hachodesh [4]" in gid or "Hemshech Hachodesh-JEM" in gid or "019-024 Hachodesh [3]" in gid:
-                    m_tp = re.search(r'(?:—|- 00 -)\s*0*(\d{1,3})\s*(?:[-_\s]?[ABab]|\[|$)', t)
+                    m_tp = re.search(r'(?:—|- 00 -)\s*0*(\d{1,3})\s*(?:[-_\s]*[ABab]|\[|$)', t)
                     if not m_tp:
                         m_tp = re.match(r'^0*(\d{1,3})-[ABab]', t)
                     tp = int(m_tp.group(1)) if m_tp else 0
@@ -2788,6 +2793,101 @@ def build():
                 elif any(k in lt_m for k in ["שבועות", "הר סיני", "במדבר", "נשא", "צאינה"]): m_off = 60
                 it["mo"] = it["yn"] * 100 + m_off
 
+    # Tag A/B side pairs that belong to the same 1 shiur so the UI renders 1 shiur with 2 sides!
+    def ab_pair_key_and_title(it):
+        if "pdf" in (it.get("f") or []) and "audio" not in (it.get("f") or []):
+            return None, None, ""
+        src_i = it.get("src", "")
+        if src_i in ("hebrewbooks", "melukat", "video_chasidut"):
+            return None, None, ""
+        raw_t = re.sub(r'\s+', ' ', (it.get("t") or "")).strip()
+        if src_i == "heichal":
+            au_u = it.get("au") or ""
+            m_ha = re.search(r'reb_yoel_kahn_(.+?)_part_(\d+)([ab])(?:_|\.|$)', au_u, re.I)
+            if not m_ha:
+                m_ha = re.search(r'_part_(\d+)([ab])(?:_|\.|$)', au_u, re.I)
+            if m_ha:
+                if len(m_ha.groups()) == 3:
+                    code_s, pnum, side_c = m_ha.group(1).lower(), m_ha.group(2), m_ha.group(3).upper()
+                else:
+                    code_s, pnum, side_c = re.sub(r'\s*-\s*#\d+\s*$', '', raw_t).lower(), m_ha.group(1), m_ha.group(2).upper()
+                base_ha = re.sub(r'\s*(?:-\s*#\d+|\(חלק\s+[^)]+\))+\s*$', '', raw_t).strip()
+                return f"ha:{code_s}:{pnum}", side_c, f"{base_ha} — שיעור {pnum}"
+            return None, None, ""
+
+        # Handle Musogim translated A/B titles ("... — חלק א'" / "חלק ב'")
+        if it.get("gid") == "gd_dir_008-speeches/Musogim BaChasiduss":
+            m_mus = re.match(r'^(.+?)\s*—\s*חלק\s*([אב])[\'׳]?$', raw_t)
+            if m_mus:
+                return f"mus:{m_mus.group(1).strip().lower()}", ("A" if m_mus.group(2) == "א" else "B"), m_mus.group(1).strip()
+
+        m_ctx = re.match(r'^(.+?)\s+—\s+(.+)$', raw_t)
+        ctx_pre = f"{m_ctx.group(1)} — " if m_ctx else ""
+        t0 = m_ctx.group(2).strip() if m_ctx else raw_t
+
+        # Prefix side marker: '004-A Atah...', '025-A-2 ...', '001-A [Hachodesh]'
+        m_pre = re.match(r'^(\d+(?:-\d+)?)\s*[-–]+\s*([AB])(?=[-\s]|$)(.*)$', t0, re.I)
+        if m_pre:
+            rest = re.sub(r'^[\s-]+', ' ', m_pre.group(3)).strip()
+            if not re.match(r'^[a-z]', rest, re.I) or "-" in m_pre.group(0)[:len(m_pre.group(1)) + 3]:
+                rest_stem = re.sub(r'(?:\s*(?:\[[^\]]*\]?|pg\.?\s*[\d-]+.*))+$', '', rest, flags=re.I).strip()
+                stem = f"{m_pre.group(1)} {rest_stem}".strip().lower()
+                disp = f"{ctx_pre}{m_pre.group(1)}{(' ' + rest) if rest else ''}".strip()
+                return f"pre:{stem}", m_pre.group(2).upper(), disp
+
+        # Suffix side marker with optional trailing bracket/page note: '001 A [49]', '1 A Pg 167 [Dibur]', '001b'
+        m_suf = re.match(r'^(.+?)(?:[\s_-]+|(?<=\d))([AB])(?:\s*(\[[^\]]*\]?|pg\.?\s*[\d-]+.*))?$', t0, re.I)
+        if m_suf and not re.search(r'\bside\b', m_suf.group(1), re.I):
+            stem = m_suf.group(1).strip().lower()
+            extra = (m_suf.group(3) or "").strip()
+            disp = f"{ctx_pre}{m_suf.group(1).strip()}{(' ' + extra) if extra else ''}".strip()
+            return f"pre:{stem}" if re.fullmatch(r'\d+(?:-\d+)?', stem) else f"suf:{stem}", m_suf.group(2).upper(), disp
+
+        # Chazoroh / bare Side A + 'b' Side B ('1' & '1 b', 'Derech Mitzvotecha 05' & '05b')
+        m_bonly = re.match(r'^(.+?)(?:\s+|(?<=\d))([bB])$', t0)
+        if m_bonly:
+            return f"suf:{m_bonly.group(1).strip().lower()}", "B", f"{ctx_pre}{m_bonly.group(1).strip()}".strip()
+        return f"suf:{t0.lower()}", None, f"{ctx_pre}{t0}".strip()
+
+    pair_seq = 0
+    by_gid_pair = defaultdict(list)
+    for x in unified:
+        by_gid_pair[x["gid"]].append(x)
+    for gid, arr in by_gid_pair.items():
+        if len(arr) < 2:
+            continue
+        buckets = defaultdict(list)
+        for x in arr:
+            st, sd, disp = ab_pair_key_and_title(x)
+            if st:
+                buckets[st].append((sd, disp, x))
+        for st, grp in buckets.items():
+            if len(grp) != 2:
+                continue
+            sides_set = {s for s, _, _ in grp}
+            if sides_set == {"A", "B"}:
+                pair_a = next(g for g in grp if g[0] == "A")
+                pair_b = next(g for g in grp if g[0] == "B")
+            elif sides_set == {None, "B"}:
+                pair_a = next(g for g in grp if g[0] is None)
+                pair_b = next(g for g in grp if g[0] == "B")
+            else:
+                continue
+            pair_seq += 1
+            pk_id = f"p{pair_seq}"
+            _, disp_a, it_a = pair_a
+            _, disp_b, it_b = pair_b
+            # Prefer longer descriptive disp (with ctx prefix or [note]) if one has extra detail
+            best_disp = disp_a if len(disp_a) >= len(disp_b) else disp_b
+            # Avoid ending in stray dash/space
+            best_disp = re.sub(r'\s*[-—–]+\s*$', '', best_disp).strip()
+            it_a["pk"], it_a["sd"], it_a["pt"] = pk_id, "A", best_disp
+            it_b["pk"], it_b["sd"], it_b["pt"] = pk_id, "B", best_disp
+            base_ord = it_a.get("ord") or it_b.get("ord") or 0
+            it_a["ord"] = base_ord
+            if (it_b.get("ord") or 0) <= base_ord:
+                it_b["ord"] = base_ord + 1
+
     # Sort unified cleanly so tracks within each gid are in exact ascending order!
     source_priority = {
         "hebrewbooks": 0, "podcast_tanya": 1, "podcast_fabrenguen": 2, "otzer": 3,
@@ -2938,16 +3038,16 @@ def build():
         for l_val in langs:
             for f_val in fmts:
                 sub_gids = set()
-                sub_cnt = 0
+                sub_units = set()
                 for _, item in entry_list:
                     if l_val != "all" and l_val not in item.get("l", []):
                         continue
                     if f_val != "all" and f_val not in item.get("f", []):
                         continue
-                    sub_cnt += 1
+                    sub_units.add(item.get("pk") or item["id"])
                     sub_gids.add(item["gid"])
-                if sub_cnt:
-                    stats[f"{l_val}|{f_val}"] = [sub_cnt, len(sub_gids)]
+                if sub_units:
+                    stats[f"{l_val}|{f_val}"] = [len(sub_units), len(sub_gids)]
         stage_rollups.append({
             "cat": cat,
             "r": rb,

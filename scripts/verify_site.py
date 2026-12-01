@@ -213,6 +213,22 @@ try:
         page.locator(f"[data-step-action=pick-sec][data-step-val={section}]").click()
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_2184']").count() == 1
 
+        # Verify A/B sides of 1 shiur render as 1 lesson row with Side A + Side B buttons
+        hc_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='toc', v='החודש הזה'))}"
+        page.goto(hc_url, wait_until="domcontentloaded")
+        hachodesh_card = page.locator("#browseStageContent .series-card", has_text="019-024 Hachodesh [4]").first
+        hachodesh_card.wait_for()
+        assert "6 שיעורים ברצף (11 הקלטות A/B)" in hachodesh_card.inner_text()
+        assert hachodesh_card.locator(".series-track-row").first.locator(".play-chip-btn").count() == 2
+
+        adam_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='vol', v='המשך החודש הזה (י\"ט–כ\"ד)', sec='024-Adam Ki yihye'))}"
+        page.goto(adam_url, wait_until="domcontentloaded")
+        adam_card = page.locator("#browseStageContent .series-card").first
+        adam_card.wait_for()
+        assert "שיעור 1 (מחולק ל-2 הקלטות: A ו-B)" in adam_card.inner_text()
+        assert adam_card.locator(".series-track-row").count() == 1
+        assert adam_card.locator(".series-track-row .play-chip-btn").count() == 2
+
         # Catalog search + reload retention
         page.locator("#globalSearchInput").fill("כי ישאלך")
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
@@ -267,6 +283,9 @@ try:
             "hb_60795",
         ], f"Unexpected ספר הערכים volumes/order: {[(x['id'], x.get('ord'), x.get('t')) for x in erchin]}"
         assert len([x for x in audit_items if "1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum" in x.get("pg", "")]) == 443
+        assert len({x["pk"] for x in audit_items if x.get("pk")}) >= 1100
+        weal_items = sorted([x for x in audit_items if "019-024 Hachodesh [1(-old)]/001" in x.get("gid", "") and "weal" in x.get("t", "").lower()], key=lambda x: (x.get("ord", 0), x.get("t", "")))
+        assert len(weal_items) == 20 and weal_items[0]["sd"] == "A" and weal_items[1]["sd"] == "B" and weal_items[1]["pk"] == weal_items[0]["pk"]
         assert not [x for x in audit_items if x.get("t") == "צור קשר"]
         # Ensure zero same-gid identical track titles & exact dupes stay removed
         audit_ids = {x["id"] for x in audit_items}
