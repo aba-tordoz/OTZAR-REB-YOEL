@@ -813,16 +813,19 @@ def harvest_user_gdrive():
 
 def harvest_extra_gdrive():
     cache_file = os.path.join(CACHE_DIR, "extra_gdrive.json")
-    if os.path.exists(cache_file):
-        with open(cache_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            print(f"[ExtraGDrive] Loaded cached folders ({len(data)})")
-            return data
-
     extra_roots = [
         ("1wLhPGcsilz8aaCja5rg1L3ntlVGyC8GR", ""),
         ("1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum", ""),
+        ("1rbQHr03k6IYpQLyB8hSwznrSIx_6i-Dr", ""),
     ]
+    out = {}
+    if os.path.exists(cache_file):
+        with open(cache_file, "r", encoding="utf-8") as f:
+            out = json.load(f)
+    missing_roots = [(rid, rk) for rid, rk in extra_roots if rid not in out]
+    if not missing_roots:
+        print(f"[ExtraGDrive] Loaded cached folders ({len(out)})")
+        return out
 
     def parse_embedded(fid, rkey=""):
         u = f"https://drive.google.com/embeddedfolderview?id={fid}" + (f"&resourcekey={rkey}" if rkey else "") + "#list"
@@ -847,8 +850,7 @@ def harvest_extra_gdrive():
             })
         return folder_title, entries
 
-    out = {}
-    for root_id, root_rk in extra_roots:
+    for root_id, root_rk in missing_roots:
         visited = set()
         files = []
         root_name = root_id

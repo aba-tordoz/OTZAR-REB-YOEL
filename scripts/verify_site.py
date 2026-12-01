@@ -255,6 +255,17 @@ try:
         assert not [x for x in audit_items if x.get("b") == "תניא — אגרת הקודש וקונטרס אחרון" and (x.get("v") or "").startswith("סימן ")]
         assert not [x for x in audit_items if x.get("b") == 'המשך תער"ב (ע"ב)' and x.get("v") == 'תרע"ב']
         assert len([x for x in audit_items if x.get("b") == "ביאורי ר' יואל על התניא (PDF)"]) == 4
+        erchin = sorted([x for x in audit_items if x.get("v") == 'ספר הערכים — חב"ד'], key=lambda x: x.get("ord", 0))
+        assert [x["id"] for x in erchin] == [
+            "hb_30546",
+            "hb_30545",
+            "hb_30575",
+            "gd_1f8hqMfiJn8VO5jS6qBwI53FKMMODC61G",
+            "gd_17qMEcTK7UzJnvuucNLRGgJn2QeezDqyL",
+            "gd_13TzWwsERS_T0zis_JiN3uyEa5ysAafEQ",
+            "hb_58852",
+            "hb_60795",
+        ], f"Unexpected ספר הערכים volumes/order: {[(x['id'], x.get('ord'), x.get('t')) for x in erchin]}"
         assert len([x for x in audit_items if "1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum" in x.get("pg", "")]) == 443
         assert not [x for x in audit_items if x.get("t") == "צור קשר"]
         # Ensure zero same-gid identical track titles & exact dupes stay removed

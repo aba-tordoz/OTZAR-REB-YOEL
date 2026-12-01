@@ -1688,12 +1688,15 @@ def build():
         ("anash_yoman_2", "יומן החוזר — חלק ב' (יומני ר' יואל כהן)", "יומנים ורשימות ב-PDF", "יומן החוזר ב'", "רשימות ויומני הגה\"ח ר' יואל כהן מחצרו של הרבי — חלק ב'", [], 0, "https://files.anash.org/uploads/2021/03/%D7%99%D7%95%D7%9E%D7%9F-%D7%94%D7%97%D7%95%D7%96%D7%A8-%D7%97%D7%9C%D7%A7-%D7%91.pdf", "gdrive"),
         ("anash_yoman_3", "יומן החוזר — חלק ג' (יומני ר' יואל כהן)", "יומנים ורשימות ב-PDF", "יומן החוזר ג'", "רשימות ויומני הגה\"ח ר' יואל כהן מחצרו של הרבי — חלק ג'", [], 0, "https://files.anash.org/uploads/2022/08/%D7%99%D7%95%D7%9E%D7%9F-%D7%94%D7%97%D7%95%D7%96%D7%A8-%D7%97%D7%9C%D7%A7-%D7%92.pdf", "gdrive"),
     ]
+    printed_ord_map = {"א": 10, "ב": 20, "ג": 30, "ד": 40, "ה": 50, "ו": 60, "ז": 70, "ח": 80, "ט": 90}
     for hid, title, vol, sec, sub, yrs, yn, url, src_name in printed_seforim:
         decs = [year_to_decade(yn)] if yn else []
+        vol_let_m = re.search(r"חלק\s+([א-ת])", sec)
+        p_ord = printed_ord_map.get(vol_let_m.group(1), 10) if vol_let_m else 10
         unified.append({
             "id": hid, "t": title,
             "cat": "ספרים וכתבים (PDF)", "r": "", "b": "ספרי ר' יואל (HebrewBooks)" if src_name == "hebrewbooks" else "יומנים ורשימות (PDF)",
-            "v": vol, "sec": sec, "ser": vol, "ts": "", "gid": f"hb_{vol}", "ord": 10,
+            "v": vol, "sec": sec, "ser": vol, "ts": "", "gid": f"hb_{vol}", "ord": p_ord,
             "sub": sub, "l": ["he"], "f": ["pdf"], "y": yrs, "yn": yn, "decs": decs, "p": "", "d": 0,
             "src": src_name, "pd": url, "pg": url,
         })
@@ -2217,6 +2220,52 @@ def build():
                 "dr": f"https://drive.google.com/file/d/{f['id']}/preview{rk_q}",
                 "dl": f"https://drive.google.com/uc?export=download&id={f['id']}{rk_amp}",
                 "pg": "https://drive.google.com/drive/folders/1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum",
+            })
+
+        # C. 1rbQHr03k6IYpQLyB8hSwznrSIx_6i-Dr ("ספר הערכים - חב''ד") -> Add only missing volumes in-place!
+        erchin_folder = extra_gd.get("1rbQHr03k6IYpQLyB8hSwznrSIx_6i-Dr") or {}
+        existing_erchin_vols = set()
+        for it in unified:
+            if it.get("v") == 'ספר הערכים — חב"ד':
+                m_vol = re.search(r"חלק\s+([א-ת])", it.get("sec") or it.get("t") or "")
+                if m_vol:
+                    existing_erchin_vols.add(m_vol.group(1))
+        for f in erchin_folder.get("files", []):
+            item_id = f"gd_{f['id']}"
+            raw_t = f.get("title", "").strip()
+            m_vol = re.match(r"^\s*([א-ת])\.\s*(.+?)(?:\.pdf)?\s*$", raw_t, re.I)
+            vol_let = m_vol.group(1) if m_vol else ""
+            if (vol_let and vol_let in existing_erchin_vols) or item_id in seen_ids_gd:
+                continue
+            seen_ids_gd.add(item_id)
+            if vol_let:
+                existing_erchin_vols.add(vol_let)
+            range_txt = (m_vol.group(2) if m_vol else re.sub(r"\.pdf$", "", raw_t, flags=re.I)).replace("''", '"').strip()
+            range_txt = re.sub(r"\s+-\s+", " – ", range_txt)
+            vol_label = f"חלק {vol_let}' ({range_txt})" if vol_let else range_txt
+            disp_t = f'ספר הערכים — חב"ד {vol_label}'
+            rk_q = f"?resourcekey={f['rkey']}" if f.get("rkey") else ""
+            rk_amp = f"&resourcekey={f['rkey']}" if f.get("rkey") else ""
+            unified.append({
+                "id": item_id,
+                "t": disp_t,
+                "cat": "ספרים וכתבים (PDF)",
+                "r": "",
+                "b": "ספרי ר' יואל (HebrewBooks)",
+                "v": 'ספר הערכים — חב"ד',
+                "sec": vol_label,
+                "ser": 'ספר הערכים — חב"ד',
+                "ts": "",
+                "gid": 'hb_ספר הערכים — חב"ד',
+                "ord": heb_letter_ord.get(vol_let, 50) * 10,
+                "sub": "אנציקלופדיה למושגי החסידות בעריכת הרב יואל כהן (דרייב)",
+                "l": ["he"],
+                "f": ["pdf"],
+                "y": [], "yn": None, "decs": [], "p": "", "d": 0, "src": "gdrive",
+                "pd": f"https://drive.google.com/file/d/{f['id']}/preview{rk_q}",
+                "dr": "",
+                "dl": f"https://drive.google.com/uc?export=download&id={f['id']}{rk_amp}",
+                "pg": "https://drive.google.com/drive/folders/1rbQHr03k6IYpQLyB8hSwznrSIx_6i-Dr",
             })
 
     # --------------------------------------------------------------------------
