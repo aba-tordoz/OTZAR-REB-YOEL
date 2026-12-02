@@ -2812,7 +2812,7 @@ def build():
                 else:
                     code_s, pnum, side_c = re.sub(r'\s*-\s*#\d+\s*$', '', raw_t).lower(), m_ha.group(1), m_ha.group(2).upper()
                 base_ha = re.sub(r'\s*(?:-\s*#\d+|\(חלק\s+[^)]+\))+\s*$', '', raw_t).strip()
-                return f"ha:{code_s}:{pnum}", side_c, f"{base_ha} — שיעור {pnum}"
+                return f"ha:{code_s}:{base_ha.lower()}:{pnum}", side_c, f"{base_ha} — שיעור {pnum}"
             return None, None, ""
 
         # Handle Musogim translated A/B titles ("... — חלק א'" / "חלק ב'")
@@ -2824,6 +2824,12 @@ def build():
         m_ctx = re.match(r'^(.+?)\s+—\s+(.+)$', raw_t)
         ctx_pre = f"{m_ctx.group(1)} — " if m_ctx else ""
         t0 = m_ctx.group(2).strip() if m_ctx else raw_t
+        if src_i == "youtube":
+            t0 = re.sub(r'^P\d+\s+', '', t0, flags=re.I).strip()
+
+        # Bare suffix side after folder/context prefix: 'Parshas Acharei — A' & 'B'
+        if m_ctx and t0.upper() in ("A", "B"):
+            return f"ab:solo:{m_ctx.group(1).strip().lower()}", t0.upper(), m_ctx.group(1).strip()
 
         # Prefix side marker: '004-A Atah...', '025-A-2 ...', '001-A [Hachodesh]'
         m_pre = re.match(r'^(\d+(?:-\d+)?)\s*[-–]+\s*([AB])(?=[-\s]|$)(.*)$', t0, re.I)
@@ -2833,21 +2839,67 @@ def build():
                 rest_stem = re.sub(r'(?:\s*(?:\[[^\]]*\]?|pg\.?\s*[\d-]+.*))+$', '', rest, flags=re.I).strip()
                 stem = f"{m_pre.group(1)} {rest_stem}".strip().lower()
                 disp = f"{ctx_pre}{m_pre.group(1)}{(' ' + rest) if rest else ''}".strip()
-                return f"pre:{stem}", m_pre.group(2).upper(), disp
+                return f"ab:{stem}", m_pre.group(2).upper(), disp
 
-        # Suffix side marker with optional trailing bracket/page note: '001 A [49]', '1 A Pg 167 [Dibur]', '001b'
+        # Suffix side marker with optional trailing bracket/page note: '001 A [49]', '1 A Pg 167 [Dibur]', '016b-17 A'
         m_suf = re.match(r'^(.+?)(?:[\s_-]+|(?<=\d))([AB])(?:\s*(\[[^\]]*\]?|pg\.?\s*[\d-]+.*))?$', t0, re.I)
         if m_suf and not re.search(r'\bside\b', m_suf.group(1), re.I):
             stem = m_suf.group(1).strip().lower()
             extra = (m_suf.group(3) or "").strip()
             disp = f"{ctx_pre}{m_suf.group(1).strip()}{(' ' + extra) if extra else ''}".strip()
-            return f"pre:{stem}" if re.fullmatch(r'\d+(?:-\d+)?', stem) else f"suf:{stem}", m_suf.group(2).upper(), disp
+            return f"ab:{stem}", m_suf.group(2).upper(), disp
+
+        # Dashed-number / attached side marker with trailing title (run AFTER m_suf so '016b-17 A' & '018-19a A' hit m_suf):
+        # '-6a--Ain Beit' & '-6b--Ain Beit', '022--2B V’chazaktah'
+        m_dash = re.match(r'^(-?\d+)\s*([ab])\s*[-–—]+(.+)$', t0, re.I)
+        if m_dash:
+            num_s, rest_d = m_dash.group(1).lstrip('-'), re.sub(r'^[\s-]+', '', m_dash.group(3)).strip()
+            disp = f"{ctx_pre}{num_s} {rest_d}".strip()
+            return f"ab:{num_s.lower()} {rest_d.lower()}", m_dash.group(2).upper(), disp
+        m_pre2b = re.match(r'^(\d+-\d+)\s*[-–]*([AB])(?=[-\s]|$)(.*)$', t0, re.I)
+        if m_pre2b:
+            rest = re.sub(r'^[\s-]+', ' ', m_pre2b.group(3)).strip()
+            rest_stem = re.sub(r'(?:\s*(?:\[[^\]]*\]?|pg\.?\s*[\d-]+.*))+$', '', rest, flags=re.I).strip()
+            stem = f"{m_pre2b.group(1)} {rest_stem}".strip().lower()
+            disp = f"{ctx_pre}{m_pre2b.group(1)}{(' ' + rest) if rest else ''}".strip()
+            return f"ab:{stem}", m_pre2b.group(2).upper(), disp
 
         # Chazoroh / bare Side A + 'b' Side B ('1' & '1 b', 'Derech Mitzvotecha 05' & '05b')
         m_bonly = re.match(r'^(.+?)(?:\s+|(?<=\d))([bB])$', t0)
         if m_bonly:
-            return f"suf:{m_bonly.group(1).strip().lower()}", "B", f"{ctx_pre}{m_bonly.group(1).strip()}".strip()
-        return f"suf:{t0.lower()}", None, f"{ctx_pre}{t0}".strip()
+            return f"ab:{m_bonly.group(1).strip().lower()}", "B", f"{ctx_pre}{m_bonly.group(1).strip()}".strip()
+        t0_clean = re.sub(r'(?:\s*(?:\[[^\]]*\]|\(\d+\)|pg\.?\s*[\d-]+.*))+$', '', t0, flags=re.I).strip()
+        return f"ab:{(t0_clean or t0).lower()}", None, f"{ctx_pre}{t0}".strip()
+
+    def loose_ab_key(it):
+        raw_t = re.sub(r'\s+', ' ', (it.get("t") or "")).strip()
+        m_c = re.match(r'^(.+?)\s+—\s+(.+)$', raw_t)
+        c_pre = f"{m_c.group(1)} — " if m_c else ""
+        t0 = m_c.group(2).strip() if m_c else raw_t
+        # Strip leading sub-tape index (e.g. '022-2-A' / '022--2B' -> '022-A' / '022-B', '009-57A' -> '009 A')
+        m_p = re.match(r'^(\d+(?:-\d+)?)(?:-\d+)?\s*[-–]*([AB])(?=[-\s]|$)(.*)$', t0, re.I)
+        if m_p:
+            rest = re.sub(r'^[\s-]+', ' ', m_p.group(3)).strip()
+            rest_k = re.sub(r'(?:\bpg\.?\s*[\d-]+(?:\s*-\s*\d+)?|\[[^\]]*\])', ' ', rest, flags=re.I).strip().lower()
+            rest_k = re.sub(r'(\d)-(\d)', r'\1 \2', rest_k)
+            rest_k = re.sub(r'\b0+(\d+)\b', r'\1', rest_k)
+            rest_k = re.sub(r'[^a-z0-9\u0590-\u05ff]+', ' ', rest_k).strip()
+            num_k = m_p.group(1).lstrip('0') or '0'
+            k = f"lpre:{num_k}:{rest_k}" if rest_k else f"lnum:{num_k}"
+            return k, m_p.group(2).upper(), f"{c_pre}{m_p.group(1)} {rest}".strip()
+        # Numbered bare stem + optional [sof] / Pg note ('5 A[sof]' + '5 [sof] B', '1 B' + '1 A-Pg. 10-20', '1 B' + '1 PG-285-6 A')
+        m_n = re.match(r'^(\d+)(?:\s*(?:[-–]|\[[^\]]*\]|pg\.?\s*[\d-]+|\d+))*\s*([AB])(?:\s*(?:[-–]|\[[^\]]*\]|pg\.?\s*[\d-]+).*)*$', t0, re.I)
+        if m_n:
+            return f"lnum:{m_n.group(1).lstrip('0') or '0'}", m_n.group(2).upper(), f"{c_pre}{m_n.group(1)}".strip()
+        # Camel/attached trailing uppercase A/B and missing spaces after digits: '1Din Eved Ivrey A' / '1Din Eved Ivrey B' / '3 Din Eved IvreyA' / '109-110--Ki sisaB'
+        m_s = re.match(r'^(.+?)\s*[-–]*([AB])$', t0)
+        if m_s and not re.search(r'\bside\b', m_s.group(1), re.I):
+            s_clean = re.sub(r'(\d)([a-zA-Z])', r'\1 \2', m_s.group(1))
+            s_clean = re.sub(r'\b57\d{2}\b|\[[^\]]*\]|\bpg\.?\s*[\d-]+', ' ', s_clean, flags=re.I)
+            s_clean = re.sub(r'[^a-z0-9\u0590-\u05ff]+', ' ', s_clean.lower()).strip()
+            if s_clean:
+                return f"lsuf:{s_clean}", m_s.group(2).upper(), f"{c_pre}{m_s.group(1).strip()}".strip()
+        return None, None, ""
 
     pair_seq = 0
     by_gid_pair = defaultdict(list)
@@ -2871,6 +2923,9 @@ def build():
             elif sides_set == {None, "B"}:
                 pair_a = next(g for g in grp if g[0] is None)
                 pair_b = next(g for g in grp if g[0] == "B")
+            elif sides_set == {"A", None}:
+                pair_a = next(g for g in grp if g[0] == "A")
+                pair_b = next(g for g in grp if g[0] is None)
             else:
                 continue
             pair_seq += 1
@@ -2887,6 +2942,45 @@ def build():
             it_a["ord"] = base_ord
             if (it_b.get("ord") or 0) <= base_ord:
                 it_b["ord"] = base_ord + 1
+        # Second pass on still-unpaired items in this gid (optional sub-index / punctuation variance)
+        unp_buckets = defaultdict(list)
+        for x in arr:
+            if not x.get("pk"):
+                st, sd, disp = loose_ab_key(x)
+                if st:
+                    unp_buckets[st].append((sd, disp, x))
+        for st, grp in unp_buckets.items():
+            if len(grp) == 2 and {g[0] for g in grp} == {"A", "B"}:
+                pair_a = next(g for g in grp if g[0] == "A")
+                pair_b = next(g for g in grp if g[0] == "B")
+                pair_seq += 1
+                pk_id = f"p{pair_seq}"
+                _, disp_a, it_a = pair_a
+                _, disp_b, it_b = pair_b
+                best_disp = re.sub(r'\s*[-—–]+\s*$', '', (disp_a if len(disp_a) >= len(disp_b) else disp_b)).strip()
+                it_a["pk"], it_a["sd"], it_a["pt"] = pk_id, "A", best_disp
+                it_b["pk"], it_b["sd"], it_b["pt"] = pk_id, "B", best_disp
+                base_ord = it_a.get("ord") or it_b.get("ord") or 0
+                it_a["ord"] = base_ord
+                if (it_b.get("ord") or 0) <= base_ord:
+                    it_b["ord"] = base_ord + 1
+        # Fallback: if an entire gid folder has only 2 tracks and they are unambiguously Side A + Side B
+        if len(arr) == 2 and all(not x.get("pk") for x in arr):
+            res0 = ab_pair_key_and_title(arr[0])
+            res1 = ab_pair_key_and_title(arr[1])
+            if {res0[1], res1[1]} == {"A", "B"}:
+                pair_a, disp_a = (arr[0], res0[2]) if res0[1] == "A" else (arr[1], res1[2])
+                pair_b, disp_b = (arr[1], res1[2]) if res0[1] == "A" else (arr[0], res0[2])
+                pair_seq += 1
+                pk_id = f"p{pair_seq}"
+                best_disp = disp_a if len(disp_a) >= len(disp_b) else disp_b
+                best_disp = re.sub(r'\s*[-—–]+\s*$', '', best_disp).strip()
+                pair_a["pk"], pair_a["sd"], pair_a["pt"] = pk_id, "A", best_disp
+                pair_b["pk"], pair_b["sd"], pair_b["pt"] = pk_id, "B", best_disp
+                base_ord = pair_a.get("ord") or pair_b.get("ord") or 0
+                pair_a["ord"] = base_ord
+                if (pair_b.get("ord") or 0) <= base_ord:
+                    pair_b["ord"] = base_ord + 1
 
     # Sort unified cleanly so tracks within each gid are in exact ascending order!
     source_priority = {

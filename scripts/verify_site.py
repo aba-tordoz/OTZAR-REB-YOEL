@@ -283,9 +283,15 @@ try:
             "hb_60795",
         ], f"Unexpected ספר הערכים volumes/order: {[(x['id'], x.get('ord'), x.get('t')) for x in erchin]}"
         assert len([x for x in audit_items if "1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum" in x.get("pg", "")]) == 443
-        assert len({x["pk"] for x in audit_items if x.get("pk")}) >= 1100
+        assert len({x["pk"] for x in audit_items if x.get("pk")}) >= 1480
         weal_items = sorted([x for x in audit_items if "019-024 Hachodesh [1(-old)]/001" in x.get("gid", "") and "weal" in x.get("t", "").lower()], key=lambda x: (x.get("ord", 0), x.get("t", "")))
         assert len(weal_items) == 20 and weal_items[0]["sd"] == "A" and weal_items[1]["sd"] == "B" and weal_items[1]["pk"] == weal_items[0]["pk"]
+        chz1 = sorted([x for x in audit_items if x.get("gid") == "gd_chz_006-chzoroh/5741_1"], key=lambda x: x.get("sd", ""))
+        assert len(chz1) == 2 and [x.get("sd") for x in chz1] == ["A", "B"] and chz1[0].get("pk") and chz1[0]["pk"] == chz1[1]["pk"]
+        acharei = [x for x in audit_items if x.get("gid") == "gd_dir_005-Rebbe/sichois/Parshas Acharei" and x.get("t", "").startswith("Parshas Acharei — ")]
+        assert len(acharei) == 2 and {x.get("sd") for x in acharei} == {"A", "B"} and len({x.get("pk") for x in acharei}) == 1 and acharei[0].get("pk")
+        ig16 = [x for x in audit_items if "016b-17" in x.get("t", "")]
+        assert len(ig16) == 2 and {x.get("sd") for x in ig16} == {"A", "B"} and len({x.get("pk") for x in ig16}) == 1 and ig16[0].get("pk")
         assert not [x for x in audit_items if x.get("t") == "צור קשר"]
         # Ensure zero same-gid identical track titles & exact dupes stay removed
         audit_ids = {x["id"] for x in audit_items}
