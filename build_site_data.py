@@ -121,7 +121,10 @@ def extract_years(*texts):
     blob = " ".join(t for t in texts if t)
     norm_blob = blob.replace("''", '"').replace("״", '"').replace("׳", "'").replace("”", '"').replace("’", "'")
     for m in YEAR_TOKEN_RE.finditer(norm_blob):
-        clean = m.group(1).replace('"', "").replace("'", "")
+        raw_tok = m.group(1)
+        clean = raw_tok.replace('"', "").replace("'", "")
+        if clean == "תשא" and '"' not in raw_tok and "'" not in raw_tok and re.search(r'כי\s+$', norm_blob[:m.start()]):
+            continue
         if clean in HEB_YEAR_MAP:
             yn, hy = HEB_YEAR_MAP[clean]
             found[hy] = yn
@@ -866,11 +869,13 @@ def build():
         m_kahn = re.search(r'(?:reb_)?yoel_kahn_(.+)$', fn, re.I)
         tape_code = ""
         teach_yr_heb = ""
+        teach_yr_num = 0
         if m_kahn:
             rest = re.sub(r'(?:_part_\d+[a-z]?|_[a-z]|-\d+)$', '', m_kahn.group(1), flags=re.I)
             m_ty = re.match(r'(57\d{2})_(.+)$', rest)
             if m_ty:
-                teach_yr_heb = num_to_hebrew_year(int(m_ty.group(1)))
+                teach_yr_num = int(m_ty.group(1))
+                teach_yr_heb = num_to_hebrew_year(teach_yr_num)
                 tape_code = m_ty.group(2)
             else:
                 tape_code = rest
@@ -1100,6 +1105,8 @@ def build():
             "y": years,
             "yn": yn,
             "decs": decs,
+            "sy": teach_yr_heb,
+            "syn": teach_yr_num,
             "p": parsha,
             "d": int(it.get("duration") or 0),
             "src": "heichal",
@@ -1159,14 +1166,14 @@ def build():
                 gid_key = f"pod_fab_{stem}"
                 sub = "התוועדות בעברית"
         else:
-            # study chassidus podcast
-            langs = ["yi", "en"]
+            # study chassidus podcast (audio is in Yiddish; only titles/notes are in English)
+            langs = ["yi"]
             stem = strip_part_for_series_stem(title)
             low_all = (title + " " + desc).lower()
             if "tanya" in low_all or "תניא" in low_all:
                 cat, r, b = "ספרים", REBBE_ZAKEN, 'תניא — לקוטי אמרים'
                 v = clean_tanya_perek(title) or "שיעורים כלליים"
-                ts = "Study Chassidus (אנגלית)"
+                ts = "Study Chassidus"
             elif "what is chassidus" in low_all or "inyana shel toras hachassidus" in low_all:
                 cat, r, b = "ספרים", REBBE_LUBAVITCH, "קונטרסים"
                 v = "קונטרס ענינה של תורת החסידות"
@@ -1221,7 +1228,14 @@ def build():
             langs.append("he")
         if "אידיש" in blob or "יידיש" in blob or not langs:
             langs.append("yi")
-        years, yn, decs = extract_years(title, desc)
+        vc_desc_head = desc.split("הרב יואל", 1)[0]
+        vc_sy_tail = (desc.split("הרב יואל", 1)[1] if "הרב יואל" in desc else "") + " " + title
+        m_vc_sy = re.search(r'שנת\s+(?:אידיש\s+)?(ת[רש][א-ת"\'״׳]{1,4})', vc_sy_tail)
+        vc_sy_list, vc_syn, _ = extract_years(m_vc_sy.group(1) if m_vc_sy else "")
+        vc_sy = vc_sy_list[0] if vc_sy_list else ""
+        # Separate maamar year (before "הרב יואל") from shiur delivery year ("שנת ...")
+        title_no_shnas = re.sub(r'שנת\s+(?:אידיש\s+)?ת[רש][א-ת"\'״׳]{1,4}', '', title)
+        years, yn, decs = extract_years(title_no_shnas, vc_desc_head)
         parsha = detect_parsha_or_holiday(title, desc, tags)
         stem = strip_part_for_series_stem(title)
         cat, r, b, vol, sec, ts = "", "", "", "כללי", stem, ""
@@ -1329,7 +1343,7 @@ def build():
             "ser": "סדרת וידאו (חסידות.נט)", "ts": ts,
             "gid": f"vc_{stem}{yr_tag_vc}", "ord": extract_part_order(title),
             "sub": (desc[:120] if desc else tags) or "וידאו חסידות.נט",
-            "l": langs, "f": ["video"], "y": years, "yn": yn, "decs": decs, "p": parsha,
+            "l": langs, "f": ["video"], "y": years, "yn": yn, "decs": decs, "sy": vc_sy, "syn": vc_syn, "p": parsha,
             "d": 0, "src": "video_chasidut", "vi": v_item.get("mp4") or "", "pg": v_item["url"],
         })
 
@@ -1357,7 +1371,7 @@ def build():
         mekor = (paired.get("mekor") if paired else "") or ""
         sub_parts = ["Chassidus Perspective"] + ([mekor] if mekor else ([ma["hint"]] if ma.get("hint") else []))
         fmts = ([f for f, u in [("audio", mp3), ("video", ma.get("mp4")), ("pdf", ma.get("pdf"))] if u]) or ["video"]
-        langs = ["yi", "en"] if ma.get("pdf") or ma.get("mp4") else ["yi"]
+        langs = ["yi"]
         years, yn, decs = extract_years(title, ma.get("slug", ""), ma.get("hint", ""))
         parsha = detect_parsha_or_holiday(title, ma.get("slug", ""), ma.get("hint", ""))
 
@@ -1375,7 +1389,7 @@ def build():
             "id": f"ma_{idx}", "t": title,
             "cat": cat, "r": r, "b": b, "v": vol, "sec": sec,
             "ser": "Chassidus Perspective (מרכז אנ\"ש)", "ts": "", "gid": f"ma_{idx}", "ord": 10,
-            "sub": " • ".join(sub_parts), "l": langs, "f": fmts,
+            "sub": " • ".join(sub_parts), "l": langs, "pl": ["en"] if ma.get("pdf") else [], "f": fmts,
             "y": years, "yn": yn, "decs": decs, "p": parsha, "d": 0, "src": "merkaz_anash",
             "au": mp3, "vi": ma.get("mp4", ""), "pd": ma.get("pdf", ""), "pg": ma["url"],
         })
@@ -1390,7 +1404,7 @@ def build():
         title = m["title"]
         mekor = m.get("mekor") or ""
         fmts = [k for k, cond in [("audio", mp3), ("video", mp4 or m.get("youtube")), ("pdf", pdf)] if cond] or ["audio"]
-        langs = ["yi", "en"] if pdf else ["yi", "he"]
+        langs = ["yi"]
         years, yn, decs = extract_years(title, m.get("slug", ""))
         parsha = detect_parsha_or_holiday(title, m.get("slug", ""))
         cat, r, b, vol, sec = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", "שונות", title
@@ -1421,8 +1435,8 @@ def build():
             "id": f"mon_{idx}", "t": title,
             "cat": cat, "r": r, "b": b, "v": vol, "sec": sec,
             "ser": "היכל מנחם מאנסי", "ts": "", "gid": f"mon_{idx}", "ord": 10,
-            "sub": mekor or "היכל מנחם מאנסי", "l": langs, "f": fmts,
-            "y": years, "yn": yn, "decs": decs, "p": parsha, "d": 0, "src": "monsey",
+            "sub": mekor or "היכל מנחם מאנסי", "l": langs, "pl": ["en"] if pdf else [], "f": fmts,
+            "y": years, "yn": yn, "decs": decs, "loc": "מונסי", "p": parsha, "d": 0, "src": "monsey",
             "au": mp3, "vi": mp4 or (f"yt:{m['youtube']}" if m.get("youtube") else ""), "pd": pdf, "pg": m["url"],
         })
 
@@ -1670,7 +1684,7 @@ def build():
             "ser": "אוצר החסידות", "ts": "", "gid": f"oz_{cat}_{b}_{stem}", "ord": extract_part_order(title),
             "sub": lit_vals or o.get("courtesy") or "אוצר החסידות",
             "l": langs, "f": ["audio", "pdf"] if pdf else ["audio"],
-            "y": years, "yn": yn, "decs": decs, "p": parsha, "d": dur, "src": "otzer",
+            "y": years, "yn": yn, "decs": decs, "loc": ("בארא פארק" if "בארא פארק" in (o.get("courtesy") or "") else ""), "p": parsha, "d": dur, "src": "otzer",
             "au": o.get("src", ""), "pd": pdf,
             "pg": "https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/",
         })
@@ -1751,8 +1765,6 @@ def build():
             langs = []
             if any(k in low_blob for k in ["hebrew", "עברית", "ivrit"]) or (is_doc and any("\u0590" <= c <= "\u05FF" for c in raw_title)):
                 langs.append("he")
-            if "english" in low_blob:
-                langs.append("en")
             if not langs:
                 langs.append("yi")
 
@@ -2218,7 +2230,9 @@ def build():
                 "sub": f"מאגר התוועדויות ר' יואל (Drive) › {' / '.join(path)}",
                 "l": langs,
                 "f": ["audio"],
-                "y": years, "yn": yn, "decs": decs, "p": parsha, "d": 0, "src": "gdrive",
+                "y": [], "yn": None, "decs": [],
+                "sy": years[0] if years else "", "syn": yn or 0,
+                "p": parsha, "d": 0, "src": "gdrive",
                 "pd": "",
                 "dr": f"https://drive.google.com/file/d/{f['id']}/preview{rk_q}",
                 "dl": f"https://drive.google.com/uc?export=download&id={f['id']}{rk_amp}",
@@ -2793,6 +2807,84 @@ def build():
                 elif any(k in lt_m for k in ["שבועות", "הר סיני", "במדבר", "נשא", "צאינה"]): m_off = 60
                 it["mo"] = it["yn"] * 100 + m_off
 
+    # Separate Content/Maamar Year (y) vs Shiur Delivery Year (sy) + Explicit Venue/Audience (loc), ZERO guessing!
+    PRE_5710_BOOKS = {
+        "תניא — לקוטי אמרים", "תניא — שער היחוד והאמונה", "תניא — אגרת התשובה",
+        "תניא — אגרת הקודש וקונטרס אחרון", "תורה אור", "לקוטי תורה", "דרך מצותיך",
+        'המשך תרס"ו (ס"ו)', 'המשך תער"ב (ע"ב)',
+    }
+    LOC_RULES = [
+        ("בארא פארק", re.compile(r'\bborough\s*park\b|\bboro\s*park\b|\[bp\]|\bbp\b|בארא\s*פארק|בורו\s*פארק', re.I)),
+        ("אושען פארקוויי", re.compile(r'ocean\s*pkwy|אושען\s*פארקוויי', re.I)),
+        ("שיעורי טלפון", re.compile(r'שיעורי?\s*טלפון|שיעורים\s+בטלפון|\bphone\b', re.I)),
+        ("מונסי", re.compile(r'\bmonsey\b|מונסי|מאנסי', re.I)),
+        ("לונדון", re.compile(r'\blondon\b|לונדון', re.I)),
+        ("ירושלים (בנייני האומה)", re.compile(r'בנייני\s+האומה', re.I)),
+        ('כפר חב"ד', re.compile(r'כפר\s*חב["״]?ד|כפח', re.I)),
+        ("בית רבקה", re.compile(r'בית\s+רבקה', re.I)),
+        ("770", re.compile(r'(?:^|[\s(/\-\[])770(?:$|[\s)/\]\-])')),
+        ("התוועדות חסידים", re.compile(r'התוועדות|התוועדויות|farbre?ing|פארבריינגען', re.I)),
+    ]
+    for it in unified:
+        # Never keep "en" on audio/video shiurim (user: אין לר' יואל שיעורים באנגלית)
+        if "en" in (it.get("l") or []):
+            it["l"] = [c for c in it["l"] if c != "en"] or ["yi"]
+
+        bk_i = it.get("b", "")
+        cat_i = it.get("cat", "")
+        yrs_i = list(it.get("y") or [])
+
+        # Chazaros of the Rebbe's farbrengen: same year is both Rebbe's date (y) and Chazora delivery year (sy)
+        if "חזרות" in bk_i and yrs_i and not it.get("sy"):
+            yn_i = it.get("yn") or 0
+            if 5710 <= yn_i <= 5753:
+                it["sy"] = num_to_hebrew_year(yn_i)
+                it["syn"] = yn_i
+
+        # Reb Yoel's own farbrengens (when y accidentally captured delivery year >= 5730)
+        if bk_i == "התוועדויות חסידים וזיכרונות" and yrs_i and not it.get("sy"):
+            yn_i = it.get("yn") or 0
+            if yn_i >= 5730:
+                it["sy"] = num_to_hebrew_year(yn_i)
+                it["syn"] = yn_i
+                it["y"], it["yn"], it["decs"] = [], 0, []
+
+        # Separate explicit delivery years out of y when impossible for the content author:
+        # 1) >= 5755 on non-PDF shiurim (after 5754) -> delivery year sy
+        # 2) >= 5720 on pre-5710 books (Tanya / Torah Or / Rashab) -> delivery year sy (e.g. PHONE 5744)
+        if cat_i != "ספרים וכתבים (PDF)" and it.get("y"):
+            cutoff = 5720 if (bk_i in PRE_5710_BOOKS or it.get("r") in (REBBE_ZAKEN, REBBE_ZZ, REBBE_RASHAB)) else 5755
+            kept_y = []
+            moved_sy = []
+            for ytok in it["y"]:
+                yl, ynum, _ = extract_years(ytok)
+                if ynum >= cutoff:
+                    moved_sy.append((ytok, ynum))
+                else:
+                    kept_y.append((ytok, ynum))
+            if moved_sy:
+                if not it.get("sy"):
+                    it["sy"] = moved_sy[-1][0]
+                    it["syn"] = moved_sy[-1][1]
+                it["y"] = [t for t, _ in kept_y]
+                it["yn"] = max((n for _, n in kept_y), default=0)
+                it["decs"] = list(OrderedDict.fromkeys(year_to_decade(n) for _, n in kept_y if year_to_decade(n)))
+
+        if it.get("syn") and not it.get("sdec"):
+            sdec = year_to_decade(it["syn"])
+            if sdec:
+                it["sdec"] = sdec
+
+        # Explicit venue / audience tag only (leave empty -> "לא ידוע" when not stated)
+        if not it.get("loc"):
+            blob_loc = " ".join([it.get("t", ""), it.get("sub", ""), it.get("ser", ""), it.get("sec", ""), it.get("gid", "")])
+            if bk_i == "התוועדויות חסידים וזיכרונות":
+                blob_loc += " התוועדות"
+            for loc_lbl, loc_rx in LOC_RULES:
+                if loc_rx.search(blob_loc):
+                    it["loc"] = loc_lbl
+                    break
+
     # Tag A/B side pairs that belong to the same 1 shiur so the UI renders 1 shiur with 2 sides!
     def ab_pair_key_and_title(it):
         if "pdf" in (it.get("f") or []) and "audio" not in (it.get("f") or []):
@@ -3242,7 +3334,7 @@ def build():
 
     # Precomputed Stage 1/2/3 Browse Rollups across (lang, fmt) combinations
     stage_rollups = []
-    langs = ("all", "yi", "he", "en")
+    langs = ("all", "yi", "he")
     fmts = ("all", "audio", "video", "pdf")
     for (cat, rb, bk), entry_list in rollup_items.items():
         bk_chunks = sorted({cid for cid, _ in entry_list})

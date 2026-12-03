@@ -258,11 +258,15 @@ try:
         page.wait_for_timeout(200)
         if page.locator("#playerCloseBtn").is_visible():
             page.locator("#playerCloseBtn").click()
+        assert page.locator("#browseLangPills [data-blang='en']").count() == 0
 
         page.locator("#globalSearchInput").fill("כי ישאלך")
         page.locator("#globalSearchInput").press("Enter")
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
+        assert page.locator("#filterShiurYearList [data-val='__unknown__']").count() == 1
+        assert page.locator("#filterLocList [data-val='__unknown__']").count() == 1
+        assert page.locator("#resultsList .fill-meta-btn").count() >= 1
         assert "view=catalog" in page.url and "q=" in page.url
         page.reload(wait_until="networkidle", timeout=25000)
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
@@ -348,6 +352,14 @@ try:
             pri = by_id_chk.get(d["dupOf"])
             assert pri and not pri.get("dupOf"), f"Invalid dupOf target for {d['id']}: {d['dupOf']}"
             assert not (d.get("pk") and d["pk"] == pri.get("pk")), f"A/B side merged with itself: {d['id']}"
+
+        # Language & year separation & explicit venue checks (no spoken English shiurim; separated y vs sy)
+        assert not [x for x in audit_items if "en" in (x.get("l") or [])], "Spoken shiur should not be tagged 'en'"
+        chz_kitesa = by_id_chk.get("ha_47260")
+        assert not chz_kitesa or 'תש"א' not in (chz_kitesa.get("y") or [])
+        sy_items = [x for x in audit_items if not x.get("dupOf") and x.get("sy")]
+        loc_items = [x for x in audit_items if not x.get("dupOf") and x.get("loc")]
+        assert len(sy_items) >= 2400 and len(loc_items) >= 2300
 
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))

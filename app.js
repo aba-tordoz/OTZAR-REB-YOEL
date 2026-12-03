@@ -101,7 +101,7 @@
       const title = catalogSearchText(it.t);
       const chapters = indexedChapters(it.v);
       const otherFields = [it.cat, it.r, it.sec, it.ser, it.ts, it.sub, it.p, it.ma, it.pt,
-        ...(it.mas || []), ...it.y, SOURCES[it.src]?.name];
+        it.sy, it.loc, ...(it.mas || []), ...it.y, SOURCES[it.src]?.name];
       const text = [book, volume, title, chapters, ...otherFields.map(field => catalogSearchText(field))].join(" ");
       SEARCH_INDEX.push({ book, volume, title, chapters, text });
       const gid = it.gid || it.id;
@@ -251,7 +251,6 @@
   const LANG_META = {
     yi: { label: "אידיש", cls: "badge-yi" },
     he: { label: 'עברית / לשו"ק', cls: "badge-he" },
-    en: { label: "אנגלית / חוברות", cls: "badge-en" },
   };
   const FMT_META = {
     audio: { label: "שמע", icon: "🎧" },
@@ -577,6 +576,8 @@
       yearMode: "decades",
       decade: "all",
       year: "all",
+      shiurYear: "all",
+      loc: "all",
       parsha: "all",
       source: "all",
       sort: "default",
@@ -665,6 +666,8 @@
     filterSecTitle: $("filterSecTitle"),
     filterSecList: $("filterSecList"),
     filterYearList: $("filterYearList"),
+    filterShiurYearList: $("filterShiurYearList"),
+    filterLocList: $("filterLocList"),
     filterParshaList: $("filterParshaList"),
     filterSourceList: $("filterSourceList"),
     showDuplicatesCheck: $("showDuplicatesCheck"),
@@ -889,6 +892,8 @@
         if (f.yearMode !== "decades") p.set("ym", f.yearMode);
         if (f.decade !== "all") p.set("dec", f.decade);
         if (f.year !== "all") p.set("yr", f.year);
+        if (f.shiurYear !== "all") p.set("sy", f.shiurYear);
+        if (f.loc !== "all") p.set("loc", f.loc);
         if (f.parsha !== "all") p.set("p", f.parsha);
         if (f.source !== "all") p.set("src", f.source);
         if (f.sort !== "default") p.set("sort", f.sort);
@@ -1016,6 +1021,8 @@
             yearMode: p.get("ym") || "decades",
             decade: p.get("dec") || "all",
             year: p.get("yr") || "all",
+            shiurYear: p.get("sy") || "all",
+            loc: p.get("loc") || "all",
             parsha: p.get("p") || "all",
             source: p.get("src") || "all",
             sort: p.get("sort") || "default",
@@ -1840,7 +1847,13 @@
       const hasVi = tracks.some((t) => !!t.vi);
       const srcName = SOURCES[f.src]?.name || f.src;
       const cardSrcUrl = getSourceUrl(f);
-      const yrBadge = f.y?.length ? `<span class="badge badge-year">${escHtml(f.y[0])}</span>` : "";
+      const yrBadge = f.y?.length ? `<span class="badge badge-year" title="שנת המאמר / התוכן">📖 תוכן: ${escHtml(f.y[0])}</span>` : "";
+      const syBadge = f.sy
+        ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">🗓️ שיעור: ${escHtml(f.sy)}</span>`
+        : `<span class="badge badge-unknown" title="שנת אמירת השיעור אינה מצוינת במקור">🗓️ שנת שיעור: לא ידוע</span>`;
+      const locBadge = f.loc
+        ? `<span class="badge badge-loc" title="ציבור / מקום אמירה">📍 ${escHtml(f.loc)}</span>`
+        : `<span class="badge badge-unknown" title="ציבור או מקום אמירה אינם מצוינים במקור">📍 ציבור/מקום: לא ידוע</span>`;
 
       // Action button for playing entire series cleanly
       let playAllBtn = "";
@@ -1871,6 +1884,8 @@
                 ${getLangBadges(f)}
                 ${opts.showRange && f.v.startsWith("סימנים") ? `<span class="badge">טווח הסדרה: ${escHtml(f.v)}</span>` : ""}
                 ${yrBadge}
+                ${syBadge}
+                ${locBadge}
                 ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== seriesTitle ? `<span class="badge badge-series">${escHtml(f.ser)}</span>` : ""}
                 ${cardSrcUrl
                   ? `<a class="badge badge-link ${f.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="עבור לדף המקור של השיעור">🔗 מקור: ${escHtml(srcName)} ↗</a>`
@@ -1897,8 +1912,17 @@
     const base = SITE_CFG.googleFormFeedbackUrl;
     const field = SITE_CFG.googleFormFeedbackEntries?.fullMessage;
     if (!base || !field) return "";
+    const missingSy = !it.sy;
+    const missingLoc = !it.loc;
     const url = new URL(base);
     url.searchParams.set("usp", "pp_url");
+    if (missingSy || missingLoc) {
+      url.searchParams.set(
+        field,
+        `השלמת מידע חסר לפריט: ${it.t}\nמזהה: ${it.id}\nשנת אמירת השיעור: ${it.sy || "(חסר — השלם כאן)"}\nציבור / מקום אמירה: ${it.loc || "(חסר — השלם כאן)"}\nהערה נוספת: `
+      );
+      return `<a class="btn-ghost btn-sm fill-meta-btn" href="${escHtml(url.href)}" target="_blank" rel="noopener" title="שלח פרטים חסרים על שנת השיעור או המקום">✏️ השלם מידע חסר</a>`;
+    }
     url.searchParams.set(field, `דיווח על פריט: ${it.t}\nמזהה: ${it.id}\nתיאור הבעיה: `);
     return `<a class="btn-ghost btn-sm" href="${escHtml(url.href)}" target="_blank" rel="noopener">דווח על בעיה</a>`;
   }
@@ -2015,6 +2039,8 @@
               ${dupBadge}
               ${durText}
               ${sideA.p ? `<span>📖 ${escHtml(sideA.p)}</span>` : ""}
+              <span>🗓️ ${escHtml(sideA.sy ? `שיעור: ${sideA.sy}` : "שנת שיעור: לא ידוע")}</span>
+              <span>📍 ${escHtml(sideA.loc || "מקום/ציבור: לא ידוע")}</span>
               ${sideA.ts && !(sideA.ser || "").includes(sideA.ts) ? `<span>${escHtml(sideA.ts)}</span>` : ""}
               ${resumeHint ? `<span style="color:var(--gold);font-weight:700">${escHtml(resumeHint)}</span>` : ""}
             </div>
@@ -2052,6 +2078,8 @@
               ${dupBadge}
               ${it.d > 0 ? `<span>⏱️ ${formatTime(it.d)}</span>` : ""}
               ${it.p ? `<span>📖 ${escHtml(it.p)}</span>` : ""}
+              <span>🗓️ ${escHtml(it.sy ? `שיעור: ${it.sy}` : "שנת שיעור: לא ידוע")}</span>
+              <span>📍 ${escHtml(it.loc || "מקום/ציבור: לא ידוע")}</span>
               ${it.ts && !(it.ser || "").includes(it.ts) ? `<span>${escHtml(it.ts)}</span>` : ""}
               ${resumeHint ? `<span style="color:var(--gold);font-weight:700">${escHtml(resumeHint)}</span>` : ""}
             </div>
@@ -2095,6 +2123,9 @@
             <p class="flat-card-sub">${escHtml([it.r, it.b, it.v, it.sec].filter(Boolean).join(" › "))}</p>
             <div class="series-badges" style="margin-top:8px;">
               ${dupBadge} ${getFormatBadges(it)} ${getLangBadges(it)}
+              ${it.y?.length ? `<span class="badge badge-year">📖 תוכן: ${escHtml(it.y[0])}</span>` : ""}
+              <span class="badge ${it.sy ? "badge-shiur-year" : "badge-unknown"}">🗓️ ${escHtml(it.sy ? `שיעור: ${it.sy}` : "שנת שיעור: לא ידוע")}</span>
+              <span class="badge ${it.loc ? "badge-loc" : "badge-unknown"}">📍 ${escHtml(it.loc || "לא ידוע")}</span>
               ${srcUrl
                 ? `<a class="badge badge-link ${it.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 ${escHtml(srcName)} ↗</a>`
                 : `<span class="badge">${escHtml(srcName)}</span>`}
@@ -2158,6 +2189,8 @@
       if (f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc)) continue;
       if (f.yearMode === "decades" && f.decade !== "all" && !(it.decs || []).includes(f.decade)) continue;
       if (f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) continue;
+      if (f.shiurYear !== "all" && (f.shiurYear === "__unknown__" ? !!it.sy : it.sy !== f.shiurYear)) continue;
+      if (f.loc !== "all" && (f.loc === "__unknown__" ? !!it.loc : it.loc !== f.loc)) continue;
       if (f.parsha !== "all" && it.p !== f.parsha) continue;
       if (f.source !== "all" && it.src !== f.source) continue;
       if (terms.length) {
@@ -2210,6 +2243,8 @@
       if (excludeKey !== "sec" && f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc)) return false;
       if (excludeKey !== "year" && f.yearMode === "decades" && f.decade !== "all" && !(it.decs || []).includes(f.decade)) return false;
       if (excludeKey !== "year" && f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) return false;
+      if (excludeKey !== "shiurYear" && f.shiurYear !== "all" && (f.shiurYear === "__unknown__" ? !!it.sy : it.sy !== f.shiurYear)) return false;
+      if (excludeKey !== "loc" && f.loc !== "all" && (f.loc === "__unknown__" ? !!it.loc : it.loc !== f.loc)) return false;
       if (excludeKey !== "parsha" && f.parsha !== "all" && it.p !== f.parsha) return false;
       if (excludeKey !== "source" && f.source !== "all" && it.src !== f.source) return false;
       if (!matchesCatalog(SEARCH_INDEX[idx], terms)) return false;
@@ -2225,7 +2260,7 @@
     const lPool = baseFor("lang");
     el.filterLangList.innerHTML =
       optBtn("lang", "all", "כל השפות", lPool.length, f.lang) +
-      ["yi", "he", "en"].map((k) => optBtn("lang", k, LANG_META[k].label, lPool.filter((x) => (x.l || []).includes(k)).length, f.lang)).join("");
+      ["yi", "he"].map((k) => optBtn("lang", k, LANG_META[k].label, lPool.filter((x) => (x.l || []).includes(k)).length, f.lang)).join("");
 
     const fPool = baseFor("format");
     el.filterFormatList.innerHTML =
@@ -2303,6 +2338,29 @@
       optBtn(f.yearMode === "decades" ? "decade" : "year", "all", "כל השנים", yPool.length, f.yearMode === "decades" ? f.decade : f.year) +
       yKeys.map((yk) => optBtn(f.yearMode === "decades" ? "decade" : "year", yk, yk, yCnt.get(yk), f.yearMode === "decades" ? f.decade : f.year)).join("");
 
+    const syPool = baseFor("shiurYear");
+    const syCnt = new Map();
+    let syUnk = 0;
+    syPool.forEach((x) => { if (x.sy) syCnt.set(x.sy, (syCnt.get(x.sy) || 0) + 1); else syUnk++; });
+    const syKeys = sortValuesClean([...syCnt.keys()]);
+    if (el.filterShiurYearList) {
+      el.filterShiurYearList.innerHTML =
+        optBtn("shiurYear", "all", "כל השנים", syPool.length, f.shiurYear) +
+        syKeys.map((sk) => optBtn("shiurYear", sk, sk, syCnt.get(sk), f.shiurYear)).join("") +
+        (syUnk ? optBtn("shiurYear", "__unknown__", "לא ידוע", syUnk, f.shiurYear) : "");
+    }
+
+    const locPool = baseFor("loc");
+    const locCnt = new Map();
+    let locUnk = 0;
+    locPool.forEach((x) => { if (x.loc) locCnt.set(x.loc, (locCnt.get(x.loc) || 0) + 1); else locUnk++; });
+    if (el.filterLocList) {
+      el.filterLocList.innerHTML =
+        optBtn("loc", "all", "כל המקומות והציבורים", locPool.length, f.loc) +
+        [...locCnt.entries()].sort((a, b) => b[1] - a[1]).map(([lk, cnt]) => optBtn("loc", lk, lk, cnt, f.loc)).join("") +
+        (locUnk ? optBtn("loc", "__unknown__", "לא ידוע", locUnk, f.loc) : "");
+    }
+
     const pPool = baseFor("parsha");
     const pCnt = new Map();
     pPool.forEach((x) => { if (x.p) pCnt.set(x.p, (pCnt.get(x.p) || 0) + 1); });
@@ -2330,8 +2388,10 @@
     if (f.book !== "all") chips.push(["book", `ספר: ${f.book}`]);
     if (f.vol !== "all") chips.push(["vol", f.toc ? f.vol : `חלק: ${f.vol}`]);
     if (f.sec !== "all") chips.push(["sec", f.toc ? f.sec : `מאמר: ${f.sec}`]);
-    if (f.yearMode === "decades" && f.decade !== "all") chips.push(["decade", `תקופה: ${f.decade}`]);
-    if (f.yearMode === "years" && f.year !== "all") chips.push(["year", `שנה: ${f.year}`]);
+    if (f.yearMode === "decades" && f.decade !== "all") chips.push(["decade", `שנת תוכן (תקופה): ${f.decade}`]);
+    if (f.yearMode === "years" && f.year !== "all") chips.push(["year", `שנת תוכן: ${f.year}`]);
+    if (f.shiurYear !== "all") chips.push(["shiurYear", `שנת שיעור: ${f.shiurYear === "__unknown__" ? "לא ידוע" : f.shiurYear}`]);
+    if (f.loc !== "all") chips.push(["loc", `ציבור/מקום: ${f.loc === "__unknown__" ? "לא ידוע" : f.loc}`]);
     if (f.parsha !== "all") chips.push(["parsha", `פרשה/מועד: ${f.parsha}`]);
     if (f.source !== "all") chips.push(["source", `מקור: ${SOURCES[f.source]?.name || f.source}`]);
     if (f.showDuplicates) chips.push(["showDuplicates", "🔁 כולל כפילויות זהות"]);
@@ -2420,7 +2480,7 @@
       return;
     }
     const terms = catalogSearchText($("pdfSearchInput").value).split(" ").filter(Boolean);
-    const pdfs = ITEMS.filter((it, idx) => !it.dupOf && (it.f || []).includes("pdf") && (state.pdfLang === "all" || (it.l || []).includes(state.pdfLang)) && matchesCatalog(SEARCH_INDEX[idx], terms));
+    const pdfs = ITEMS.filter((it, idx) => !it.dupOf && (it.f || []).includes("pdf") && (state.pdfLang === "all" || (it.pl || []).includes(state.pdfLang) || (it.l || []).includes(state.pdfLang)) && matchesCatalog(SEARCH_INDEX[idx], terms));
     renderFlatCards(el.seforimPdfGrid, pdfs);
   }
 
@@ -3068,7 +3128,7 @@
     });
 
     const resetCatalogAll = () => {
-      state.filters = { q: "", lang: "all", format: "all", cat: "all", rebbe: "all", book: "all", toc: false, vol: "all", sec: "all", yearMode: "decades", decade: "all", year: "all", parsha: "all", source: "all", sort: "default", showDuplicates: false };
+      state.filters = { q: "", lang: "all", format: "all", cat: "all", rebbe: "all", book: "all", toc: false, vol: "all", sec: "all", yearMode: "decades", decade: "all", year: "all", shiurYear: "all", loc: "all", parsha: "all", source: "all", sort: "default", showDuplicates: false };
       if (el.showDuplicatesCheck) el.showDuplicatesCheck.checked = false;
       el.searchInput.value = "";
       el.clearSearchBtn.classList.add("hidden");

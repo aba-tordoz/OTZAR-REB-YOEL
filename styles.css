@@ -555,6 +555,9 @@ html[data-theme="dark"] .tm-btn.active { color: #09111E; }
 .badge-pdf { background: #ECEAF9; color: #4C389C; }
 .badge-gdrive { background: #E6F4EA; color: #137333; }
 .badge-dup { background: rgba(217, 119, 6, 0.14); color: #9A4A04; border: 1px solid rgba(217, 119, 6, 0.36); font-weight: 700; }
+.badge-shiur-year { background: #E6F2FA; color: #0F4C81; font-weight: 700; }
+.badge-loc { background: #EFEAF8; color: #543891; font-weight: 700; }
+.badge-unknown { background: transparent; border: 1px dashed var(--border-strong); color: var(--text-light); }
 html[data-theme="dark"] .badge-he { background: #1B3352; color: #8AC4FF; }
 html[data-theme="dark"] .badge-yi { background: #362C14; color: #F5CF76; }
 html[data-theme="dark"] .badge-en { background: #163626; color: #7BE0A8; }
@@ -562,6 +565,9 @@ html[data-theme="dark"] .badge-vid { background: #3C1B1B; color: #FCA5A5; }
 html[data-theme="dark"] .badge-pdf { background: #262044; color: #C4B5FD; }
 html[data-theme="dark"] .badge-gdrive { background: #143622; color: #86EFAC; }
 html[data-theme="dark"] .badge-dup { background: rgba(245, 158, 11, 0.16); color: #FCD34D; border-color: rgba(245, 158, 11, 0.42); }
+html[data-theme="dark"] .badge-shiur-year { background: #162E4D; color: #7CC4FA; }
+html[data-theme="dark"] .badge-loc { background: #2A2044; color: #C4B5FD; }
+.fill-meta-btn { border-style: dashed; }
 
 .series-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .series-play-all-btn {
