@@ -14,7 +14,7 @@
     #pagesMoveNotice {
       max-width: min(28rem, calc(100% - 2rem));
       padding: 1.5rem;
-      border: 1px solid #c9972c;
+      border: 1px solid #9E6E1A;
       border-radius: 0.75rem;
       background: Canvas;
       color: CanvasText;
@@ -22,14 +22,14 @@
     #pagesMoveNotice::backdrop { background: rgb(0 0 0 / 55%); }
     #pagesMoveNotice button { padding: 0.4em 1em; cursor: pointer; }
   </style>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#1B3B6F" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#8A3318" />
   <meta name="description" content="אוצר שיעורי ר' יואל — הארכיון המאוחד של אלפי שיעורי חסידות, חזרות, התוועדויות וספרים מפי המשפיע הגה\"ח רבי יואל כהן ע\"ה (תניא, ליקוטי שיחות, המשך תרס\"ו, המשך תער\"ב, ספרי המאמרים, דרך מצותיך ועוד)." />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="he_IL" />
   <meta property="og:site_name" content="אוצר שיעורי ר' יואל" />
   <meta property="og:title" content="אוצר שיעורי ר' יואל | ארכיון שיעורי הגה\"ח רבי יואל כהן ע\"ה" />
-  <meta property="og:description" content="מעל 9,100 שיעורי חסידות, חזרות מהתוועדויות הרבי, תניא, ליקוטי שיחות, המשך ס\"ו וע\"ב, ממוינים בסדרות להאזנה וצפייה ישירה." />
+  <meta property="og:description" content="אלפי שיעורי חסידות, חזרות מהתוועדויות הרבי, תניא, ליקוטי שיחות, המשך ס\"ו וע\"ב, ממוינים בסדרות להאזנה וצפייה ישירה." />
   <meta name="twitter:card" content="summary" />
   <title>אוצר שיעורי ר' יואל | הארכיון המאוחד לשיעורי, חזרות וספרי הגה"ח רבי יואל כהן ע"ה</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=4768042ec7" />
+  <link rel="stylesheet" href="styles.css?v=41986dba60" />
   <!-- Vercel Web Analytics -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -60,380 +60,414 @@
       document.getElementById("pagesMoveNotice").showModal();
     }
   </script>
-  <div class="top-gold-ribbon" aria-hidden="true"></div>
 
-  <!-- Clean Sticky Header -->
+  <!-- Minimal Archival Masthead -->
   <header class="site-header" id="siteHeader">
-    <div class="container header-inner">
+    <div class="container masthead-row">
       <div class="brand" id="brandHomeBtn" role="button" tabindex="0" aria-label="חזרה לראשי">
-        <div class="brand-emblem" aria-hidden="true">
-          <svg viewBox="0 0 40 40" width="36" height="36" fill="none">
-            <rect x="3" y="5" width="34" height="30" rx="6" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.8"/>
-            <path d="M20 9v22M11 13c3-1.5 6.5-1 9 1 2.5-2 6-2.5 9-1v15c-3-1.5-6.5-1-9 1-2.5-2-6-2.5-9-1V13z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="20" cy="8.5" r="1.5" fill="#C9972C"/>
+        <div class="brand-crest" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+            <rect x="2.5" y="3.5" width="31" height="29" rx="5" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M18 7.5v21M9 11c3.2-1.4 6.2-.9 9 1.2 2.8-2.1 5.8-2.6 9-1.2v14.5c-3.2-1.4-6.2-.9-9 1.2-2.8-2.1-5.8-2.6-9-1.2V11z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="18" cy="6.2" r="1.4" fill="var(--brass)"/>
           </svg>
         </div>
-        <div class="brand-text">
+        <div class="brand-copy">
+          <span class="brand-kicker">בס״ד • ארון הספרים וההקלטות</span>
           <h1 class="brand-title">אוצר שיעורי ר' יואל</h1>
           <p class="brand-sub" id="headerSubStats">הגה"ח רבי יואל כהן ע"ה • טוען ארכיון...</p>
         </div>
       </div>
 
-      <div class="header-search-wrap">
-        <div class="search-input-box">
+      <div class="masthead-search">
+        <div class="command-search">
           <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="7.5"/>
             <path d="M20 20l-4-4" stroke-linecap="round"/>
           </svg>
-          <input type="search" id="globalSearchInput" placeholder="חפש מאמר, שיחה, פרק או פרשה... ( / )" autocomplete="off" />
+          <input type="search" id="globalSearchInput" placeholder="חיפוש מהיר: ד״ה, פרק בתניא, פרשה, שנה או מקום..." autocomplete="off" />
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
           <button type="button" id="clearSearchBtn" class="clear-search-btn hidden" title="נקה חיפוש" aria-label="נקה חיפוש">&times;</button>
         </div>
       </div>
 
-      <div class="header-actions">
-        <button type="button" id="themeToggleBtn" class="icon-pill-btn" title="החלף מצב תאורה" aria-label="החלף מצב תאורה">
+      <div class="masthead-actions">
+        <button type="button" id="themeToggleBtn" class="theme-switch-btn" title="החלף מצב תאורה" aria-label="החלף מצב תאורה">
           <span class="theme-icon-sun" aria-hidden="true">☀️</span>
           <span class="theme-icon-moon hidden" aria-hidden="true">🌙</span>
           <span class="theme-label">מצב לילה</span>
         </button>
       </div>
     </div>
+  </header>
 
-    <!-- Primary Clean Nav Tabs -->
+  <!-- Adaptive Workspace Shell: Sticky Side Rail (Desktop) / Pill Bar (Tablet) / Bottom App Dock (Mobile) -->
+  <div class="container app-shell">
     <nav class="main-nav" id="mainNav" aria-label="ניווט ראשי">
-      <div class="container nav-tabs-row">
+      <div class="nav-rail-group">
+        <span class="nav-group-label">ספריית הלימוד</span>
         <button type="button" class="nav-tab active" data-view="browse">
-          <span class="tab-icon">📚</span>
-          <span>עיון מסודר</span>
+          <span class="tab-icon" aria-hidden="true">📚</span>
+          <span class="tab-text">עיון מסודר</span>
         </button>
         <button type="button" class="nav-tab" data-view="catalog">
-          <span class="tab-icon">🔍</span>
-          <span>חיפוש וסינון</span>
+          <span class="tab-icon" aria-hidden="true">🔍</span>
+          <span class="tab-text">חיפוש וסינון</span>
           <span class="tab-badge" id="navTotalCount">—</span>
         </button>
         <button type="button" class="nav-tab" data-view="seforim">
-          <span class="tab-icon">📖</span>
-          <span>ספרים ו-PDF</span>
+          <span class="tab-icon" aria-hidden="true">📖</span>
+          <span class="tab-text">ספרים ו-PDF</span>
           <span class="tab-badge" id="navPdfCount">—</span>
         </button>
         <button type="button" class="nav-tab" data-view="saved">
-          <span class="tab-icon">🔖</span>
-          <span>שמורים</span>
+          <span class="tab-icon" aria-hidden="true">🔖</span>
+          <span class="tab-text">שמורים</span>
           <span class="tab-badge" id="navSavedCount">0</span>
         </button>
+      </div>
+
+      <div class="nav-rail-group nav-rail-secondary">
+        <span class="nav-group-label">מאגרים ותרומה</span>
         <button type="button" class="nav-tab nav-tab-secondary" data-view="portals">
-          <span class="tab-icon">🌐</span>
-          <span>מאגרים</span>
+          <span class="tab-icon" aria-hidden="true">🌐</span>
+          <span class="tab-text">מאגרים</span>
         </button>
         <button type="button" class="nav-tab nav-tab-secondary" data-view="submitArchive">
-          <span class="tab-icon">➕</span>
-          <span>שליחת מאגר</span>
+          <span class="tab-icon" aria-hidden="true">➕</span>
+          <span class="tab-text">שליחת מאגר</span>
         </button>
         <button type="button" class="nav-tab nav-tab-secondary" data-view="feedback">
-          <span class="tab-icon">💬</span>
-          <span>שליחת משוב</span>
-        </button>
-        <button type="button" class="nav-tab nav-more-toggle" id="mobileMoreNavBtn" aria-expanded="false" aria-label="עוד אפשרויות">
-          <span>עוד ▾</span>
+          <span class="tab-icon" aria-hidden="true">💬</span>
+          <span class="tab-text">שליחת משוב</span>
         </button>
       </div>
+
+      <button type="button" class="nav-tab nav-more-toggle" id="mobileMoreNavBtn" aria-expanded="false" aria-label="עוד אפשרויות">
+        <span class="tab-icon" aria-hidden="true">⋯</span>
+        <span class="tab-text">עוד</span>
+      </button>
     </nav>
-  </header>
 
-  <main class="container main-content">
-    <!-- Resume Banner (only when user has listening history) -->
-    <div id="resumeBanner" class="resume-banner hidden"></div>
+    <main class="main-content">
+      <!-- Resume Banner (only when user has listening history) -->
+      <div id="resumeBanner" class="resume-banner hidden"></div>
 
-    <!-- VIEW 1: CLEAN CHASSIDUS-APP STYLE STEPPED LIBRARY BROWSER -->
-    <section id="viewBrowse" class="view-section active">
-      <!-- Quiet Single-Bar Language / Format Filter -->
-      <div class="browse-topbar" id="browseTopbar">
-        <button type="button" class="mobile-strip-toggle" id="browseFiltersToggleBtn" aria-expanded="false">
-          <span id="browseFiltersSummary">סינון מהיר: כל השפות · הכל</span>
-          <span class="toggle-chev" aria-hidden="true">▾</span>
-        </button>
-        <div class="browse-filters-strip">
-          <div class="filter-pill-row" id="browseLangPills" aria-label="סינון לפי שפה">
-            <span class="strip-label">שפה:</span>
-            <button type="button" class="mini-pill active" data-blang="all">כל השפות</button>
-            <button type="button" class="mini-pill" data-blang="yi">אידיש</button>
-            <button type="button" class="mini-pill" data-blang="he">עברית / לשון הקודש</button>
-          </div>
-          <div class="filter-pill-row" id="browseFmtPills" aria-label="סינון לפי סוג מדיה">
-            <span class="strip-label">סוג:</span>
-            <button type="button" class="mini-pill active" data-bfmt="all">הכל</button>
-            <button type="button" class="mini-pill" data-bfmt="audio">שמע</button>
-            <button type="button" class="mini-pill" data-bfmt="video">וידאו</button>
-            <button type="button" class="mini-pill" data-bfmt="pdf">PDF / כתבים</button>
-          </div>
-        </div>
-        <button type="button" id="browseOpenInCatalogBtn" class="btn-outline btn-sm hidden">פתח תצוגה זו בסינון מתקדם</button>
-      </div>
-
-      <!-- Breadcrumb Navigation Bar -->
-      <div class="breadcrumb-card" id="breadcrumbBar">
-        <div class="breadcrumb-trail" id="browseBreadcrumbs"></div>
-        <button type="button" id="browseBackBtn" class="btn-back hidden">→ חזרה שלב אחורה</button>
-      </div>
-
-      <!-- Step Heading & Optional Sub-controls (e.g., Tanya Perek vs Full Cycle switch / Quick Filter inside long list) -->
-      <div class="step-head-row" id="browseStepHeader">
-        <div>
-          <span class="step-kicker" id="browseStepKicker">שלב 1</span>
-          <h2 class="step-title" id="browseStepTitle">בחר מדור לימוד</h2>
-          <p class="step-subtitle" id="browseStepSub">בחר קטגוריה וצעד אחר צעד עד לסדרת השיעורים</p>
-        </div>
-        <div class="step-tools-wrap">
-          <div id="browseStepTools" class="step-tools"></div>
-          <input type="search" class="stage-filter-input hidden" id="stageFilterInput" placeholder="סנן ברשימה זו..." autocomplete="off" />
-        </div>
-      </div>
-
-      <!-- Stage Content: either Step Selection Cards OR Grouped Series Display -->
-      <div id="browseStageContent"></div>
-    </section>
-
-    <!-- VIEW 2: UNIFIED SEARCH & FACETED CATALOG (Grouped by Series or Flat) -->
-    <section id="viewCatalog" class="view-section hidden">
-      <div class="catalog-layout">
-        <div class="mobile-filter-bar">
-          <button type="button" id="mobileFilterToggleBtn" class="btn-outline">סינון לפי שפה, אדמו"ר, ספר ושנה</button>
-          <span id="mobileResultsCount" class="results-count-label"></span>
-        </div>
-
-        <aside class="filters-sidebar" id="filtersSidebar">
-          <div class="sidebar-header">
-            <h3>סינון ומיקוד</h3>
-            <button type="button" id="clearAllFiltersBtn" class="text-link-btn">נקה הכל</button>
-            <button type="button" id="closeMobileFilterBtn" class="close-drawer-btn" aria-label="סגור">&times;</button>
-          </div>
-
-          <div class="filter-group">
-            <label class="dup-toggle-row" for="showDuplicatesCheck">
-              <input type="checkbox" id="showDuplicatesCheck" />
-              <span>🔁 הצג גם כפילויות זהות ברשימה</span>
-            </label>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">שפה</h4>
-            <div id="filterLangList" class="filter-options"></div>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">סוג מדיה</h4>
-            <div id="filterFormatList" class="filter-options"></div>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">מדור ראשי</h4>
-            <div id="filterCatList" class="filter-options"></div>
-          </div>
-
-          <div class="filter-group" id="filterRebbeGroup">
-            <h4 class="filter-title">רבותינו נשיאינו</h4>
-            <div id="filterRebbeList" class="filter-options"></div>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">ספר / קטגוריה</h4>
-            <div id="filterBookList" class="filter-options scrollable-options"></div>
-          </div>
-
-          <div class="filter-group hidden" id="filterVolGroup">
-            <h4 class="filter-title" id="filterVolTitle">חלק / פרק</h4>
-            <div id="filterVolList" class="filter-options scrollable-options"></div>
-          </div>
-
-          <div class="filter-group hidden" id="filterSecGroup">
-            <h4 class="filter-title" id="filterSecTitle">שיחה / מאמר</h4>
-            <div id="filterSecList" class="filter-options scrollable-options"></div>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">📅 שנת המאמר / התוכן</h4>
-            <div class="year-mode-tabs">
-              <button type="button" class="ym-btn active" data-ym="decades">לפי תקופות</button>
-              <button type="button" class="ym-btn" data-ym="years">שנה מדויקת</button>
+      <!-- VIEW 1: GUIDED CHASSIDUS LIBRARY DESK -->
+      <section id="viewBrowse" class="view-section active">
+        <!-- Quick Filter Strip -->
+        <div class="browse-topbar" id="browseTopbar">
+          <button type="button" class="mobile-strip-toggle" id="browseFiltersToggleBtn" aria-expanded="false">
+            <span id="browseFiltersSummary">סינון מהיר: כל השפות · הכל</span>
+            <span class="toggle-chev" aria-hidden="true">▾</span>
+          </button>
+          <div class="browse-filters-strip">
+            <div class="filter-pill-row" id="browseLangPills" aria-label="סינון לפי שפה">
+              <span class="strip-label">שפה:</span>
+              <button type="button" class="mini-pill active" data-blang="all">כל השפות</button>
+              <button type="button" class="mini-pill" data-blang="yi">אידיש</button>
+              <button type="button" class="mini-pill" data-blang="he">עברית / לשון הקודש</button>
             </div>
-            <div id="filterYearList" class="filter-options scrollable-options"></div>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">🗓️ שנת אמירת השיעור</h4>
-            <div id="filterShiurYearList" class="filter-options scrollable-options"></div>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">📍 ציבור / מקום אמירה</h4>
-            <div id="filterLocList" class="filter-options scrollable-options"></div>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">פרשת השבוע / מועד</h4>
-            <div id="filterParshaList" class="filter-options scrollable-options"></div>
-          </div>
-
-          <div class="filter-group">
-            <h4 class="filter-title">מקור בארכיון</h4>
-            <div id="filterSourceList" class="filter-options scrollable-options"></div>
-          </div>
-
-          <div class="sidebar-mobile-footer">
-            <button type="button" id="mobileDrawerDoneBtn" class="btn-primary">הצג תוצאות ✓</button>
-          </div>
-        </aside>
-
-        <div class="results-column">
-          <div id="activeChipsBar" class="active-chips-bar hidden"></div>
-
-          <div class="results-toolbar">
-            <div class="results-summary" id="resultsSummary">טוען שיעורים...</div>
-            <div class="toolbar-controls">
-              <div class="view-mode-switch" role="group" aria-label="תצוגת תוצאות">
-                <button type="button" class="vm-btn active" data-mode="series">📦 מקובץ לפי סדרות</button>
-                <button type="button" class="vm-btn" data-mode="flat">🎵 רשימת שיעורים</button>
-              </div>
-              <div class="sort-wrap">
-                <label for="sortSelect">מיון:</label>
-                <select id="sortSelect">
-                  <option value="default">סדר מקורי / סדרה</option>
-                  <option value="year_asc">שנה (מוקדם למאוחר)</option>
-                  <option value="year_desc">שנה (מאוחר למוקדם)</option>
-                  <option value="title_asc">לפי א'-ב'</option>
-                  <option value="dur_desc">ארוכים תחילה</option>
-                </select>
-              </div>
+            <div class="filter-pill-row" id="browseFmtPills" aria-label="סינון לפי סוג מדיה">
+              <span class="strip-label">מדיה:</span>
+              <button type="button" class="mini-pill active" data-bfmt="all">הכל</button>
+              <button type="button" class="mini-pill" data-bfmt="audio">שמע</button>
+              <button type="button" class="mini-pill" data-bfmt="video">וידאו</button>
+              <button type="button" class="mini-pill" data-bfmt="pdf">PDF / כתבים</button>
             </div>
           </div>
+          <button type="button" id="browseOpenInCatalogBtn" class="btn-outline btn-sm hidden">פתח בסינון מתקדם ←</button>
+        </div>
 
-          <div id="catalogLoadingBar" class="chunk-loading-inline hidden" role="status" aria-live="polite">
-            <span class="loading-spinner sm"></span>
-            <span id="catalogLoadingText">טוען שיעורים...</span>
+        <!-- Root Editorial Hero Desk (visible only at Stage 1 root) -->
+        <div id="browseHeroDock" class="hero-desk">
+          <div class="hero-desk-copy">
+            <span class="hero-desk-eyebrow">הארכיון הדיגיטלי המאוחד</span>
+            <h2 class="hero-desk-title">שולחן הלימוד וההאזנה בשיעורי הגה"ח ר' יואל</h2>
+            <p class="hero-desk-sub">גישה מהירה לתניא, להמשכים ס"ו וע"ב, חזרות משבתות הרבי, התוועדויות ושיחות — מאוחד מהיכל מנחם, Google Drive, אוצר החסידות ומאגרי הפודקאסטים.</p>
           </div>
-          <div id="resultsList" class="results-flow"></div>
-          <div id="emptyState" class="empty-state hidden">
-            <div class="empty-icon">🔍</div>
-            <h3>לא נמצאו שיעורים התואמים את הסינון</h3>
-            <p>נסה לבחור "כל השפות", לנקות חלק מהמסננים או לחפש מילה כללית יותר.</p>
-            <button type="button" id="emptyResetBtn" class="btn-primary">הצג את כל השיעורים</button>
+          <div class="hero-shortcuts" aria-label="קיצורי דרך ללימוד יומי">
+            <button type="button" class="shortcut-chip" data-quick-jump="tanya">📘 תניא לפי פרקים</button>
+            <button type="button" class="shortcut-chip" data-quick-jump="samechvov">📕 המשך תרס"ו (ס"ו)</button>
+            <button type="button" class="shortcut-chip" data-quick-jump="ayenbeis">📙 המשך תער"ב (ע"ב)</button>
+            <button type="button" class="shortcut-chip" data-quick-jump="sichos">📜 ליקוטי שיחות</button>
+            <button type="button" class="shortcut-chip" data-quick-jump="chazaros">🔄 חזרות מהרבי</button>
           </div>
-          <div id="paginationBar" class="pagination-bar"></div>
         </div>
-      </div>
-    </section>
 
-    <!-- VIEW 3: SEFORIM & PDF STUDY MATERIALS -->
-    <section id="viewSeforim" class="view-section hidden">
-      <div class="section-header-row">
-        <div>
-          <h2 class="section-title">ספרי ר' יואל, חוברות לימוד ודפי מקורות (PDF)</h2>
-          <p class="section-subtitle">ספרים מודפסים בהיברובוקס, דפי מאמרים מלוקט, חוברות Chassidus Perspective ורישומי חזרות</p>
+        <!-- Breadcrumb Navigation Bar -->
+        <div class="breadcrumb-card hidden" id="breadcrumbBar">
+          <div class="breadcrumb-trail" id="browseBreadcrumbs"></div>
+          <button type="button" id="browseBackBtn" class="btn-back hidden">→ חזרה</button>
         </div>
-        <div class="shelf-filter-pills" id="pdfLangFilterPills">
-          <button type="button" class="pill-filter active" data-pdflang="all">כל השפות</button>
-          <button type="button" class="pill-filter" data-pdflang="he">עברית / לשון הקודש</button>
-          <button type="button" class="pill-filter" data-pdflang="en">אנגלית (חוברות לימוד)</button>
-        </div>
-      </div>
-      <input type="search" class="stage-filter-input" id="pdfSearchInput" placeholder="חפש ספר או נושא במדף..." aria-label="חיפוש בספרים ובחומרי לימוד" autocomplete="off" />
-      <div id="seforimPdfGrid" class="results-flat-grid"></div>
-    </section>
 
-    <!-- VIEW 4: SAVED & HISTORY -->
-    <section id="viewSaved" class="view-section hidden">
-      <div class="section-header-row">
-        <div>
-          <h2 class="section-title">שיעורים שמורים והמשך לימוד</h2>
-          <p class="section-subtitle">הסימניות והיסטוריית ההאזנה נשמרות בדפדפן באופן מקומי</p>
+        <!-- Step Heading & Sub-controls -->
+        <div class="step-head-row" id="browseStepHeader">
+          <div class="step-head-titles">
+            <span class="step-kicker" id="browseStepKicker">שלב 1</span>
+            <h2 class="step-title" id="browseStepTitle">בחר מדור לימוד</h2>
+            <p class="step-subtitle" id="browseStepSub">בחר קטגוריה וצעד אחר צעד עד לסדרת השיעורים</p>
+          </div>
+          <div class="step-tools-wrap">
+            <div id="browseStepTools" class="step-tools"></div>
+            <input type="search" class="stage-filter-input hidden" id="stageFilterInput" placeholder="סנן ברשימה זו..." autocomplete="off" />
+          </div>
         </div>
-        <button type="button" id="clearHistoryBtn" class="btn-ghost">נקה היסטוריה</button>
-      </div>
-      <div class="saved-split">
-        <div>
-          <h3 class="sub-heading">🔖 סימניות שמורות</h3>
-          <div id="bookmarksList" class="results-flat-grid"></div>
-        </div>
-        <div>
-          <h3 class="sub-heading">🕒 האזנת לאחרונה</h3>
-          <div id="historyList" class="results-flat-grid"></div>
-        </div>
-      </div>
-    </section>
 
-    <!-- VIEW 5: EXTERNAL PORTALS HUB -->
-    <section id="viewPortals" class="view-section hidden">
-      <div class="section-header-row">
-        <div>
-          <h2 class="section-title">שער המאגרים המשלימים ברשת</h2>
-          <p class="section-subtitle">אוספים ואתרים חיצוניים של שיעורי הגה"ח ר' יואל כהן ע"ה (ללא אחסון מקומי)</p>
-        </div>
-      </div>
-      <div class="portals-grid">
-        <a class="portal-card" href="https://drive.google.com/drive/folders/0B7BtXyKG9O_rQmdKOUd2U0owYk0?resourcekey=0-EZQ3wdHgQEgeD14j3cKLUQ&usp=drive_link" target="_blank" rel="noopener">
-          <div class="portal-badge">אוסף Drive מקיף • מוטמע במלואו באתר</div>
-          <h3>Google Drive — אוסף שיעורי הגה"ח ר' יואל כהן ע"ה</h3>
-          <p>כ־4,500 הקלטות שמע, חזרות תש"מ–תשמ"ח, שיעורי תניא בעברית, המשכים ס"ו וע"ב, סה"מ מלוקט וכתבים.</p>
-          <span class="portal-cta">פתח תיקיית Drive &larr;</span>
-        </a>
-        <a class="portal-card" href="https://chassidus.com/rebyoel/" target="_blank" rel="noopener">
-          <div class="portal-badge">3,661 שיעורים • מוטמע במלואו באתר</div>
-          <h3>היכל מנחם (Chassidus App)</h3>
-          <p>אוסף היכל מנחם באידיש (תניא, תו"א, לקו"ת, ס"ו, ע"ב, מלוקט, לקו"ש, דרך מצותיך) — מסודר כאן לפי סדרות.</p>
-          <span class="portal-cta">עבור לאתר היכל מנחם &larr;</span>
-        </a>
-        <a class="portal-card" href="https://www.kolhalashon.com/he/regularSite/ravs/2476" target="_blank" rel="noopener">
-          <div class="portal-badge">964 שיעורים • מוגן Cloudflare — קישור ישיר</div>
-          <h3>קול הלשון — הגה"ח ר' יואל כהן ע"ה</h3>
-          <p>964 שיעורי תניא בעברית ובאידיש, מאמרי רבותינו נשיאינו, גאולה ומשיח ושיחות באתר קול הלשון (צפייה והאזנה באתר המקור).</p>
-          <span class="portal-cta">פתח בקול הלשון &larr;</span>
-        </a>
-        <a class="portal-card" href="https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/" target="_blank" rel="noopener">
-          <div class="portal-badge">638+ שיעורים ודפי מקורות • מוטמע בחיפוש</div>
-          <h3>אוצר החסידות — הגה"ח ר' יואל כהן ע"ה</h3>
-          <p>מאמרים, תניא, ליקוטי שיחות, מועדים ודפי מקורות PDF מאתר אוצר החסידות (כ־640 מתוך 665 מוטמעים גם כאן באתר).</p>
-          <span class="portal-cta">פתח באוצר החסידות &larr;</span>
-        </a>
-        <a class="portal-card" href="https://www.chabad.org/search/keyword_cdo/kid/16930/jewish/Yoel-Kahn.htm" target="_blank" rel="noopener">
-          <div class="portal-badge">שמע, וידאו ומאמרים • אנגלית ועברית</div>
-          <h3>Chabad.org — Rabbi Yoel Kahn</h3>
-          <p>הקלטות חזרה היסטוריות, מאמרים וכתבות באתר חב"ד העולמי.</p>
-          <span class="portal-cta">פתח ב-Chabad.org &larr;</span>
-        </a>
-        <a class="portal-card" href="https://hebrewbooks.org/54885" target="_blank" rel="noopener">
-          <div class="portal-badge">ספרי ר' יואל ב-PDF</div>
-          <h3>HebrewBooks — שער היחוד והאמונה וספר הערכים</h3>
-          <p>גישה ישירה לספרי הגה"ח רבי יואל כהן ע"ה המודפסים באוצר HebrewBooks.</p>
-          <span class="portal-cta">פתח ב-HebrewBooks &larr;</span>
-        </a>
-      </div>
-    </section>
+        <!-- Stage Content: Architectural Ledger Cards OR Audio Series Desk -->
+        <div id="browseStageContent"></div>
+      </section>
 
-    <!-- VIEW 6: SUBMIT ARCHIVE (Google Form Only) -->
-    <section id="viewSubmitArchive" class="view-section hidden">
-      <div class="section-header-row">
-        <div>
-          <h2 class="section-title">שליחת מאגר שיעורים חדש להוספה</h2>
-          <p class="section-subtitle">אם ברשותכם הקלטות, חזרות או שיעורים של הגה"ח ר' יואל ע"ה בתיקיית Google Drive, ערוץ YouTube או אתר — שתפו כאן את הקישור הציבורי כדי שנוכל להוסיפו לאוצר:</p>
-        </div>
-      </div>
-      <div id="archGoogleFormMount" class="google-form-card"></div>
-    </section>
+      <!-- VIEW 2: UNIFIED SEARCH & FACETED CATALOG -->
+      <section id="viewCatalog" class="view-section hidden">
+        <div class="catalog-layout">
+          <div class="mobile-filter-bar">
+            <button type="button" id="mobileFilterToggleBtn" class="btn-outline">🎛️ סינון לפי שפה, ספר, שנה ומקום</button>
+            <span id="mobileResultsCount" class="results-count-label"></span>
+          </div>
 
-    <!-- VIEW 7: FEEDBACK & CONTACT (Google Form Only) -->
-    <section id="viewFeedback" class="view-section hidden">
-      <div class="section-header-row">
-        <div>
-          <h2 class="section-title">שליחת משוב ויצירת קשר</h2>
-          <p class="section-subtitle">דיווח על קישור שבור, תיקון סיווג ספר או הצעה לשיפור האתר — מלאו את הטופס ונשמח לחזור אליכם:</p>
-        </div>
-      </div>
-      <div id="fbGoogleFormMount" class="google-form-card"></div>
-    </section>
-  </main>
+          <aside class="filters-sidebar" id="filtersSidebar">
+            <div class="sidebar-header">
+              <h3>סינון ומיקוד</h3>
+              <button type="button" id="clearAllFiltersBtn" class="text-link-btn">נקה הכל</button>
+              <button type="button" id="closeMobileFilterBtn" class="close-drawer-btn" aria-label="סגור">&times;</button>
+            </div>
 
-  <!-- Persistent Bottom Audio Player Bar -->
+            <div class="filter-group">
+              <label class="dup-toggle-row" for="showDuplicatesCheck">
+                <input type="checkbox" id="showDuplicatesCheck" />
+                <span>🔁 הצג גם כפילויות זהות ברשימה</span>
+              </label>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">שפה</h4>
+              <div id="filterLangList" class="filter-options"></div>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">סוג מדיה</h4>
+              <div id="filterFormatList" class="filter-options"></div>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">מדור ראשי</h4>
+              <div id="filterCatList" class="filter-options"></div>
+            </div>
+
+            <div class="filter-group" id="filterRebbeGroup">
+              <h4 class="filter-title">רבותינו נשיאינו</h4>
+              <div id="filterRebbeList" class="filter-options"></div>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">ספר / קטגוריה</h4>
+              <div id="filterBookList" class="filter-options scrollable-options"></div>
+            </div>
+
+            <div class="filter-group hidden" id="filterVolGroup">
+              <h4 class="filter-title" id="filterVolTitle">חלק / פרק</h4>
+              <div id="filterVolList" class="filter-options scrollable-options"></div>
+            </div>
+
+            <div class="filter-group hidden" id="filterSecGroup">
+              <h4 class="filter-title" id="filterSecTitle">שיחה / מאמר</h4>
+              <div id="filterSecList" class="filter-options scrollable-options"></div>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">📅 שנת המאמר / התוכן</h4>
+              <div class="year-mode-tabs">
+                <button type="button" class="ym-btn active" data-ym="decades">לפי תקופות</button>
+                <button type="button" class="ym-btn" data-ym="years">שנה מדויקת</button>
+              </div>
+              <div id="filterYearList" class="filter-options scrollable-options"></div>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">🗓️ שנת אמירת השיעור</h4>
+              <div id="filterShiurYearList" class="filter-options scrollable-options"></div>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">📍 ציבור / מקום אמירה</h4>
+              <div id="filterLocList" class="filter-options scrollable-options"></div>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">פרשת השבוע / מועד</h4>
+              <div id="filterParshaList" class="filter-options scrollable-options"></div>
+            </div>
+
+            <div class="filter-group">
+              <h4 class="filter-title">מקור בארכיון</h4>
+              <div id="filterSourceList" class="filter-options scrollable-options"></div>
+            </div>
+
+            <div class="sidebar-mobile-footer">
+              <button type="button" id="mobileDrawerDoneBtn" class="btn-primary">הצג תוצאות ✓</button>
+            </div>
+          </aside>
+
+          <div class="results-column">
+            <div id="activeChipsBar" class="active-chips-bar hidden"></div>
+
+            <div class="results-toolbar">
+              <div class="results-summary" id="resultsSummary">טוען שיעורים...</div>
+              <div class="toolbar-controls">
+                <div class="view-mode-switch" role="group" aria-label="תצוגת תוצאות">
+                  <button type="button" class="vm-btn active" data-mode="series">📦 סדרות</button>
+                  <button type="button" class="vm-btn" data-mode="flat">🎵 רשימה</button>
+                </div>
+                <div class="sort-wrap">
+                  <label for="sortSelect">מיון:</label>
+                  <select id="sortSelect">
+                    <option value="default">סדר מקורי / סדרה</option>
+                    <option value="year_asc">שנה (מוקדם למאוחר)</option>
+                    <option value="year_desc">שנה (מאוחר למוקדם)</option>
+                    <option value="title_asc">לפי א'-ב'</option>
+                    <option value="dur_desc">ארוכים תחילה</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div id="catalogLoadingBar" class="chunk-loading-inline hidden" role="status" aria-live="polite">
+              <span class="loading-spinner sm"></span>
+              <span id="catalogLoadingText">טוען שיעורים...</span>
+            </div>
+            <div id="resultsList" class="results-flow"></div>
+            <div id="emptyState" class="empty-state hidden">
+              <div class="empty-icon">🔍</div>
+              <h3>לא נמצאו שיעורים התואמים את הסינון</h3>
+              <p>נסה לבחור "כל השפות", לנקות חלק מהמסננים או לחפש מילה כללית יותר.</p>
+              <button type="button" id="emptyResetBtn" class="btn-primary">הצג את כל השיעורים</button>
+            </div>
+            <div id="paginationBar" class="pagination-bar"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SEFORIM & PDF STUDY MATERIALS -->
+      <section id="viewSeforim" class="view-section hidden">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">ספרי ר' יואל, חוברות לימוד ודפי מקורות (PDF)</h2>
+            <p class="section-subtitle">ספרים מודפסים בהיברובוקס, דפי מאמרים מלוקט, חוברות Chassidus Perspective ורישומי חזרות</p>
+          </div>
+          <div class="shelf-filter-pills" id="pdfLangFilterPills">
+            <button type="button" class="pill-filter active" data-pdflang="all">כל השפות</button>
+            <button type="button" class="pill-filter" data-pdflang="he">עברית / לשון הקודש</button>
+            <button type="button" class="pill-filter" data-pdflang="en">אנגלית (חוברות לימוד)</button>
+          </div>
+        </div>
+        <input type="search" class="stage-filter-input" id="pdfSearchInput" placeholder="חפש ספר או נושא במדף..." aria-label="חיפוש בספרים ובחומרי לימוד" autocomplete="off" />
+        <div id="seforimPdfGrid" class="results-flat-grid"></div>
+      </section>
+
+      <!-- VIEW 4: SAVED & HISTORY -->
+      <section id="viewSaved" class="view-section hidden">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">שיעורים שמורים והמשך לימוד</h2>
+            <p class="section-subtitle">הסימניות והיסטוריית ההאזנה נשמרות בדפדפן באופן מקומי</p>
+          </div>
+          <button type="button" id="clearHistoryBtn" class="btn-ghost">נקה היסטוריה</button>
+        </div>
+        <div class="saved-split">
+          <div>
+            <h3 class="sub-heading">🔖 סימניות שמורות</h3>
+            <div id="bookmarksList" class="results-flat-grid"></div>
+          </div>
+          <div>
+            <h3 class="sub-heading">🕒 האזנת לאחרונה</h3>
+            <div id="historyList" class="results-flat-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: EXTERNAL PORTALS HUB -->
+      <section id="viewPortals" class="view-section hidden">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">שער המאגרים המשלימים ברשת</h2>
+            <p class="section-subtitle">אוספים ואתרים חיצוניים של שיעורי הגה"ח ר' יואל כהן ע"ה (ללא אחסון מקומי)</p>
+          </div>
+        </div>
+        <div class="portals-grid">
+          <a class="portal-card" href="https://drive.google.com/drive/folders/0B7BtXyKG9O_rQmdKOUd2U0owYk0?resourcekey=0-EZQ3wdHgQEgeD14j3cKLUQ&usp=drive_link" target="_blank" rel="noopener">
+            <div class="portal-badge">אוסף Drive מקיף • מוטמע במלואו באתר</div>
+            <h3>Google Drive — אוסף שיעורי הגה"ח ר' יואל כהן ע"ה</h3>
+            <p>כ־4,500 הקלטות שמע, חזרות תש"מ–תשמ"ח, שיעורי תניא בעברית, המשכים ס"ו וע"ב, סה"מ מלוקט וכתבים.</p>
+            <span class="portal-cta">פתח תיקיית Drive &larr;</span>
+          </a>
+          <a class="portal-card" href="https://chassidus.com/rebyoel/" target="_blank" rel="noopener">
+            <div class="portal-badge">3,661 שיעורים • מוטמע במלואו באתר</div>
+            <h3>היכל מנחם (Chassidus App)</h3>
+            <p>אוסף היכל מנחם באידיש (תניא, תו"א, לקו"ת, ס"ו, ע"ב, מלוקט, לקו"ש, דרך מצותיך) — מסודר כאן לפי סדרות.</p>
+            <span class="portal-cta">עבור לאתר היכל מנחם &larr;</span>
+          </a>
+          <a class="portal-card" href="https://www.kolhalashon.com/he/regularSite/ravs/2476" target="_blank" rel="noopener">
+            <div class="portal-badge">964 שיעורים • מוגן Cloudflare — קישור ישיר</div>
+            <h3>קול הלשון — הגה"ח ר' יואל כהן ע"ה</h3>
+            <p>964 שיעורי תניא בעברית ובאידיש, מאמרי רבותינו נשיאינו, גאולה ומשיח ושיחות באתר קול הלשון (צפייה והאזנה באתר המקור).</p>
+            <span class="portal-cta">פתח בקול הלשון &larr;</span>
+          </a>
+          <a class="portal-card" href="https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/" target="_blank" rel="noopener">
+            <div class="portal-badge">638+ שיעורים ודפי מקורות • מוטמע בחיפוש</div>
+            <h3>אוצר החסידות — הגה"ח ר' יואל כהן ע"ה</h3>
+            <p>מאמרים, תניא, ליקוטי שיחות, מועדים ודפי מקורות PDF מאתר אוצר החסידות (כ־640 מתוך 665 מוטמעים גם כאן באתר).</p>
+            <span class="portal-cta">פתח באוצר החסידות &larr;</span>
+          </a>
+          <a class="portal-card" href="https://www.chabad.org/search/keyword_cdo/kid/16930/jewish/Yoel-Kahn.htm" target="_blank" rel="noopener">
+            <div class="portal-badge">שמע, וידאו ומאמרים • חב"ד</div>
+            <h3>Chabad.org — Rabbi Yoel Kahn</h3>
+            <p>הקלטות חזרה היסטוריות, מאמרים וכתבות באתר חב"ד העולמי.</p>
+            <span class="portal-cta">פתח ב-Chabad.org &larr;</span>
+          </a>
+          <a class="portal-card" href="https://hebrewbooks.org/54885" target="_blank" rel="noopener">
+            <div class="portal-badge">ספרי ר' יואל ב-PDF</div>
+            <h3>HebrewBooks — שער היחוד והאמונה וספר הערכים</h3>
+            <p>גישה ישירה לספרי הגה"ח רבי יואל כהן ע"ה המודפסים באוצר HebrewBooks.</p>
+            <span class="portal-cta">פתח ב-HebrewBooks &larr;</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- VIEW 6: SUBMIT ARCHIVE -->
+      <section id="viewSubmitArchive" class="view-section hidden">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">שליחת מאגר שיעורים חדש להוספה</h2>
+            <p class="section-subtitle">אם ברשותכם הקלטות, חזרות או שיעורים של הגה"ח ר' יואל ע"ה בתיקיית Google Drive, ערוץ YouTube או אתר — שתפו כאן את הקישור הציבורי כדי שנוכל להוסיפו לאוצר:</p>
+          </div>
+        </div>
+        <div id="archGoogleFormMount" class="google-form-card"></div>
+      </section>
+
+      <!-- VIEW 7: FEEDBACK & CONTACT -->
+      <section id="viewFeedback" class="view-section hidden">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">שליחת משוב ויצירת קשר</h2>
+            <p class="section-subtitle">דיווח על קישור שבור, תיקון סיווג ספר, השלמת שנה/מקום או הצעה לשיפור האתר — מלאו את הטופס ונשמח לחזור אליכם:</p>
+          </div>
+        </div>
+        <div id="fbGoogleFormMount" class="google-form-card"></div>
+      </section>
+
+      <footer class="site-footer">
+        <p>
+          <strong>אוצר שיעורי ר' יואל</strong> — הארכיון המאוחד לשיעורי, חזרות, התוועדויות וספרי המשפיע הגה"ח רבי יואל כהן ע"ה.
+          כל קובצי השמע, הווידאו והספרים מופעלים ישירות מאתרי המקור (היכל מנחם, Google Drive, אוצר החסידות, היברובוקס, מרכז אנ"ש, חסידות.נט ומאגרי פודקאסטים).
+        </p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Persistent Audio Desk Player -->
   <div id="audioPlayerBar" class="audio-player-bar hidden" role="region" aria-label="נגן שיעורים רציף">
+    <div class="player-edge-progress" aria-hidden="true"><div class="player-edge-fill" id="playerProgressFill"></div></div>
     <div id="playerErrorBanner" class="container player-error-banner hidden" role="alert">
       <span id="playerErrorMsg">⚠️ הדפדפן לא הצליח לטעון את קובץ השמע מהשרת החיצוני.</span>
       <div class="player-error-actions">
@@ -502,18 +536,9 @@
 
   <div id="appToast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <p>
-        <strong>אוצר שיעורי ר' יואל</strong> — הארכיון המאוחד לשיעורי, חזרות, התוועדויות וספרי המשפיע הגה"ח רבי יואל כהן ע"ה.
-        כל קובצי השמע, הווידאו והספרים מופעלים ישירות מאתרי המקור (היכל מנחם, Google Drive, אוצר החסידות, היברובוקס, מרכז אנ"ש, חסידות.נט ומאגרי פודקאסטים).
-      </p>
-    </div>
-  </footer>
-
-  <script src="config.js?v=4768042ec7"></script>
-  <script src="data/boot.js?v=4768042ec7"></script>
-  <script src="app.js?v=4768042ec7"></script>
+  <script src="config.js?v=41986dba60"></script>
+  <script src="data/boot.js?v=41986dba60"></script>
+  <script src="app.js?v=41986dba60"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {

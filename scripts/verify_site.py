@@ -272,6 +272,29 @@ try:
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
         assert "כי ישאלך" in page.locator("#globalSearchInput").input_value()
 
+        # Quick-jump hero dock & dark theme toggle
+        page.goto(url, wait_until="domcontentloaded")
+        page.locator("#browseHeroDock [data-quick-jump='tanya']").wait_for()
+        assert not page.locator("#browseHeroDock").evaluate("e => e.classList.contains('hidden')")
+        page.locator("#browseHeroDock [data-quick-jump='tanya']").click()
+        page.locator("#browseStageContent [data-step-action='pick-vol']").first.wait_for()
+        assert page.locator("#browseHeroDock").evaluate("e => e.classList.contains('hidden')")
+        page.locator("#themeToggleBtn").click()
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
+        page.locator("#themeToggleBtn").click()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+        # Tablet layout check
+        tab_ctx = browser.new_context(viewport={"width": 820, "height": 1180}, has_touch=True)
+        tab_page = tab_ctx.new_page()
+        tab_page.route("https://fonts.googleapis.com/**", lambda route: route.fulfill(status=200, content_type="text/css", body=""))
+        tab_page.route("https://fonts.gstatic.com/**", lambda route: route.fulfill(status=200, content_type="font/woff2", body=b""))
+        tab_page.route("**/_vercel/**", lambda route: route.fulfill(status=200, content_type="application/javascript", body="/* stub */"))
+        tab_page.on("pageerror", lambda err: errors.append(f"TABLET PAGEERROR: {err}"))
+        tab_page.goto(url, wait_until="networkidle", timeout=30000)
+        assert tab_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        tab_ctx.close()
+
         # Touch mobile check
         touch_ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         tpage = touch_ctx.new_page()
@@ -292,7 +315,11 @@ try:
         tpage.goto(dup_url, wait_until="domcontentloaded")
         tpage.locator("#browseStageContent [data-action='toggle-dups'][data-dup-key='ha_6304']").click()
         tpage.locator("#browseStageContent .track-dups-box").wait_for()
+        tpage.locator("#browseStageContent [data-action='play-dup'][data-dup-id='oz_6207']").click()
+        tpage.locator("#audioPlayerBar").wait_for(state="visible", timeout=5000)
         assert tpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        tpage.locator("#mobileMoreNavBtn").click()
+        assert tpage.locator("#mainNav").evaluate("e => e.classList.contains('more-open')")
         touch_ctx.close()
 
         # Data audit assertions across chunks

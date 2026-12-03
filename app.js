@@ -636,6 +636,7 @@
     browseLangPills: $("browseLangPills"),
     browseFmtPills: $("browseFmtPills"),
     browseOpenInCatalogBtn: $("browseOpenInCatalogBtn"),
+    browseHeroDock: $("browseHeroDock"),
     breadcrumbBar: $("breadcrumbBar"),
     browseBreadcrumbs: $("browseBreadcrumbs"),
     browseBackBtn: $("browseBackBtn"),
@@ -700,6 +701,7 @@
     playerBack30Btn: $("playerBack30Btn"),
     playerFwd30Btn: $("playerFwd30Btn"),
     playerSeek: $("playerSeek"),
+    playerProgressFill: $("playerProgressFill"),
     playerCurrentTime: $("playerCurrentTime"),
     playerDuration: $("playerDuration"),
     playerSpeedBtn: $("playerSpeedBtn"),
@@ -859,6 +861,8 @@
       moon.classList.add("hidden");
       lbl.textContent = "מצב לילה";
     }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#12100E" : "#8A3318");
   }
 
   function scrollToRelevantContent(targetEl) {
@@ -1268,6 +1272,7 @@
 
   function renderBrowseStage(pool, br) {
     const useRollup = STAGE_ROLLUPS.length > 0;
+    if (el.browseHeroDock) el.browseHeroDock.classList.toggle("hidden", !!br.cat);
 
     // STAGE 1: Category Selection
     if (!br.cat) {
@@ -2601,6 +2606,7 @@
     el.playerDownloadLink.classList.toggle("hidden", !dlUrl);
 
     el.playerSeek.value = 0;
+    if (el.playerProgressFill) el.playerProgressFill.style.width = "0%";
     el.playerCurrentTime.textContent = "00:00";
     el.playerDuration.textContent = formatTime(it.d);
     el.nativeAudio.src = it.au;
@@ -2658,7 +2664,9 @@
       const dur = isFinite(el.nativeAudio.duration) ? el.nativeAudio.duration : 0;
       el.playerCurrentTime.textContent = formatTime(cur);
       el.playerDuration.textContent = formatTime(dur);
-      el.playerSeek.value = dur > 0 ? (cur / dur) * 100 : 0;
+      const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
+      el.playerSeek.value = pct;
+      if (el.playerProgressFill) el.playerProgressFill.style.width = `${pct}%`;
       if (state.currentTrackId && !el.nativeAudio.seeking && !el.nativeAudio.paused && cur >= 6 &&
           (!listeningContextSaved || Math.abs(cur - (state.progress[state.currentTrackId]?.t || 0)) >= 5)) {
         if (!listeningContextSaved) {
@@ -2756,6 +2764,7 @@
       el.nativeAudio.pause();
       el.playerErrorBanner?.classList.add("hidden");
       el.audioPlayerBar.classList.add("hidden");
+      if (el.playerProgressFill) el.playerProgressFill.style.width = "0%";
       document.body.classList.remove("has-player");
       state.currentTrackId = null;
       state.urlShiurId = null;
@@ -2934,9 +2943,16 @@
     });
 
     el.navTabs.forEach((t) => t.addEventListener("click", () => switchView(t.dataset.view)));
-    el.mobileMoreNavBtn?.addEventListener("click", () => {
+    el.mobileMoreNavBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
       const isOpen = el.mainNav.classList.toggle("more-open");
       el.mobileMoreNavBtn.setAttribute("aria-expanded", String(isOpen));
+    });
+    document.addEventListener("click", (e) => {
+      if (el.mainNav?.classList.contains("more-open") && !el.mainNav.contains(e.target)) {
+        el.mainNav.classList.remove("more-open");
+        el.mobileMoreNavBtn?.setAttribute("aria-expanded", "false");
+      }
     });
 
     // Global Search -> switches cleanly to Catalog (Grouped Series view!) and streams chunks
@@ -2980,6 +2996,36 @@
       } else if (e.key === "Escape" && !el.mediaModal.classList.contains("hidden")) {
         closeMediaModal();
       }
+    });
+
+    el.browseHeroDock?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-quick-jump]");
+      if (!btn) return;
+      const targetMap = {
+        tanya: { cat: "ספרים", r: 'כ"ק אדמו"ר הזקן', b: "תניא — לקוטי אמרים", tanyaMode: "perek" },
+        samechvov: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: 'המשך תרס"ו (ס"ו)', tanyaMode: "perek" },
+        ayenbeis: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: 'המשך תער"ב (ע"ב)', tanyaMode: "perek" },
+        sichos: { cat: "ספרים", r: 'כ"ק אדמו"ר', b: "ליקוטי שיחות", tanyaMode: "perek" },
+        chazaros: { cat: "חזרות והתוועדויות", r: null, b: "חזרות על התוועדויות הרבי", tanyaMode: "perek" },
+      };
+      const cfg = targetMap[btn.dataset.quickJump];
+      if (!cfg) return;
+      Object.assign(state.browse, {
+        cat: cfg.cat,
+        r: cfg.r,
+        b: cfg.b,
+        tanyaMode: cfg.tanyaMode,
+        bookMode: "toc",
+        ts: null,
+        ma: null,
+        v: null,
+        sec: null,
+        stageFilter: "",
+        includeParshaBooks: false,
+      });
+      renderBrowse();
+      syncUrlState(true);
+      scrollToRelevantContent(el.breadcrumbBar || el.browseStepTitle);
     });
 
     // Browse Top Filter Strip & Breadcrumbs
