@@ -158,17 +158,33 @@ try:
             track_count = int(card.locator(".step-card-foot span").first.inner_text().split()[0])
             card.click()
             assert parse_qs(urlsplit(page.url).query)["bm"] == ["toc"]
+            series_cards = page.locator("#browseStageContent .series-card")
+            series_cards.first.wait_for()
+            if series_cards.count() > 1:
+                # Collapsed Browse cards normalize headlines to Source + #N (no chapter-title repetition or "לא ידוע" noise)
+                collapsed_txt = page.locator("#browseStageContent").inner_text()
+                assert "לא ידוע" not in collapsed_txt
+                assert not page.locator("#browseStageContent .series-title").first.inner_text().startswith("פרק ")
+                assert sum(int(x) for x in series_cards.evaluate_all("els => els.map(e => e.dataset.lessonCount || '0')")) == track_count
+                while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+                    page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
             assert page.locator(recording).count() == (chapter != "פרק ט")
             assert page.locator("#browseStageContent .series-track-row").count() == track_count
             if chapter == "פרק ד":
                 chapter_url = page.url
                 page.reload(wait_until="domcontentloaded")
+                page.locator("#browseStageContent .series-card").first.wait_for()
+                while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+                    page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
                 page.locator(recording).wait_for()
             page.go_back(wait_until="domcontentloaded")
             vols.first.wait_for()
 
         # The catalog receives the selected unit, and the old exact and cycle routes still work.
         page.goto(chapter_url, wait_until="domcontentloaded")
+        page.locator("#browseStageContent .series-card").first.wait_for()
+        while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
         page.locator(recording).wait_for()
         page.locator("#browseOpenInCatalogBtn").click()
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
@@ -187,6 +203,8 @@ try:
         ig = dict(tanya, b="תניא — אגרת הקודש וקונטרס אחרון")
         page.goto(f"{url}?{urlencode(ig)}", wait_until="domcontentloaded")
         page.locator("[data-step-action='pick-vol'][data-step-val='סימן א']").click()
+        while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='oz_4763']").count() == 1
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_10012']").count() == 1
 
@@ -200,7 +218,7 @@ try:
         assert 'סימנים שפ"ד–שצ"ט' not in labels
         siman = json.dumps('סימן שצ"ט', ensure_ascii=False)
         page.locator(f"[data-step-action=pick-vol][data-step-val={siman}]").click()
-        assert 'טווח הסדרה: סימנים שפ"ד–שצ"ט' in page.locator("#browseStageContent").inner_text()
+        assert 'סימנים שפ"ד–שצ"ט' in page.locator("#browseStageContent").inner_text()
 
         # Disjoint section coverage stays disjoint in Kuntres Inyana Shel Torat HaChasidut.
         kuntres = dict(cat="ספרים", r='כ"ק אדמו"ר', b="קונטרסים", bm="toc", v="קונטרס ענינה של תורת החסידות")
@@ -211,13 +229,18 @@ try:
         assert 'סעיף י"ד' in labels and 'סעיף י"ט' in labels and 'סעיף ט"ו' not in labels
         section = json.dumps('סעיף י"ט', ensure_ascii=False)
         page.locator(f"[data-step-action=pick-sec][data-step-val={section}]").click()
+        while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_2184']").count() == 1
 
         # Verify A/B sides of 1 shiur render as 1 lesson row with Side A + Side B buttons
         hc_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='toc', v='החודש הזה'))}"
         page.goto(hc_url, wait_until="domcontentloaded")
-        hachodesh_card = page.locator("#browseStageContent .series-card", has_text="019-024 Hachodesh [4]").first
+        hachodesh_card = page.locator("#browseStageContent .series-card[data-gid*='Hachodesh [4]']").first
         hachodesh_card.wait_for()
+        if hachodesh_card.locator("[data-action='toggle-series'][aria-expanded='false']").count() > 0:
+            hachodesh_card.locator("[data-action='toggle-series']").click()
+        assert "019-024 Hachodesh [4]" in hachodesh_card.inner_text()
         assert "6 שיעורים ברצף (11 הקלטות A/B)" in hachodesh_card.inner_text()
         assert hachodesh_card.locator(".series-track-row").first.locator(".play-chip-btn").count() == 2
 
@@ -312,6 +335,10 @@ try:
         assert tpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert tpage.locator("#breadcrumbBar").evaluate("e => e.classList.contains('hidden')")
         tpage.goto(chapter_url, wait_until="domcontentloaded")
+        tpage.locator("#browseStageContent .series-card").first.wait_for()
+        assert tpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        while tpage.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+            tpage.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
         tpage.locator(recording).wait_for()
         assert tpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         tpage.goto(dup_url, wait_until="domcontentloaded")

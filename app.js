@@ -252,6 +252,24 @@
     yi: { label: "אידיש", cls: "badge-yi" },
     he: { label: 'עברית / לשו"ק', cls: "badge-he" },
   };
+  const SHORT_SOURCES = {
+    heichal: "היכל מנחם",
+    gdrive: "Google Drive",
+    podcast_chazara: "פודקאסט חזרות הרבי",
+    podcast_tanya: "פודקאסט תניא",
+    podcast_study: "Study Chassidus",
+    podcast_fabrenguen: "פודקאסט התוועדויות",
+    video_chasidut: "חסידות.נט",
+    merkaz_anash: 'מרכז אנ"ש',
+    monsey: "היכל מנחם מאנסי",
+    melukat: "Project Melukat",
+    youtube: "יוטיוב / סינון 770",
+    otzer: "אוצר החסידות",
+    hebrewbooks: "HebrewBooks",
+  };
+  function getShortSourceName(src) {
+    return SHORT_SOURCES[src] || SOURCES[src]?.name || src || "מקור";
+  }
   const FMT_META = {
     audio: { label: "שמע", icon: "🎧" },
     video: { label: "וידאו", icon: "🎬" },
@@ -1831,6 +1849,17 @@
       return;
     }
 
+    const contextualBrowse = !!opts.hidePath;
+    const canCollapse = contextualBrowse && groups.length > 1;
+    const srcTotal = new Map();
+    const srcSeen = new Map();
+    if (contextualBrowse) {
+      groups.forEach((g) => {
+        const k = g.first?.src || "";
+        srcTotal.set(k, (srcTotal.get(k) || 0) + 1);
+      });
+    }
+
     container.innerHTML = `<div class="series-stack">${groups.map((grp) => {
       if (grp.scoped || grp.customTitle || !GROUPS_MAP.has(grp.gid)) GROUPS_MAP.set(grp.gid, grp.tracks);
       const f = grp.first;
@@ -1839,45 +1868,110 @@
       const hasPairs = units.length < tracks.length;
       const isMulti = units.length >= 2;
       const singlePair = units.length === 1 && units[0].type === "pair";
-      const isExpanded = opts.openAll || state.expandedSeries.has(grp.gid) || units.length <= 5;
-      const visibleUnits = isExpanded ? units : units.slice(0, 3);
+      const isCardOpen = !canCollapse || state.expandedSeries.has(grp.gid);
+      const isTrackListExpanded = opts.openAll || state.expandedSeries.has(grp.gid) || units.length <= 5;
+      const visibleUnits = isTrackListExpanded ? units : units.slice(0, 3);
       const hiddenCnt = units.length - visibleUnits.length;
 
-      const seriesTitle = grp.customTitle || (isMulti ? (f.ser || f.sec || f.t) : (units[0]?.title || f.t));
+      const rawSeriesTitle = grp.customTitle || (isMulti ? (f.ser || f.sec || f.t) : (units[0]?.title || f.t));
+      let seriesTitle = rawSeriesTitle;
+      if (contextualBrowse) {
+        const srcKey = f.src || "";
+        const idxForSrc = (srcSeen.get(srcKey) || 0) + 1;
+        srcSeen.set(srcKey, idxForSrc);
+        const srcShort = getShortSourceName(srcKey);
+        seriesTitle = (srcTotal.get(srcKey) || 1) > 1 ? `${srcShort} #${idxForSrc}` : srcShort;
+      }
+
       const pathParts = [f.cat, f.r, f.b, f.v, (f.sec && f.sec !== f.v ? f.sec : "")].filter(Boolean);
       const totalDur = tracks.reduce((acc, t) => acc + (t.d || 0), 0);
       const partialDur = tracks.some(t => !(t.d > 0));
       const hasAu = tracks.some((t) => !!t.au);
       const hasDr = tracks.some((t) => !!t.dr);
       const hasVi = tracks.some((t) => !!t.vi);
+      const hasPd = tracks.some((t) => !!t.pd);
       const srcName = SOURCES[f.src]?.name || f.src;
       const cardSrcUrl = getSourceUrl(f);
+      const nonAudioBadges = [
+        hasVi && !hasAu ? `<span class="badge badge-vid">וידאו</span>` : "",
+        hasPd && !hasAu ? `<span class="badge badge-pdf">PDF</span>` : "",
+      ].filter(Boolean).join("");
       const yrBadge = f.y?.length ? `<span class="badge badge-year" title="שנת המאמר / התוכן">תוכן: ${escHtml(f.y[0])}</span>` : "";
-      const syBadge = f.sy
-        ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">שיעור: ${escHtml(f.sy)}</span>`
-        : `<span class="badge badge-unknown" title="שנת אמירת השיעור אינה מצוינת במקור">שנת שיעור: לא ידוע</span>`;
-      const locBadge = f.loc
-        ? `<span class="badge badge-loc" title="ציבור / מקום אמירה">${escHtml(f.loc)}</span>`
-        : `<span class="badge badge-unknown" title="ציבור או מקום אמירה אינם מצוינים במקור">ציבור/מקום: לא ידוע</span>`;
+      const syBadge = f.sy ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">שיעור: ${escHtml(f.sy)}</span>` : "";
+      const locBadge = f.loc ? `<span class="badge badge-loc" title="ציבור / מקום אמירה">${escHtml(f.loc)}</span>` : "";
+      const missingSyBadge = !f.sy ? `<span class="badge badge-unknown" title="שנת אמירת השיעור אינה מצוינת במקור">שנת שיעור: לא ידוע</span>` : "";
+      const missingLocBadge = !f.loc ? `<span class="badge badge-unknown" title="ציבור או מקום אמירה אינם מצוינים במקור">ציבור/מקום: לא ידוע</span>` : "";
 
-      // Action button for playing entire series cleanly
+      // Quick primary play action visible immediately on the card
       let playAllBtn = "";
       if (isMulti) {
         if (hasAu) {
-          playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ נגן סדרה מההתחלה (${units.length})</button>`;
+          playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ נגן סדרה (${units.length})</button>`;
         } else if (hasDr || hasVi) {
-          playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה מתחילה (${units.length})</button>`;
+          playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה (${units.length})</button>`;
         }
       } else if (singlePair && hasAu) {
-        playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ נגן שיעור ברצף (A ← B)</button>`;
+        playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ נגן ברצף (A ← B)</button>`;
+      } else if (hasAu) {
+        playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-audio" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">▶ האזן</button>`;
+      } else if (hasDr) {
+        playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-drive" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">▶ האזן (Drive)</button>`;
+      } else if (hasVi) {
+        playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-video" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">▶ וידאו</button>`;
+      } else if (hasPd) {
+        playAllBtn = `<button type="button" class="series-play-all-btn" data-action="open-pdf" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">PDF / פתח</button>`;
       }
 
       const countBadge = isMulti
         ? `<span class="badge badge-series badge-series-count">סדרה — ${units.length} שיעורים ברצף${hasPairs ? ` (${tracks.length} הקלטות A/B)` : ""}</span>`
         : (singlePair ? `<span class="badge badge-series badge-series-count">שיעור 1 (מחולק ל-2 הקלטות: A ו-B)</span>` : "");
 
+      const expandBtn = canCollapse
+        ? `<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-series" data-gid="${escHtml(grp.gid)}" aria-expanded="${isCardOpen}">${isCardOpen ? "סגור פרטים ▴" : "פרטים ▾"}</button>`
+        : `<button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(f.id)}" title="העתק קישור ישיר לסדרה">שתף</button>`;
+
+      // Compact summary badges: ONLY known facts cleanly displayed when browsing
+      const summaryBadges = contextualBrowse ? `
+        ${getLangBadges(f)}
+        ${nonAudioBadges}
+        ${opts.showRange && f.v.startsWith("סימנים") ? `<span class="badge">טווח: ${escHtml(f.v)}</span>` : ""}
+        ${yrBadge}
+        ${syBadge}
+        ${locBadge}
+        ${totalDur > 0 ? `<span class="badge">${partialDur ? "לפחות " : ""}${formatTime(totalDur)}</span>` : ""}
+      ` : `
+        ${getLangBadges(f)}
+        ${opts.showRange && f.v.startsWith("סימנים") ? `<span class="badge">טווח הסדרה: ${escHtml(f.v)}</span>` : ""}
+        ${yrBadge}
+        ${syBadge || missingSyBadge}
+        ${locBadge || missingLocBadge}
+        ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== seriesTitle ? `<span class="badge badge-series">${escHtml(f.ser)}</span>` : ""}
+        ${cardSrcUrl
+          ? `<a class="badge badge-link ${f.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="עבור לדף המקור של השיעור">מקור: ${escHtml(srcName)} ↗</a>`
+          : `<span class="badge ${f.src === "gdrive" ? "badge-gdrive" : ""}">${escHtml(srcName)}</span>`}
+        ${totalDur > 0 ? `<span class="badge">${partialDur ? "לפחות " : ""}${formatTime(totalDur)}${partialDur ? " (משך חלקי)" : ""}</span>` : ""}
+      `;
+
+      // Extended details panel shown ONLY when expanded (for Browse progressive disclosure)
+      const detailsPanel = (contextualBrowse && isCardOpen) ? `
+        <div class="series-details-panel">
+          <div class="series-details-meta">
+            ${rawSeriesTitle && rawSeriesTitle !== seriesTitle ? `<span class="badge">כותרת מקורית: ${escHtml(rawSeriesTitle)}</span>` : ""}
+            ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== rawSeriesTitle ? `<span class="badge">${escHtml(f.ser)}</span>` : ""}
+            ${missingSyBadge}
+            ${missingLocBadge}
+            ${cardSrcUrl
+              ? `<a class="badge badge-link" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">מקור: ${escHtml(srcName)} ↗</a>`
+              : `<span class="badge">${escHtml(srcName)}</span>`}
+          </div>
+          <div class="series-details-tools">
+            <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(f.id)}">שתף</button>
+          </div>
+        </div>
+      ` : "";
+
       return `
-        <article class="series-card" data-gid="${escHtml(grp.gid)}">
+        <article class="series-card ${canCollapse ? "is-collapsible" : ""} ${isCardOpen ? "is-expanded" : "is-collapsed"}" data-gid="${escHtml(grp.gid)}" data-lesson-count="${units.length}">
           <div class="series-card-head">
             <div class="series-meta-col">
               ${opts.hidePath ? "" : `<div class="series-path-line">${escHtml(pathParts.join(" › "))}</div>`}
@@ -1885,30 +1979,22 @@
                 <h3 class="series-title">${escHtml(seriesTitle)}</h3>
                 ${countBadge}
               </div>
-              <div class="series-badges">
-                ${getLangBadges(f)}
-                ${opts.showRange && f.v.startsWith("סימנים") ? `<span class="badge">טווח הסדרה: ${escHtml(f.v)}</span>` : ""}
-                ${yrBadge}
-                ${syBadge}
-                ${locBadge}
-                ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== seriesTitle ? `<span class="badge badge-series">${escHtml(f.ser)}</span>` : ""}
-                ${cardSrcUrl
-                  ? `<a class="badge badge-link ${f.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="עבור לדף המקור של השיעור">מקור: ${escHtml(srcName)} ↗</a>`
-                  : `<span class="badge ${f.src === "gdrive" ? "badge-gdrive" : ""}">${escHtml(srcName)}</span>`}
-                ${totalDur > 0 ? `<span class="badge">${partialDur ? "לפחות " : ""}${formatTime(totalDur)}${partialDur ? " (משך חלקי)" : ""}</span>` : ""}
-              </div>
+              <div class="series-badges">${summaryBadges}</div>
             </div>
             <div class="series-head-actions">
               ${playAllBtn}
-              <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(f.id)}" title="העתק קישור ישיר לסדרה">שתף</button>
+              ${expandBtn}
             </div>
           </div>
 
-          <div class="series-tracks-list">
-            ${visibleUnits.map((u, i) => renderLessonUnitRow(u, i + 1, grp.gid)).join("")}
-          </div>
+          ${detailsPanel}
 
-          ${hiddenCnt > 0 ? `<button type="button" class="series-expand-btn" data-action="expand-series" data-gid="${escHtml(grp.gid)}">הצג את כל ${units.length} שיעורי הסדרה (+${hiddenCnt} נוספים) ⌄</button>` : ""}
+          ${isCardOpen ? `
+            <div class="series-tracks-list">
+              ${visibleUnits.map((u, i) => renderLessonUnitRow(u, i + 1, grp.gid)).join("")}
+            </div>
+            ${hiddenCnt > 0 ? `<button type="button" class="series-expand-btn" data-action="expand-series" data-gid="${escHtml(grp.gid)}">הצג את כל ${units.length} שיעורי הסדרה (+${hiddenCnt} נוספים) ⌄</button>` : ""}
+          ` : ""}
         </article>`;
     }).join("")}</div>`;
   }
@@ -3257,13 +3343,34 @@
     // Global Delegated Card Actions (Series Play, Track Play, Drive, Video, PDF, Expand, Bookmark)
     document.addEventListener("click", (e) => {
       const actBtn = e.target.closest("[data-action]");
-      if (!actBtn) return;
+      if (!actBtn) {
+        const cardHead = e.target.closest(".series-card.is-collapsible .series-card-head");
+        if (cardHead && !e.target.closest("a, button")) {
+          const gidToToggle = cardHead.closest(".series-card")?.dataset.gid;
+          if (gidToToggle) {
+            if (state.expandedSeries.has(gidToToggle)) state.expandedSeries.delete(gidToToggle);
+            else state.expandedSeries.add(gidToToggle);
+            if (state.view === "browse") renderBrowse();
+            else if (state.view === "catalog") renderCatalog();
+          }
+        }
+        return;
+      }
       const act = actBtn.dataset.action;
       const id = actBtn.dataset.id;
       const gid = actBtn.dataset.gid;
 
       if (act === "play-series") { startSeriesPlayback(gid); return; }
       if (act === "play-series-modal") { startSeriesPlayback(gid); return; }
+      if (act === "toggle-series") {
+        if (gid) {
+          if (state.expandedSeries.has(gid)) state.expandedSeries.delete(gid);
+          else state.expandedSeries.add(gid);
+          if (state.view === "browse") renderBrowse();
+          else if (state.view === "catalog") renderCatalog();
+        }
+        return;
+      }
       if (act === "expand-series") {
         state.expandedSeries.add(gid);
         if (state.view === "browse") renderBrowse();
