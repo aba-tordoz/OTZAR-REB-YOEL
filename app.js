@@ -23,6 +23,7 @@
   const ITEMS = [];
   const SEARCH_INDEX = [];
   const ITEMS_BY_ID = new Map();
+  const DUPS_BY_ID = new Map();
   const GROUPS_MAP = new Map(); // gid -> ordered array of tracks
 
   const chapterNumbers = new Map();
@@ -90,6 +91,10 @@
       if (!it.y) it.y = [];
       if (!it.decs) it.decs = [];
       ITEMS_BY_ID.set(it.id, it);
+      for (let j = 0; j < (it.dups || []).length; j++) {
+        const d = it.dups[j];
+        if (d && d.id && !DUPS_BY_ID.has(d.id)) DUPS_BY_ID.set(d.id, d);
+      }
       ITEMS.push(it);
       const book = catalogSearchText(it.b);
       const volume = catalogSearchText(it.v);
@@ -575,10 +580,12 @@
       parsha: "all",
       source: "all",
       sort: "default",
+      showDuplicates: false,
     },
 
     catalogMode: "series", // "series" | "flat"
     expandedSeries: new Set(),
+    expandedDups: new Set(),
     pdfLang: "all",
     page: 1,
     pageSize: 28,
@@ -660,6 +667,7 @@
     filterYearList: $("filterYearList"),
     filterParshaList: $("filterParshaList"),
     filterSourceList: $("filterSourceList"),
+    showDuplicatesCheck: $("showDuplicatesCheck"),
     activeChipsBar: $("activeChipsBar"),
     catalogLoadingBar: $("catalogLoadingBar"),
     catalogLoadingText: $("catalogLoadingText"),
@@ -884,6 +892,7 @@
         if (f.parsha !== "all") p.set("p", f.parsha);
         if (f.source !== "all") p.set("src", f.source);
         if (f.sort !== "default") p.set("sort", f.sort);
+        if (f.showDuplicates) p.set("dups", "1");
         if (state.catalogMode !== "series") p.set("mode", state.catalogMode);
         if (state.page > 1) p.set("page", String(state.page));
       } else if (state.view === "seforim" && state.pdfLang !== "all") {
@@ -1010,7 +1019,9 @@
             parsha: p.get("p") || "all",
             source: p.get("src") || "all",
             sort: p.get("sort") || "default",
+            showDuplicates: p.get("dups") === "1",
           });
+          if (el.showDuplicatesCheck) el.showDuplicatesCheck.checked = state.filters.showDuplicates;
           state.catalogMode = p.get("mode") === "flat" ? "flat" : "series";
           state.page = Math.max(1, Number(p.get("page") || 1) || 1);
           el.searchInput.value = state.filters.q;
@@ -1087,6 +1098,7 @@
   function getBrowsePool() {
     const { lang, fmt } = state.browse;
     return ITEMS.filter((it) => {
+      if (it.dupOf) return false;
       if (lang !== "all" && !(it.l || []).includes(lang)) return false;
       if (fmt !== "all" && !(it.f || []).includes(fmt)) return false;
       return true;
@@ -1907,6 +1919,63 @@
     return btns;
   }
 
+  function renderDuplicateBadge(it) {
+    if (!it || (!it.dupOf && !it._isDup)) return "";
+    const pTitle = it.dupP ? ` של "${escHtml(it.dupP)}"` : "";
+    const simTxt = it.dupSim ? ` · ${it.dupSim}%` : "";
+    return `<span class="badge badge-dup" title="הקלטה כפולה מאוחדת${pTitle}${simTxt}">🔁 כפילות${simTxt}</span>`;
+  }
+
+  function getUnitDuplicates(tracks) {
+    const seen = new Set();
+    const out = [];
+    for (const tr of (tracks || [])) {
+      for (const d of (tr?.dups || [])) {
+        if (!d || seen.has(d.id)) continue;
+        seen.add(d.id);
+        out.push({ ...d, _side: tr.sd || "" });
+      }
+    }
+    return out;
+  }
+
+  function renderDuplicatesToggleAndDrawer(unitKey, dups) {
+    if (!dups || !dups.length) return { btn: "", drawer: "" };
+    const isOpen = state.expandedDups.has(unitKey);
+    const lbl = dups.length === 1 ? "🔁 כפילות זהה (1)" : `🔁 כפילויות זהות (${dups.length})`;
+    const btn = `<button type="button" class="dup-drawer-btn" data-action="toggle-dups" data-dup-key="${escHtml(unitKey)}" aria-expanded="${isOpen}" title="הצג והאזן לעותקים כפולים של אותו שיעור">${lbl} ${isOpen ? "▴" : "▾"}</button>`;
+    if (!isOpen) return { btn, drawer: "" };
+    const rows = dups.map((d) => {
+      const srcName = SOURCES[d.src]?.name || d.src || "";
+      const srcUrl = d.pg || SOURCES[d.src]?.url || "";
+      const dlUrl = getDirectDownloadUrl(d);
+      const simStr = d.sim === 100 ? "קישור זהה" : (d.sim ? `התאמת שמע ${d.sim}%` : "זיהוי טביעת קול");
+      const sideStr = d._side ? `צד ${d._side === "A" ? "א׳" : "ב׳"} · ` : "";
+      const isSaved = state.bookmarks.has(d.id);
+      const acts = [];
+      if (d.au) acts.push(`<button type="button" class="play-chip-btn" data-action="play-dup" data-dup-id="${escHtml(d.id)}">▶ האזן לכפילות</button>`);
+      if (d.dr) acts.push(`<button type="button" class="play-chip-btn" data-action="modal-dup" data-mode="drive" data-dup-id="${escHtml(d.id)}">☁️ Drive</button>`);
+      if (d.vi) acts.push(`<button type="button" class="play-chip-btn gold" data-action="modal-dup" data-mode="video" data-dup-id="${escHtml(d.id)}">🎬 וידאו</button>`);
+      if (srcUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 מקור ↗</a>`);
+      if (dlUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">⬇</a>`);
+      acts.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(d.id)}" title="שמור כפילות בסימניות">${isSaved ? "🔖" : "☆"}</button>`);
+      return `
+        <div class="dup-sub-row">
+          <div class="dup-sub-info">
+            <div class="dup-sub-meta">
+              <span class="badge badge-dup">🔁 כפילות</span>
+              <span class="badge">${escHtml(srcName)}</span>
+              <span>${escHtml(sideStr + simStr)}</span>
+              ${d.d > 0 ? `<span>⏱️ ${formatTime(d.d)}</span>` : ""}
+            </div>
+            <div class="dup-sub-title">${escHtml(d.t)}</div>
+          </div>
+          <div class="track-actions">${acts.join("")}</div>
+        </div>`;
+    }).join("");
+    return { btn, drawer: `<div class="track-dups-box">${rows}</div>` };
+  }
+
   function renderLessonUnitRow(unit, num, gid) {
     if (unit.type !== "pair") return renderSeriesTrackRow(unit.item, num, gid);
     const { sideA, sideB, title } = unit;
@@ -1921,11 +1990,15 @@
       ? `<span>⏱️ ${formatTime(durA + durB)}${durA > 0 && durB > 0 ? ` (A: ${formatTime(durA)} + B: ${formatTime(durB)})` : ""}</span>`
       : `<span>🎙️ צד א׳ + צד ב׳</span>`;
     const resumeHint = trackResumeHint(sideB, "צד ב׳: ") || trackResumeHint(sideA, "צד א׳: ");
+    const dups = getUnitDuplicates([sideA, sideB]);
+    const { btn: dupBtn, drawer: dupDrawer } = renderDuplicatesToggleAndDrawer(unit.pk || sideA.id, dups);
+    const dupBadge = renderDuplicateBadge(sideA.dupOf ? sideA : (sideB.dupOf ? sideB : null));
 
     const btns = [
       ...buildTrackPlayButtons(sideA, gid, "צד א' (A)"),
       ...buildTrackPlayButtons(sideB, gid, "צד ב' (B)"),
     ];
+    if (dupBtn) btns.push(dupBtn);
     if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור">🔗 מקור ↗</a>`);
     if (dlA) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlA)}" target="_blank" rel="noopener" title="הורד צד A">⬇ A</a>`);
     if (dlB) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlB)}" target="_blank" rel="noopener" title="הורד צד B">⬇ B</a>`);
@@ -1933,12 +2006,13 @@
     btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(sideA.id)}" title="שמור בסימניות">${isSaved ? "🔖" : "☆"}</button>`);
 
     return `
-      <div class="series-track-row ${isPlaying ? "playing-now" : ""}">
+      <div class="series-track-row ${isPlaying ? "playing-now" : ""} ${dupBadge ? "is-duplicate-row" : ""}">
         <div class="track-main-info">
           <span class="track-num-badge">${num}</span>
           <div class="track-title-col">
             <div class="track-title">${escHtml(title)}</div>
             <div class="track-sub-meta">
+              ${dupBadge}
               ${durText}
               ${sideA.p ? `<span>📖 ${escHtml(sideA.p)}</span>` : ""}
               ${sideA.ts && !(sideA.ser || "").includes(sideA.ts) ? `<span>${escHtml(sideA.ts)}</span>` : ""}
@@ -1947,6 +2021,7 @@
           </div>
         </div>
         <div class="track-actions">${btns.join("")}</div>
+        ${dupDrawer}
       </div>`;
   }
 
@@ -1956,20 +2031,25 @@
     const dlUrl = getDirectDownloadUrl(it);
     const srcUrl = getSourceUrl(it);
     const resumeHint = trackResumeHint(it);
+    const dups = getUnitDuplicates([it]);
+    const { btn: dupBtn, drawer: dupDrawer } = renderDuplicatesToggleAndDrawer(it.id, dups);
+    const dupBadge = renderDuplicateBadge(it);
 
     const btns = buildTrackPlayButtons(it, gid);
+    if (dupBtn) btns.push(dupBtn);
     if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">🔗 מקור ↗</a>`);
     if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">⬇</a>`);
     btns.push(reportLink(it));
     btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" title="שמור בסימניות">${isSaved ? "🔖" : "☆"}</button>`);
 
     return `
-      <div class="series-track-row ${isPlaying ? "playing-now" : ""}">
+      <div class="series-track-row ${isPlaying ? "playing-now" : ""} ${it.dupOf ? "is-duplicate-row" : ""}">
         <div class="track-main-info">
           <span class="track-num-badge">${num}</span>
           <div class="track-title-col">
             <div class="track-title">${escHtml(it.t)}</div>
             <div class="track-sub-meta">
+              ${dupBadge}
               ${it.d > 0 ? `<span>⏱️ ${formatTime(it.d)}</span>` : ""}
               ${it.p ? `<span>📖 ${escHtml(it.p)}</span>` : ""}
               ${it.ts && !(it.ser || "").includes(it.ts) ? `<span>${escHtml(it.ts)}</span>` : ""}
@@ -1978,6 +2058,7 @@
           </div>
         </div>
         <div class="track-actions">${btns.join("")}</div>
+        ${dupDrawer}
       </div>`;
   }
 
@@ -1991,17 +2072,21 @@
       const dlUrl = getDirectDownloadUrl(it);
       const srcUrl = getSourceUrl(it);
       const srcName = SOURCES[it.src]?.name || it.src;
+      const dups = getUnitDuplicates([it]);
+      const { btn: dupBtn, drawer: dupDrawer } = renderDuplicatesToggleAndDrawer(it.id, dups);
+      const dupBadge = renderDuplicateBadge(it);
       const btns = [];
       if (it.au) btns.push(`<button type="button" class="play-chip-btn" data-action="play-audio" data-id="${escHtml(it.id)}">▶ האזן</button>`);
       if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}">☁️ האזן (Drive)</button>`);
       if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}">🎬 וידאו</button>`);
       if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">📄 פתח</button>`);
+      if (dupBtn) btns.push(dupBtn);
       if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 מקור ↗</a>`);
       if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">⬇ הורד</a>`);
       btns.push(reportLink(it));
 
       return `
-        <article class="track-flat-card">
+        <article class="track-flat-card ${it.dupOf ? "is-duplicate-row" : ""}">
           <div>
             <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
               <h3 class="flat-card-title">${escHtml(it.t)}</h3>
@@ -2009,13 +2094,14 @@
             </div>
             <p class="flat-card-sub">${escHtml([it.r, it.b, it.v, it.sec].filter(Boolean).join(" › "))}</p>
             <div class="series-badges" style="margin-top:8px;">
-              ${getFormatBadges(it)} ${getLangBadges(it)}
+              ${dupBadge} ${getFormatBadges(it)} ${getLangBadges(it)}
               ${srcUrl
                 ? `<a class="badge badge-link ${it.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 ${escHtml(srcName)} ↗</a>`
                 : `<span class="badge">${escHtml(srcName)}</span>`}
             </div>
           </div>
           <div class="track-actions">${btns.join("")}</div>
+          ${dupDrawer}
         </article>`;
     }).join("");
   }
@@ -2062,6 +2148,7 @@
     const out = [];
     for (let i = 0; i < ITEMS.length; i++) {
       const it = ITEMS[i];
+      if (!f.showDuplicates && it.dupOf) continue;
       if (f.lang !== "all" && !(it.l || []).includes(f.lang)) continue;
       if (f.format !== "all" && !(it.f || []).includes(f.format)) continue;
       if (f.cat !== "all" && it.cat !== f.cat) continue;
@@ -2113,6 +2200,7 @@
     const f = state.filters;
     const terms = catalogSearchText(f.q).split(" ").filter(Boolean);
     const baseFor = (excludeKey) => ITEMS.filter((it, idx) => {
+      if (!f.showDuplicates && it.dupOf) return false;
       if (excludeKey !== "lang" && f.lang !== "all" && !(it.l || []).includes(f.lang)) return false;
       if (excludeKey !== "format" && f.format !== "all" && !(it.f || []).includes(f.format)) return false;
       if (excludeKey !== "cat" && f.cat !== "all" && it.cat !== f.cat) return false;
@@ -2246,6 +2334,7 @@
     if (f.yearMode === "years" && f.year !== "all") chips.push(["year", `שנה: ${f.year}`]);
     if (f.parsha !== "all") chips.push(["parsha", `פרשה/מועד: ${f.parsha}`]);
     if (f.source !== "all") chips.push(["source", `מקור: ${SOURCES[f.source]?.name || f.source}`]);
+    if (f.showDuplicates) chips.push(["showDuplicates", "🔁 כולל כפילויות זהות"]);
 
     if (!chips.length) {
       el.activeChipsBar.classList.add("hidden");
@@ -2331,7 +2420,7 @@
       return;
     }
     const terms = catalogSearchText($("pdfSearchInput").value).split(" ").filter(Boolean);
-    const pdfs = ITEMS.filter((it, idx) => (it.f || []).includes("pdf") && (state.pdfLang === "all" || (it.l || []).includes(state.pdfLang)) && matchesCatalog(SEARCH_INDEX[idx], terms));
+    const pdfs = ITEMS.filter((it, idx) => !it.dupOf && (it.f || []).includes("pdf") && (state.pdfLang === "all" || (it.l || []).includes(state.pdfLang)) && matchesCatalog(SEARCH_INDEX[idx], terms));
     renderFlatCards(el.seforimPdfGrid, pdfs);
   }
 
@@ -2410,7 +2499,7 @@
 
   function startSeriesPlayback(gid, startTrackId = null, opts = {}) {
     const rawTracks = GROUPS_MAP.get(gid) || [];
-    const audioTracks = rawTracks.filter((t) => !!t.au);
+    const audioTracks = rawTracks.filter((t) => !!t.au && (!t.dupOf || t.id === startTrackId));
     if (!audioTracks.length) {
       // Fallback: Drive / Video series modal
       const target = (startTrackId && ITEMS_BY_ID.get(startTrackId)) || rawTracks[0];
@@ -2439,9 +2528,9 @@
     document.body.classList.add("has-player");
     el.playerErrorBanner?.classList.add("hidden");
     el.playerSeferBadge.textContent = it.b || it.cat;
-    el.playerTitle.textContent = it.t;
+    el.playerTitle.textContent = (it.dupOf || it._isDup ? "🔁 [כפילות] " : "") + it.t;
     const qNote = tracks.length > 1 ? ` • שיעור ${idx + 1} מתוך ${tracks.length} בסדרה${seriesLabel ? ` (${seriesLabel})` : ""}` : "";
-    el.playerSub.textContent = (SOURCES[it.src]?.name || it.src) + qNote;
+    el.playerSub.textContent = (it.dupOf || it._isDup ? "🔁 כפילות • " : "") + (SOURCES[it.src]?.name || it.src) + qNote;
     const srcUrl = getSourceUrl(it);
     const dlUrl = getDirectDownloadUrl(it);
     if (el.playerSourceLink) {
@@ -2629,8 +2718,8 @@
     state.urlShiurId = it.id;
     if (!opts.fromUrl) syncUrlState(!wasOpen);
 
-    el.modalTitle.textContent = it.t;
-    el.modalPills.innerHTML = `${getLangBadges(it)} <span class="badge">${escHtml(it.b || it.cat)}</span>` + (it.y?.[0] ? `<span class="badge badge-year">${escHtml(it.y[0])}</span>` : "");
+    el.modalTitle.textContent = (it.dupOf || it._isDup ? "🔁 [כפילות] " : "") + it.t;
+    el.modalPills.innerHTML = `${renderDuplicateBadge(it)} ${getLangBadges(it)} <span class="badge">${escHtml(it.b || it.cat)}</span>` + (it.y?.[0] ? `<span class="badge badge-year">${escHtml(it.y[0])}</span>` : "");
     el.modalBody.classList.toggle("is-light", mode === "drive" || mode === "pdf");
 
     const srcUrl = getSourceUrl(it);
@@ -2979,7 +3068,8 @@
     });
 
     const resetCatalogAll = () => {
-      state.filters = { q: "", lang: "all", format: "all", cat: "all", rebbe: "all", book: "all", toc: false, vol: "all", sec: "all", yearMode: "decades", decade: "all", year: "all", parsha: "all", source: "all", sort: "default" };
+      state.filters = { q: "", lang: "all", format: "all", cat: "all", rebbe: "all", book: "all", toc: false, vol: "all", sec: "all", yearMode: "decades", decade: "all", year: "all", parsha: "all", source: "all", sort: "default", showDuplicates: false };
+      if (el.showDuplicatesCheck) el.showDuplicatesCheck.checked = false;
       el.searchInput.value = "";
       el.clearSearchBtn.classList.add("hidden");
       el.sortSelect.value = "default";
@@ -2987,6 +3077,10 @@
     };
     el.clearAllFiltersBtn.addEventListener("click", resetCatalogAll);
     el.emptyResetBtn.addEventListener("click", resetCatalogAll);
+    el.showDuplicatesCheck?.addEventListener("change", () => {
+      state.filters.showDuplicates = !!el.showDuplicatesCheck.checked;
+      applyCatalogFilters(true, "push");
+    });
 
     el.activeChipsBar.addEventListener("click", (e) => {
       if (e.target.id === "chipsClearAll") { resetCatalogAll(); return; }
@@ -2999,6 +3093,7 @@
       else if (k === "rebbe") { state.filters.rebbe = "all"; state.filters.book = "all"; state.filters.vol = "all"; state.filters.sec = "all"; }
       else if (k === "book") { state.filters.book = "all"; state.filters.vol = "all"; state.filters.sec = "all"; }
       else if (k === "vol") { state.filters.vol = "all"; state.filters.sec = "all"; }
+      else if (k === "showDuplicates") { state.filters.showDuplicates = false; if (el.showDuplicatesCheck) el.showDuplicatesCheck.checked = false; }
       else state.filters[k] = "all";
       applyCatalogFilters(true, "push");
     });
@@ -3070,15 +3165,31 @@
         else if (state.view === "catalog") renderCatalog();
         return;
       }
-      const it = id ? ITEMS_BY_ID.get(id) : null;
-      if (!it) return;
-      if (act === "play-audio") startSeriesPlayback(gid || it.gid, it.id);
-      else if (act === "play-drive") openMediaModal(it, "drive", gid || it.gid);
-      else if (act === "play-video") openMediaModal(it, "video", gid || it.gid);
-      else if (act === "open-pdf") openMediaModal(it, "pdf", gid || it.gid);
-      else if (act === "share-series") {
-        shareLink({ title: it.t, text: `${it.t} — אוצר שיעורי ר' יואל`, hash: `shiur=${encodeURIComponent(it.id)}` });
-      } else if (act === "bookmark") {
+      if (act === "toggle-dups") {
+        const dupKey = actBtn.dataset.dupKey;
+        if (dupKey) {
+          if (state.expandedDups.has(dupKey)) state.expandedDups.delete(dupKey);
+          else state.expandedDups.add(dupKey);
+          if (state.view === "browse") renderBrowse();
+          else if (state.view === "catalog") renderCatalog();
+          else if (state.view === "saved") renderSavedView();
+          else if (state.view === "seforim") renderSeforimPdfView();
+        }
+        return;
+      }
+      if (act === "play-dup" || act === "modal-dup") {
+        const dupId = actBtn.dataset.dupId;
+        const dupRaw = dupId ? (ITEMS_BY_ID.get(dupId) || DUPS_BY_ID.get(dupId)) : null;
+        if (!dupRaw) return;
+        const dupItem = { ...dupRaw, _isDup: true };
+        if (act === "play-dup" && dupItem.au) {
+          startAudioQueue([dupItem], 0, `כפילות · ${SOURCES[dupItem.src]?.name || dupItem.src || ""}`);
+        } else {
+          openMediaModal(dupItem, actBtn.dataset.mode || (dupItem.dr ? "drive" : (dupItem.vi ? "video" : "pdf")), dupItem.gid || null);
+        }
+        return;
+      }
+      if (act === "bookmark" && id) {
         if (state.bookmarks.has(id)) state.bookmarks.delete(id);
         else state.bookmarks.add(id);
         saveJSON(LS_KEYS.bookmarks, [...state.bookmarks]);
@@ -3087,6 +3198,16 @@
         actBtn.textContent = state.bookmarks.has(id) ? "🔖" : "☆";
         showToast(state.bookmarks.has(id) ? "🔖 נשמר בסימניות" : "הוסר מהסימניות");
         if (state.view === "saved") renderSavedView();
+        return;
+      }
+      const it = id ? ITEMS_BY_ID.get(id) : null;
+      if (!it) return;
+      if (act === "play-audio") startSeriesPlayback(gid || it.gid, it.id);
+      else if (act === "play-drive") openMediaModal(it, "drive", gid || it.gid);
+      else if (act === "play-video") openMediaModal(it, "video", gid || it.gid);
+      else if (act === "open-pdf") openMediaModal(it, "pdf", gid || it.gid);
+      else if (act === "share-series") {
+        shareLink({ title: it.t, text: `${it.t} — אוצר שיעורי ר' יואל`, hash: `shiur=${encodeURIComponent(it.id)}` });
       }
     });
 
@@ -3137,9 +3258,13 @@
   // =========================================================================
   function init() {
     applyTheme(state.theme);
-    const totalCount = META.totalCount || ITEMS.length;
-    const pdfCount = META.pdfCount || ITEMS.filter((it) => (it.f || []).includes("pdf")).length;
-    el.headerSubStats.textContent = `הגה"ח רבי יואל כהן ע"ה • ${totalCount.toLocaleString("he-IL")} שיעורים • ${(META.multiSeriesCount || 0).toLocaleString("he-IL")} סדרות ברצף`;
+    const totalCount = META.uniqueCount || META.totalCount || ITEMS.length;
+    const dupCount = META.dupCount || 0;
+    const pdfCount = META.pdfCount || ITEMS.filter((it) => !it.dupOf && (it.f || []).includes("pdf")).length;
+    el.headerSubStats.textContent = `הגה"ח רבי יואל כהן ע"ה • ${totalCount.toLocaleString("he-IL")} שיעורים • ${(META.multiSeriesCount || 0).toLocaleString("he-IL")} סדרות ברצף${dupCount ? ` • ${dupCount.toLocaleString("he-IL")} כפילויות מאוחדות` : ""}`;
+    if (dupCount && el.showDuplicatesCheck?.nextElementSibling) {
+      el.showDuplicatesCheck.nextElementSibling.textContent = `🔁 הצג גם ${dupCount.toLocaleString("he-IL")} כפילויות זהות ברשימה`;
+    }
     el.navTotalCount.textContent = totalCount.toLocaleString("he-IL");
     el.navPdfCount.textContent = pdfCount.toLocaleString("he-IL");
     el.navSavedCount.textContent = state.bookmarks.size.toLocaleString("he-IL");

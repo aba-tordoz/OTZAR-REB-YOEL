@@ -2990,6 +2990,120 @@ def build():
     }
     unified.sort(key=lambda x: (source_priority.get(x["src"], 99), x["gid"], x["ord"], x["t"]))
 
+    # Unify verified duplicates (acoustic fingerprints + exact identical media IDs) while keeping copies accessible
+    by_id_dup = {x["id"]: x for x in unified}
+    gid_sizes_dup = defaultdict(int)
+    for x in unified:
+        gid_sizes_dup[x["gid"]] += 1
+
+    dup_edges = {}  # tuple(sorted([id1, id2])) -> sim_pct (0..100)
+    dupes_json_path = os.path.join(BASE_DIR, "scripts", "audio_dupes.json")
+    if os.path.exists(dupes_json_path):
+        try:
+            d_data = json.load(open(dupes_json_path, encoding="utf-8"))
+            for row in d_data.get("pairs", []):
+                ida, idb = row.get("a"), row.get("b")
+                if ida in by_id_dup and idb in by_id_dup and ida != idb:
+                    ia, ib = by_id_dup[ida], by_id_dup[idb]
+                    if ia.get("pk") and ia["pk"] == ib.get("pk"):
+                        continue
+                    k = (ida, idb) if ida < idb else (idb, ida)
+                    sim_pct = int(round(min(1.0, float(row.get("sim", 0))) * 100))
+                    dup_edges[k] = max(dup_edges.get(k, 0), sim_pct)
+        except Exception as e:
+            print("WARN loading audio_dupes.json:", e)
+
+    media_seen = {}
+    for x in unified:
+        m_keys = []
+        if x.get("au"):
+            m_keys.append(("au", x["au"].strip().lower()))
+        if x.get("vi"):
+            m_keys.append(("vi", x["vi"].strip().lower()))
+        if x.get("dr"):
+            m_dr = re.search(r"/d/([a-zA-Z0-9_-]{15,})", x["dr"])
+            m_keys.append(("dr", m_dr.group(1) if m_dr else x["dr"].strip()))
+        for mk in m_keys:
+            prev = media_seen.get(mk)
+            if prev and prev["id"] != x["id"] and not (x.get("pk") and x["pk"] == prev.get("pk")):
+                k = (prev["id"], x["id"]) if prev["id"] < x["id"] else (x["id"], prev["id"])
+                dup_edges[k] = 100
+            else:
+                media_seen[mk] = x
+
+    uf_parent = {}
+    def uf_find(nid):
+        while uf_parent.get(nid, nid) != nid:
+            uf_parent[nid] = uf_parent.get(uf_parent[nid], uf_parent[nid])
+            nid = uf_parent[nid]
+        return nid
+
+    pair_sims = {}
+    for (ida, idb), spct in dup_edges.items():
+        pair_sims[(ida, idb)] = spct
+        ra, rb = uf_find(ida), uf_find(idb)
+        if ra != rb:
+            uf_parent[rb] = ra
+
+    dup_clusters = defaultdict(list)
+    for nid in {i for pair in dup_edges for i in pair}:
+        dup_clusters[uf_find(nid)].append(by_id_dup[nid])
+
+    DUP_SRC_RANK = {
+        "heichal": 10, "podcast_chazara": 9, "podcast_tanya": 9, "podcast_fabrenguen": 9,
+        "podcast_study": 8, "merkaz_anash": 8, "monsey": 8, "otzer": 6,
+        "gdrive": 5, "youtube": 4, "melukat": 3, "video_chasidut": 2, "hebrewbooks": 1,
+    }
+    def dup_primary_score(x):
+        return (
+            1 if gid_sizes_dup[x["gid"]] >= 2 else 0,
+            1 if x.get("pk") else 0,
+            DUP_SRC_RANK.get(x.get("src", ""), 0),
+            1 if x.get("au") else 0,
+            1 if x.get("y") else 0,
+            len(x.get("t") or ""),
+        )
+
+    dup_unified_count = 0
+    for root_id, clus in dup_clusters.items():
+        if len(clus) < 2:
+            continue
+        clus.sort(key=dup_primary_score, reverse=True)
+        pri = clus[0]
+        pri_label = pri.get("pt") or pri["t"]
+        pri_dups = []
+        for d in clus[1:]:
+            if pri.get("pk") and pri["pk"] == d.get("pk"):
+                continue
+            k = (pri["id"], d["id"]) if pri["id"] < d["id"] else (d["id"], pri["id"])
+            spct = pair_sims.get(k, 0)
+            d["dupOf"] = pri["id"]
+            d["dupP"] = pri_label
+            d["dupSrc"] = pri["src"]
+            if spct >= 85:
+                d["dupSim"] = spct
+            d_entry = {
+                ek: ev for ek, ev in (
+                    ("id", d["id"]),
+                    ("t", d["t"]),
+                    ("src", d["src"]),
+                    ("gid", d["gid"]),
+                    ("d", d.get("d", 0)),
+                    ("au", d.get("au", "")),
+                    ("dr", d.get("dr", "")),
+                    ("vi", d.get("vi", "")),
+                    ("pg", d.get("pg", "")),
+                    ("dl", d.get("dl", "")),
+                    ("sim", spct if spct >= 85 else 0),
+                ) if ev not in ("", 0, None)
+            }
+            if d_entry.get("src") == "gdrive" and d_entry.get("dr") and d_entry.get("dl", "").startswith("https://drive.google.com/uc?export=download"):
+                d_entry.pop("dl", None)
+            pri_dups.append(d_entry)
+            dup_unified_count += 1
+        if pri_dups:
+            pri["dups"] = pri_dups
+
     sources_meta = {
         "heichal": {"name": "היכל מנחם (Chassidus App)", "url": "https://chassidus.com/rebyoel/"},
         "gdrive": {"name": "Google Drive — אוסף ר' יואל", "url": "https://drive.google.com/drive/folders/0B7BtXyKG9O_rQmdKOUd2U0owYk0?resourcekey=0-EZQ3wdHgQEgeD14j3cKLUQ&usp=drive_link"},
@@ -3021,12 +3135,16 @@ def build():
         },
         "items": unified,
     }
-    # Compute exact multiSeriesCount & pdfCount before compacting empty fields
+    # Compute exact unique/multiSeries/dup/pdf counts before compacting empty fields
+    active_unified = [x for x in unified if not x.get("dupOf")]
     gid_cnt = defaultdict(int)
-    for x in unified:
+    for x in active_unified:
         gid_cnt[x["gid"]] += 1
+    payload["meta"]["uniqueCount"] = len(active_unified)
+    payload["meta"]["dupCount"] = dup_unified_count
+    payload["meta"]["seriesCount"] = len(gid_cnt)
     payload["meta"]["multiSeriesCount"] = sum(1 for c in gid_cnt.values() if c >= 2)
-    payload["meta"]["pdfCount"] = sum(1 for x in unified if "pdf" in x.get("f", []))
+    payload["meta"]["pdfCount"] = sum(1 for x in active_unified if "pdf" in x.get("f", []))
 
     # Partition unified items into fast, balanced on-demand chunks
     def assign_chunk_id(x):
@@ -3085,7 +3203,7 @@ def build():
         chunks_raw[cid].append(sx)
         id_map_grouped[cid].append(x["id"])
         rollup_items[(x["cat"], x.get("r", ""), x.get("b", ""))].append((cid, x))
-        if "pdf" in x.get("f", []):
+        if "pdf" in x.get("f", []) and not x.get("dupOf"):
             pdf_items_slim.append(sx)
 
     chunks_dir = os.path.join(DATA_DIR, "chunks")
@@ -3134,6 +3252,8 @@ def build():
                 sub_gids = set()
                 sub_units = set()
                 for _, item in entry_list:
+                    if item.get("dupOf"):
+                        continue
                     if l_val != "all" and l_val not in item.get("l", []):
                         continue
                     if f_val != "all" and f_val not in item.get("f", []):

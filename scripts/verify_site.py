@@ -229,8 +229,38 @@ try:
         assert adam_card.locator(".series-track-row").count() == 1
         assert adam_card.locator(".series-track-row .play-chip-btn").count() == 2
 
-        # Catalog search + reload retention
+        # Duplicate unification UI check (unified by default, expandable drawer labeled כפילות + playable)
+        dup_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תער\"ב (ע\"ב)', bm='vol', v='ועתה ישראל', sec='ועתה ישראל'))}"
+        page.goto(dup_url, wait_until="domcontentloaded")
+        dup_btn = page.locator("#browseStageContent [data-action='toggle-dups'][data-dup-key='ha_6304']")
+        dup_btn.wait_for()
+        assert "כפילות" in dup_btn.inner_text()
+        assert page.locator("#browseStageContent .track-dups-box").count() == 0
+        dup_btn.click()
+        dup_box = page.locator("#browseStageContent .track-dups-box").first
+        dup_box.wait_for()
+        assert "כפילות" in dup_box.inner_text() and "אוצר החסידות" in dup_box.inner_text()
+        dup_box.locator("[data-action='play-dup'][data-dup-id='oz_6207']").click()
+        page.locator("#audioPlayerBar").wait_for(state="visible", timeout=5000)
+        assert "כפילות" in page.locator("#playerTitle").inner_text() and "כפילות" in page.locator("#playerSub").inner_text()
+
+        # Catalog search + reload retention + showDuplicates toggle
+        page.locator("#globalSearchInput").fill("ועתה ישראל 5672")
+        page.wait_for_selector("#viewCatalog.active", timeout=8000)
+        page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
+        page.locator("#globalSearchInput").fill("המשך תערב דה ועתה ישראל")
+        page.wait_for_timeout(350)
+        assert "0 תוצאות" in page.locator("#resultsSummary").inner_text() or page.locator(".badge-dup").count() == 0
+        page.locator("#showDuplicatesCheck").check()
+        page.wait_for_timeout(200)
+        assert page.locator("#resultsList .badge-dup").count() >= 1
+        page.locator("#showDuplicatesCheck").uncheck()
+        page.wait_for_timeout(200)
+        if page.locator("#playerCloseBtn").is_visible():
+            page.locator("#playerCloseBtn").click()
+
         page.locator("#globalSearchInput").fill("כי ישאלך")
+        page.locator("#globalSearchInput").press("Enter")
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
         assert "view=catalog" in page.url and "q=" in page.url
@@ -254,6 +284,10 @@ try:
         assert tpage.locator("#breadcrumbBar").evaluate("e => e.classList.contains('hidden')")
         tpage.goto(chapter_url, wait_until="domcontentloaded")
         tpage.locator(recording).wait_for()
+        assert tpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        tpage.goto(dup_url, wait_until="domcontentloaded")
+        tpage.locator("#browseStageContent [data-action='toggle-dups'][data-dup-key='ha_6304']").click()
+        tpage.locator("#browseStageContent .track-dups-box").wait_for()
         assert tpage.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         touch_ctx.close()
 
@@ -304,6 +338,16 @@ try:
             kt = (x["src"], x["t"].strip().lower())
             assert kt not in by_gid_chk[x["gid"]], f"Duplicate inside gid {x['gid']}: {kt}"
             by_gid_chk[x["gid"]].add(kt)
+
+        assert boot_json["meta"].get("dupCount", 0) >= 500
+        dups_marked = [x for x in audit_items if x.get("dupOf")]
+        attached_dups = sum(len(x.get("dups", [])) for x in audit_items)
+        assert len(dups_marked) == boot_json["meta"]["dupCount"] == attached_dups
+        by_id_chk = {x["id"]: x for x in audit_items}
+        for d in dups_marked:
+            pri = by_id_chk.get(d["dupOf"])
+            assert pri and not pri.get("dupOf"), f"Invalid dupOf target for {d['id']}: {d['dupOf']}"
+            assert not (d.get("pk") and d["pk"] == pri.get("pk")), f"A/B side merged with itself: {d['id']}"
 
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))
