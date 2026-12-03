@@ -14,7 +14,7 @@
     #pagesMoveNotice {
       max-width: min(28rem, calc(100% - 2rem));
       padding: 1.5rem;
-      border: 1px solid #9E6E1A;
+      border: 1px solid #CBD5E1;
       border-radius: 0.75rem;
       background: Canvas;
       color: CanvasText;
@@ -23,7 +23,7 @@
     #pagesMoveNotice button { padding: 0.4em 1em; cursor: pointer; }
   </style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#8A3318" />
+  <meta name="theme-color" content="#1D4ED8" />
   <meta name="description" content="אוצר שיעורי ר' יואל — הארכיון המאוחד של אלפי שיעורי חסידות, חזרות, התוועדויות וספרים מפי המשפיע הגה\"ח רבי יואל כהן ע\"ה (תניא, ליקוטי שיחות, המשך תרס\"ו, המשך תער\"ב, ספרי המאמרים, דרך מצותיך ועוד)." />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="he_IL" />
@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=41986dba60" />
+  <link rel="stylesheet" href="styles.css?v=a121d732d7" />
   <!-- Vercel Web Analytics -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -61,19 +61,16 @@
     }
   </script>
 
-  <!-- Minimal Archival Masthead -->
+  <!-- Minimal Studio Command Header -->
   <header class="site-header" id="siteHeader">
     <div class="container masthead-row">
       <div class="brand" id="brandHomeBtn" role="button" tabindex="0" aria-label="חזרה לראשי">
         <div class="brand-crest" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-            <rect x="2.5" y="3.5" width="31" height="29" rx="5" stroke="currentColor" stroke-width="1.6"/>
-            <path d="M18 7.5v21M9 11c3.2-1.4 6.2-.9 9 1.2 2.8-2.1 5.8-2.6 9-1.2v14.5c-3.2-1.4-6.2-.9-9 1.2-2.8-2.1-5.8-2.6-9-1.2V11z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="18" cy="6.2" r="1.4" fill="var(--brass)"/>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 6.5v13M3 5.5c2.8-1 5.8-.6 9 1 3.2-1.6 6.2-2 9-1v13c-2.8-1-5.8-.6-9 1-3.2-1.6-6.2-2-9-1V5.5z"/>
           </svg>
         </div>
         <div class="brand-copy">
-          <span class="brand-kicker">בס״ד • ארון הספרים וההקלטות</span>
           <h1 class="brand-title">אוצר שיעורי ר' יואל</h1>
           <p class="brand-sub" id="headerSubStats">הגה"ח רבי יואל כהן ע"ה • טוען ארכיון...</p>
         </div>
@@ -81,7 +78,7 @@
 
       <div class="masthead-search">
         <div class="command-search">
-          <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="7.5"/>
             <path d="M20 20l-4-4" stroke-linecap="round"/>
           </svg>
@@ -93,58 +90,85 @@
 
       <div class="masthead-actions">
         <button type="button" id="themeToggleBtn" class="theme-switch-btn" title="החלף מצב תאורה" aria-label="החלף מצב תאורה">
-          <span class="theme-icon-sun" aria-hidden="true">☀️</span>
-          <span class="theme-icon-moon hidden" aria-hidden="true">🌙</span>
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <svg class="theme-icon-moon hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
+          </svg>
           <span class="theme-label">מצב לילה</span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Adaptive Workspace Shell: Sticky Side Rail (Desktop) / Pill Bar (Tablet) / Bottom App Dock (Mobile) -->
+  <!-- Adaptive Workspace Shell -->
   <div class="container app-shell">
     <nav class="main-nav" id="mainNav" aria-label="ניווט ראשי">
       <div class="nav-rail-group">
-        <span class="nav-group-label">ספריית הלימוד</span>
+        <span class="nav-group-label">ספרייה</span>
         <button type="button" class="nav-tab active" data-view="browse">
-          <span class="tab-icon" aria-hidden="true">📚</span>
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
           <span class="tab-text">עיון מסודר</span>
         </button>
         <button type="button" class="nav-tab" data-view="catalog">
-          <span class="tab-icon" aria-hidden="true">🔍</span>
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6h16M7 12h10M10 18h4"/>
+          </svg>
           <span class="tab-text">חיפוש וסינון</span>
           <span class="tab-badge" id="navTotalCount">—</span>
         </button>
         <button type="button" class="nav-tab" data-view="seforim">
-          <span class="tab-icon" aria-hidden="true">📖</span>
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <path d="M14 2v6h6M9 13h6M9 17h4"/>
+          </svg>
           <span class="tab-text">ספרים ו-PDF</span>
           <span class="tab-badge" id="navPdfCount">—</span>
         </button>
         <button type="button" class="nav-tab" data-view="saved">
-          <span class="tab-icon" aria-hidden="true">🔖</span>
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+          </svg>
           <span class="tab-text">שמורים</span>
           <span class="tab-badge" id="navSavedCount">0</span>
         </button>
       </div>
 
       <div class="nav-rail-group nav-rail-secondary">
-        <span class="nav-group-label">מאגרים ותרומה</span>
+        <span class="nav-group-label">מאגרים ומשוב</span>
         <button type="button" class="nav-tab nav-tab-secondary" data-view="portals">
-          <span class="tab-icon" aria-hidden="true">🌐</span>
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>
+          </svg>
           <span class="tab-text">מאגרים</span>
         </button>
         <button type="button" class="nav-tab nav-tab-secondary" data-view="submitArchive">
-          <span class="tab-icon" aria-hidden="true">➕</span>
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 8v8M8 12h8"/>
+          </svg>
           <span class="tab-text">שליחת מאגר</span>
         </button>
         <button type="button" class="nav-tab nav-tab-secondary" data-view="feedback">
-          <span class="tab-icon" aria-hidden="true">💬</span>
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
           <span class="tab-text">שליחת משוב</span>
         </button>
       </div>
 
       <button type="button" class="nav-tab nav-more-toggle" id="mobileMoreNavBtn" aria-expanded="false" aria-label="עוד אפשרויות">
-        <span class="tab-icon" aria-hidden="true">⋯</span>
+        <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+          <circle cx="6" cy="12" r="1.75"/>
+          <circle cx="12" cy="12" r="1.75"/>
+          <circle cx="18" cy="12" r="1.75"/>
+        </svg>
         <span class="tab-text">עוד</span>
       </button>
     </nav>
@@ -153,7 +177,7 @@
       <!-- Resume Banner (only when user has listening history) -->
       <div id="resumeBanner" class="resume-banner hidden"></div>
 
-      <!-- VIEW 1: GUIDED CHASSIDUS LIBRARY DESK -->
+      <!-- VIEW 1: GUIDED CHASSIDUS LIBRARY -->
       <section id="viewBrowse" class="view-section active">
         <!-- Quick Filter Strip -->
         <div class="browse-topbar" id="browseTopbar">
@@ -163,13 +187,13 @@
           </button>
           <div class="browse-filters-strip">
             <div class="filter-pill-row" id="browseLangPills" aria-label="סינון לפי שפה">
-              <span class="strip-label">שפה:</span>
+              <span class="strip-label">שפה</span>
               <button type="button" class="mini-pill active" data-blang="all">כל השפות</button>
               <button type="button" class="mini-pill" data-blang="yi">אידיש</button>
               <button type="button" class="mini-pill" data-blang="he">עברית / לשון הקודש</button>
             </div>
             <div class="filter-pill-row" id="browseFmtPills" aria-label="סינון לפי סוג מדיה">
-              <span class="strip-label">מדיה:</span>
+              <span class="strip-label">מדיה</span>
               <button type="button" class="mini-pill active" data-bfmt="all">הכל</button>
               <button type="button" class="mini-pill" data-bfmt="audio">שמע</button>
               <button type="button" class="mini-pill" data-bfmt="video">וידאו</button>
@@ -179,19 +203,19 @@
           <button type="button" id="browseOpenInCatalogBtn" class="btn-outline btn-sm hidden">פתח בסינון מתקדם ←</button>
         </div>
 
-        <!-- Root Editorial Hero Desk (visible only at Stage 1 root) -->
+        <!-- Clean Editorial Index Header (visible only at Stage 1 root) -->
         <div id="browseHeroDock" class="hero-desk">
           <div class="hero-desk-copy">
-            <span class="hero-desk-eyebrow">הארכיון הדיגיטלי המאוחד</span>
-            <h2 class="hero-desk-title">שולחן הלימוד וההאזנה בשיעורי הגה"ח ר' יואל</h2>
-            <p class="hero-desk-sub">גישה מהירה לתניא, להמשכים ס"ו וע"ב, חזרות משבתות הרבי, התוועדויות ושיחות — מאוחד מהיכל מנחם, Google Drive, אוצר החסידות ומאגרי הפודקאסטים.</p>
+            <span class="hero-desk-eyebrow">ארכיון השיעורים והחזרות</span>
+            <h2 class="hero-desk-title">ספריית השיעורים של הגה"ח ר' יואל כהן ע"ה</h2>
+            <p class="hero-desk-sub">איחוד מאגרי השיעורים, החזרות, ההתוועדויות והספרים — מסודר לפי מסכת הלימוד וסדר ההרצאה.</p>
           </div>
-          <div class="hero-shortcuts" aria-label="קיצורי דרך ללימוד יומי">
-            <button type="button" class="shortcut-chip" data-quick-jump="tanya">📘 תניא לפי פרקים</button>
-            <button type="button" class="shortcut-chip" data-quick-jump="samechvov">📕 המשך תרס"ו (ס"ו)</button>
-            <button type="button" class="shortcut-chip" data-quick-jump="ayenbeis">📙 המשך תער"ב (ע"ב)</button>
-            <button type="button" class="shortcut-chip" data-quick-jump="sichos">📜 ליקוטי שיחות</button>
-            <button type="button" class="shortcut-chip" data-quick-jump="chazaros">🔄 חזרות מהרבי</button>
+          <div class="hero-shortcuts" aria-label="גישה מהירה">
+            <button type="button" class="shortcut-chip" data-quick-jump="tanya"><span>תניא לפי פרקים</span><span class="chip-arrow" aria-hidden="true">←</span></button>
+            <button type="button" class="shortcut-chip" data-quick-jump="samechvov"><span>המשך תרס"ו (ס"ו)</span><span class="chip-arrow" aria-hidden="true">←</span></button>
+            <button type="button" class="shortcut-chip" data-quick-jump="ayenbeis"><span>המשך תער"ב (ע"ב)</span><span class="chip-arrow" aria-hidden="true">←</span></button>
+            <button type="button" class="shortcut-chip" data-quick-jump="sichos"><span>ליקוטי שיחות</span><span class="chip-arrow" aria-hidden="true">←</span></button>
+            <button type="button" class="shortcut-chip" data-quick-jump="chazaros"><span>חזרות מהרבי</span><span class="chip-arrow" aria-hidden="true">←</span></button>
           </div>
         </div>
 
@@ -214,7 +238,7 @@
           </div>
         </div>
 
-        <!-- Stage Content: Architectural Ledger Cards OR Audio Series Desk -->
+        <!-- Stage Content -->
         <div id="browseStageContent"></div>
       </section>
 
@@ -222,7 +246,7 @@
       <section id="viewCatalog" class="view-section hidden">
         <div class="catalog-layout">
           <div class="mobile-filter-bar">
-            <button type="button" id="mobileFilterToggleBtn" class="btn-outline">🎛️ סינון לפי שפה, ספר, שנה ומקום</button>
+            <button type="button" id="mobileFilterToggleBtn" class="btn-outline">סינון לפי שפה, ספר, שנה ומקום</button>
             <span id="mobileResultsCount" class="results-count-label"></span>
           </div>
 
@@ -236,7 +260,7 @@
             <div class="filter-group">
               <label class="dup-toggle-row" for="showDuplicatesCheck">
                 <input type="checkbox" id="showDuplicatesCheck" />
-                <span>🔁 הצג גם כפילויות זהות ברשימה</span>
+                <span>הצג גם כפילויות זהות ברשימה</span>
               </label>
             </div>
 
@@ -276,7 +300,7 @@
             </div>
 
             <div class="filter-group">
-              <h4 class="filter-title">📅 שנת המאמר / התוכן</h4>
+              <h4 class="filter-title">שנת המאמר / התוכן</h4>
               <div class="year-mode-tabs">
                 <button type="button" class="ym-btn active" data-ym="decades">לפי תקופות</button>
                 <button type="button" class="ym-btn" data-ym="years">שנה מדויקת</button>
@@ -285,12 +309,12 @@
             </div>
 
             <div class="filter-group">
-              <h4 class="filter-title">🗓️ שנת אמירת השיעור</h4>
+              <h4 class="filter-title">שנת אמירת השיעור</h4>
               <div id="filterShiurYearList" class="filter-options scrollable-options"></div>
             </div>
 
             <div class="filter-group">
-              <h4 class="filter-title">📍 ציבור / מקום אמירה</h4>
+              <h4 class="filter-title">ציבור / מקום אמירה</h4>
               <div id="filterLocList" class="filter-options scrollable-options"></div>
             </div>
 
@@ -305,7 +329,7 @@
             </div>
 
             <div class="sidebar-mobile-footer">
-              <button type="button" id="mobileDrawerDoneBtn" class="btn-primary">הצג תוצאות ✓</button>
+              <button type="button" id="mobileDrawerDoneBtn" class="btn-primary">הצג תוצאות</button>
             </div>
           </aside>
 
@@ -316,8 +340,8 @@
               <div class="results-summary" id="resultsSummary">טוען שיעורים...</div>
               <div class="toolbar-controls">
                 <div class="view-mode-switch" role="group" aria-label="תצוגת תוצאות">
-                  <button type="button" class="vm-btn active" data-mode="series">📦 סדרות</button>
-                  <button type="button" class="vm-btn" data-mode="flat">🎵 רשימה</button>
+                  <button type="button" class="vm-btn active" data-mode="series">סדרות</button>
+                  <button type="button" class="vm-btn" data-mode="flat">רשימה</button>
                 </div>
                 <div class="sort-wrap">
                   <label for="sortSelect">מיון:</label>
@@ -338,7 +362,6 @@
             </div>
             <div id="resultsList" class="results-flow"></div>
             <div id="emptyState" class="empty-state hidden">
-              <div class="empty-icon">🔍</div>
               <h3>לא נמצאו שיעורים התואמים את הסינון</h3>
               <p>נסה לבחור "כל השפות", לנקות חלק מהמסננים או לחפש מילה כללית יותר.</p>
               <button type="button" id="emptyResetBtn" class="btn-primary">הצג את כל השיעורים</button>
@@ -376,11 +399,11 @@
         </div>
         <div class="saved-split">
           <div>
-            <h3 class="sub-heading">🔖 סימניות שמורות</h3>
+            <h3 class="sub-heading">סימניות שמורות</h3>
             <div id="bookmarksList" class="results-flat-grid"></div>
           </div>
           <div>
-            <h3 class="sub-heading">🕒 האזנת לאחרונה</h3>
+            <h3 class="sub-heading">האזנת לאחרונה</h3>
             <div id="historyList" class="results-flat-grid"></div>
           </div>
         </div>
@@ -465,14 +488,14 @@
     </main>
   </div>
 
-  <!-- Persistent Audio Desk Player -->
+  <!-- Persistent Audio Player -->
   <div id="audioPlayerBar" class="audio-player-bar hidden" role="region" aria-label="נגן שיעורים רציף">
     <div class="player-edge-progress" aria-hidden="true"><div class="player-edge-fill" id="playerProgressFill"></div></div>
     <div id="playerErrorBanner" class="container player-error-banner hidden" role="alert">
-      <span id="playerErrorMsg">⚠️ הדפדפן לא הצליח לטעון את קובץ השמע מהשרת החיצוני.</span>
+      <span id="playerErrorMsg">הדפדפן לא הצליח לטעון את קובץ השמע מהשרת החיצוני.</span>
       <div class="player-error-actions">
-        <a id="playerErrorSourceLink" href="#" target="_blank" rel="noopener" class="btn-outline btn-sm">🌐 נגן בדף המקור ↗</a>
-        <a id="playerErrorDownloadLink" href="#" target="_blank" rel="noopener" class="btn-outline btn-sm">⬇ הורד שמע</a>
+        <a id="playerErrorSourceLink" href="#" target="_blank" rel="noopener" class="btn-outline btn-sm">נגן בדף המקור ↗</a>
+        <a id="playerErrorDownloadLink" href="#" target="_blank" rel="noopener" class="btn-outline btn-sm">הורד שמע</a>
       </div>
     </div>
     <div class="container player-inner">
@@ -486,11 +509,11 @@
 
       <div class="player-controls-wrap">
         <div class="player-buttons">
-          <button type="button" id="playerPrevBtn" class="ctrl-btn" title="שיעור קודם בסדרה">⏮</button>
+          <button type="button" id="playerPrevBtn" class="ctrl-btn" title="שיעור קודם בסדרה">קודם</button>
           <button type="button" id="playerBack30Btn" class="ctrl-btn" title="אחורה 15 שניות">-15</button>
           <button type="button" id="playerPlayPauseBtn" class="play-main-btn" title="נגן / השהה">▶</button>
           <button type="button" id="playerFwd30Btn" class="ctrl-btn" title="קדימה 30 שניות">+30</button>
-          <button type="button" id="playerNextBtn" class="ctrl-btn" title="שיעור הבא בסדרה">⏭</button>
+          <button type="button" id="playerNextBtn" class="ctrl-btn" title="שיעור הבא בסדרה">הבא</button>
         </div>
         <div class="player-timeline">
           <span id="playerCurrentTime">00:00</span>
@@ -506,8 +529,8 @@
           <input type="checkbox" id="playerAutoNext" checked />
           <span>רצף אוטומטי</span>
         </label>
-        <a id="playerSourceLink" href="#" target="_blank" rel="noopener" class="pill-small-btn" title="עבור לדף המקור של השיעור">🔗 מקור ↗</a>
-        <a id="playerDownloadLink" href="#" target="_blank" rel="noopener" class="pill-small-btn" title="הורד קובץ שמע">⬇</a>
+        <a id="playerSourceLink" href="#" target="_blank" rel="noopener" class="pill-small-btn" title="עבור לדף המקור של השיעור">מקור ↗</a>
+        <a id="playerDownloadLink" href="#" target="_blank" rel="noopener" class="pill-small-btn" title="הורד קובץ שמע">הורד</a>
         <button type="button" id="playerCloseBtn" class="close-player-btn" title="סגור נגן">&times;</button>
       </div>
     </div>
@@ -523,7 +546,7 @@
           <h3 id="modalTitle" class="modal-title"></h3>
         </div>
         <div class="modal-head-actions">
-          <button type="button" id="modalShareBtn" class="btn-ghost" title="העתק קישור ישיר לשיעור זה">📤 שתף</button>
+          <button type="button" id="modalShareBtn" class="btn-ghost" title="העתק קישור ישיר לשיעור זה">שתף</button>
           <a id="modalExternalBtn" href="#" target="_blank" rel="noopener" class="btn-ghost">פתח בחלון חדש ↗</a>
           <button type="button" id="closeModalBtn" class="close-modal-btn" aria-label="סגור">&times;</button>
         </div>
@@ -536,9 +559,9 @@
 
   <div id="appToast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=41986dba60"></script>
-  <script src="data/boot.js?v=41986dba60"></script>
-  <script src="app.js?v=41986dba60"></script>
+  <script src="config.js?v=a121d732d7"></script>
+  <script src="data/boot.js?v=a121d732d7"></script>
+  <script src="app.js?v=a121d732d7"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {

@@ -786,9 +786,9 @@
   function getFormatBadges(it) {
     const out = [];
     for (const fmt of it.f || []) {
-      if (fmt === "video") out.push(`<span class="badge badge-vid">🎬 וידאו</span>`);
-      else if (fmt === "pdf") out.push(`<span class="badge badge-pdf">📄 PDF / כתב</span>`);
-      else if (fmt === "audio") out.push(`<span class="badge">🎧 שמע</span>`);
+      if (fmt === "video") out.push(`<span class="badge badge-vid">וידאו</span>`);
+      else if (fmt === "pdf") out.push(`<span class="badge badge-pdf">PDF / כתב</span>`);
+      else if (fmt === "audio") out.push(`<span class="badge">שמע</span>`);
     }
     return out.join("");
   }
@@ -816,7 +816,7 @@
     const srcName = SOURCES[it.src]?.name || it.src || "המקור";
     const srcUrl = getSourceUrl(it);
     const dlUrl = getDirectDownloadUrl(it);
-    el.playerErrorMsg.textContent = customMsg || `⚠️ הדפדפן לא הצליח לטעון את השמע ישירות מ-${srcName}. ניתן לנגן בדף המקור או להוריד:`;
+    el.playerErrorMsg.textContent = customMsg || `הדפדפן לא הצליח לטעון את השמע ישירות מ-${srcName}. ניתן לנגן בדף המקור או להוריד:`;
     if (el.playerErrorSourceLink) {
       el.playerErrorSourceLink.href = srcUrl || "#";
       el.playerErrorSourceLink.classList.toggle("hidden", !srcUrl);
@@ -862,7 +862,7 @@
       lbl.textContent = "מצב לילה";
     }
     const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#12100E" : "#8A3318");
+    if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#0B0E14" : "#1D4ED8");
   }
 
   function scrollToRelevantContent(targetEl) {
@@ -1118,14 +1118,14 @@
 
   function renderBrowseBreadcrumbs() {
     const br = state.browse;
-    const crumbs = [{ label: "🏠 ראשי", level: "root" }];
-    if (br.cat) crumbs.push({ label: `${CAT_INFO[br.cat]?.icon || "📚"} ${br.cat}`, level: "cat" });
+    const crumbs = [{ label: "ראשי", level: "root" }];
+    if (br.cat) crumbs.push({ label: br.cat, level: "cat" });
     if (br.r) crumbs.push({ label: br.r, level: "rebbe" });
     if (br.b) crumbs.push({ label: br.b, level: "book" });
     if (br.b && br.b.startsWith("תניא") && br.tanyaMode === "cycle" && br.ts) {
       crumbs.push({ label: br.ts, level: "ts" });
     } else if (br.b && !br.b.startsWith("תניא") && br.bookMode === "maamar" && br.ma) {
-      crumbs.push({ label: `📑 ${br.ma}`, level: "ma" });
+      crumbs.push({ label: br.ma, level: "ma" });
     } else {
       if (br.v) crumbs.push({ label: br.v, level: "vol" });
       if (br.sec) crumbs.push({ label: br.sec, level: "sec" });
@@ -1816,7 +1816,7 @@
     const br = state.browse;
     let html = "";
     if (tools.includes("cross")) {
-      html += `<button type="button" class="mini-pill ${br.includeParshaBooks ? "active" : ""}" id="toggleCrossParshaBtn">📚 כלול גם שיחות ומאמרים משאר הספרים</button>`;
+      html += `<button type="button" class="mini-pill ${br.includeParshaBooks ? "active" : ""}" id="toggleCrossParshaBtn">כלול גם שיחות ומאמרים משאר הספרים</button>`;
     }
     el.browseStepTools.innerHTML = html;
     if (tools.includes("filter")) attachStageFilterInput("סנן מאמרים / שיחות...");
@@ -1852,13 +1852,13 @@
       const hasVi = tracks.some((t) => !!t.vi);
       const srcName = SOURCES[f.src]?.name || f.src;
       const cardSrcUrl = getSourceUrl(f);
-      const yrBadge = f.y?.length ? `<span class="badge badge-year" title="שנת המאמר / התוכן">📖 תוכן: ${escHtml(f.y[0])}</span>` : "";
+      const yrBadge = f.y?.length ? `<span class="badge badge-year" title="שנת המאמר / התוכן">תוכן: ${escHtml(f.y[0])}</span>` : "";
       const syBadge = f.sy
-        ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">🗓️ שיעור: ${escHtml(f.sy)}</span>`
-        : `<span class="badge badge-unknown" title="שנת אמירת השיעור אינה מצוינת במקור">🗓️ שנת שיעור: לא ידוע</span>`;
+        ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">שיעור: ${escHtml(f.sy)}</span>`
+        : `<span class="badge badge-unknown" title="שנת אמירת השיעור אינה מצוינת במקור">שנת שיעור: לא ידוע</span>`;
       const locBadge = f.loc
-        ? `<span class="badge badge-loc" title="ציבור / מקום אמירה">📍 ${escHtml(f.loc)}</span>`
-        : `<span class="badge badge-unknown" title="ציבור או מקום אמירה אינם מצוינים במקור">📍 ציבור/מקום: לא ידוע</span>`;
+        ? `<span class="badge badge-loc" title="ציבור / מקום אמירה">${escHtml(f.loc)}</span>`
+        : `<span class="badge badge-unknown" title="ציבור או מקום אמירה אינם מצוינים במקור">ציבור/מקום: לא ידוע</span>`;
 
       // Action button for playing entire series cleanly
       let playAllBtn = "";
@@ -1873,8 +1873,8 @@
       }
 
       const countBadge = isMulti
-        ? `<span class="badge badge-series badge-series-count">📚 סדרה — ${units.length} שיעורים ברצף${hasPairs ? ` (${tracks.length} הקלטות A/B)` : ""}</span>`
-        : (singlePair ? `<span class="badge badge-series badge-series-count">🎙️ שיעור 1 (מחולק ל-2 הקלטות: A ו-B)</span>` : "");
+        ? `<span class="badge badge-series badge-series-count">סדרה — ${units.length} שיעורים ברצף${hasPairs ? ` (${tracks.length} הקלטות A/B)` : ""}</span>`
+        : (singlePair ? `<span class="badge badge-series badge-series-count">שיעור 1 (מחולק ל-2 הקלטות: A ו-B)</span>` : "");
 
       return `
         <article class="series-card" data-gid="${escHtml(grp.gid)}">
@@ -1893,14 +1893,14 @@
                 ${locBadge}
                 ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== seriesTitle ? `<span class="badge badge-series">${escHtml(f.ser)}</span>` : ""}
                 ${cardSrcUrl
-                  ? `<a class="badge badge-link ${f.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="עבור לדף המקור של השיעור">🔗 מקור: ${escHtml(srcName)} ↗</a>`
+                  ? `<a class="badge badge-link ${f.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="עבור לדף המקור של השיעור">מקור: ${escHtml(srcName)} ↗</a>`
                   : `<span class="badge ${f.src === "gdrive" ? "badge-gdrive" : ""}">${escHtml(srcName)}</span>`}
-                ${totalDur > 0 ? `<span class="badge">⏱️ ${partialDur ? "לפחות " : ""}${formatTime(totalDur)}${partialDur ? " (משך חלקי)" : ""}</span>` : ""}
+                ${totalDur > 0 ? `<span class="badge">${partialDur ? "לפחות " : ""}${formatTime(totalDur)}${partialDur ? " (משך חלקי)" : ""}</span>` : ""}
               </div>
             </div>
             <div class="series-head-actions">
               ${playAllBtn}
-              <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(f.id)}" title="העתק קישור ישיר לסדרה">📤 שתף</button>
+              <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(f.id)}" title="העתק קישור ישיר לסדרה">שתף</button>
             </div>
           </div>
 
@@ -1926,7 +1926,7 @@
         field,
         `השלמת מידע חסר לפריט: ${it.t}\nמזהה: ${it.id}\nשנת אמירת השיעור: ${it.sy || "(חסר — השלם כאן)"}\nציבור / מקום אמירה: ${it.loc || "(חסר — השלם כאן)"}\nהערה נוספת: `
       );
-      return `<a class="btn-ghost btn-sm fill-meta-btn" href="${escHtml(url.href)}" target="_blank" rel="noopener" title="שלח פרטים חסרים על שנת השיעור או המקום">✏️ השלם מידע חסר</a>`;
+      return `<a class="btn-ghost btn-sm fill-meta-btn" href="${escHtml(url.href)}" target="_blank" rel="noopener" title="שלח פרטים חסרים על שנת השיעור או המקום">השלם מידע חסר</a>`;
     }
     url.searchParams.set(field, `דיווח על פריט: ${it.t}\nמזהה: ${it.id}\nתיאור הבעיה: `);
     return `<a class="btn-ghost btn-sm" href="${escHtml(url.href)}" target="_blank" rel="noopener">דווח על בעיה</a>`;
@@ -1942,9 +1942,9 @@
     const btns = [];
     const suffix = sideLabel ? ` ${sideLabel}` : "";
     if (it.au) btns.push(`<button type="button" class="play-chip-btn" data-action="play-audio" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${sideLabel ? `▶ ${sideLabel}` : "▶ האזן"}</button>`);
-    if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${sideLabel ? `☁️ ${sideLabel}` : "☁️ האזן (Drive)"}</button>`);
-    if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">🎬${sideLabel ? suffix : " וידאו"}</button>`);
-    if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">📄${sideLabel ? suffix : " PDF / מסמך"}</button>`);
+    if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${sideLabel ? `Drive ${sideLabel}` : "▶ האזן (Drive)"}</button>`);
+    if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">וידאו${suffix}</button>`);
+    if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">PDF${suffix ? suffix : " / מסמך"}</button>`);
     return btns;
   }
 
@@ -1952,7 +1952,7 @@
     if (!it || (!it.dupOf && !it._isDup)) return "";
     const pTitle = it.dupP ? ` של "${escHtml(it.dupP)}"` : "";
     const simTxt = it.dupSim ? ` · ${it.dupSim}%` : "";
-    return `<span class="badge badge-dup" title="הקלטה כפולה מאוחדת${pTitle}${simTxt}">🔁 כפילות${simTxt}</span>`;
+    return `<span class="badge badge-dup" title="הקלטה כפולה מאוחדת${pTitle}${simTxt}">כפילות${simTxt}</span>`;
   }
 
   function getUnitDuplicates(tracks) {
@@ -1971,7 +1971,7 @@
   function renderDuplicatesToggleAndDrawer(unitKey, dups) {
     if (!dups || !dups.length) return { btn: "", drawer: "" };
     const isOpen = state.expandedDups.has(unitKey);
-    const lbl = dups.length === 1 ? "🔁 כפילות זהה (1)" : `🔁 כפילויות זהות (${dups.length})`;
+    const lbl = dups.length === 1 ? "כפילות זהה (1)" : `כפילויות זהות (${dups.length})`;
     const btn = `<button type="button" class="dup-drawer-btn" data-action="toggle-dups" data-dup-key="${escHtml(unitKey)}" aria-expanded="${isOpen}" title="הצג והאזן לעותקים כפולים של אותו שיעור">${lbl} ${isOpen ? "▴" : "▾"}</button>`;
     if (!isOpen) return { btn, drawer: "" };
     const rows = dups.map((d) => {
@@ -1983,19 +1983,19 @@
       const isSaved = state.bookmarks.has(d.id);
       const acts = [];
       if (d.au) acts.push(`<button type="button" class="play-chip-btn" data-action="play-dup" data-dup-id="${escHtml(d.id)}">▶ האזן לכפילות</button>`);
-      if (d.dr) acts.push(`<button type="button" class="play-chip-btn" data-action="modal-dup" data-mode="drive" data-dup-id="${escHtml(d.id)}">☁️ Drive</button>`);
-      if (d.vi) acts.push(`<button type="button" class="play-chip-btn gold" data-action="modal-dup" data-mode="video" data-dup-id="${escHtml(d.id)}">🎬 וידאו</button>`);
-      if (srcUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 מקור ↗</a>`);
-      if (dlUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">⬇</a>`);
-      acts.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(d.id)}" title="שמור כפילות בסימניות">${isSaved ? "🔖" : "☆"}</button>`);
+      if (d.dr) acts.push(`<button type="button" class="play-chip-btn" data-action="modal-dup" data-mode="drive" data-dup-id="${escHtml(d.id)}">Drive</button>`);
+      if (d.vi) acts.push(`<button type="button" class="play-chip-btn gold" data-action="modal-dup" data-mode="video" data-dup-id="${escHtml(d.id)}">וידאו</button>`);
+      if (srcUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
+      if (dlUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
+      acts.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(d.id)}" title="שמור כפילות בסימניות">${isSaved ? "★" : "☆"}</button>`);
       return `
         <div class="dup-sub-row">
           <div class="dup-sub-info">
             <div class="dup-sub-meta">
-              <span class="badge badge-dup">🔁 כפילות</span>
+              <span class="badge badge-dup">כפילות</span>
               <span class="badge">${escHtml(srcName)}</span>
               <span>${escHtml(sideStr + simStr)}</span>
-              ${d.d > 0 ? `<span>⏱️ ${formatTime(d.d)}</span>` : ""}
+              ${d.d > 0 ? `<span>${formatTime(d.d)}</span>` : ""}
             </div>
             <div class="dup-sub-title">${escHtml(d.t)}</div>
           </div>
@@ -2016,8 +2016,8 @@
     const durA = sideA.d || 0;
     const durB = sideB.d || 0;
     const durText = (durA > 0 || durB > 0)
-      ? `<span>⏱️ ${formatTime(durA + durB)}${durA > 0 && durB > 0 ? ` (A: ${formatTime(durA)} + B: ${formatTime(durB)})` : ""}</span>`
-      : `<span>🎙️ צד א׳ + צד ב׳</span>`;
+      ? `<span>${formatTime(durA + durB)}${durA > 0 && durB > 0 ? ` (A: ${formatTime(durA)} + B: ${formatTime(durB)})` : ""}</span>`
+      : `<span>צד א׳ + צד ב׳</span>`;
     const resumeHint = trackResumeHint(sideB, "צד ב׳: ") || trackResumeHint(sideA, "צד א׳: ");
     const dups = getUnitDuplicates([sideA, sideB]);
     const { btn: dupBtn, drawer: dupDrawer } = renderDuplicatesToggleAndDrawer(unit.pk || sideA.id, dups);
@@ -2028,11 +2028,11 @@
       ...buildTrackPlayButtons(sideB, gid, "צד ב' (B)"),
     ];
     if (dupBtn) btns.push(dupBtn);
-    if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור">🔗 מקור ↗</a>`);
-    if (dlA) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlA)}" target="_blank" rel="noopener" title="הורד צד A">⬇ A</a>`);
-    if (dlB) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlB)}" target="_blank" rel="noopener" title="הורד צד B">⬇ B</a>`);
+    if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור">מקור ↗</a>`);
+    if (dlA) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlA)}" target="_blank" rel="noopener" title="הורד צד A">הורד A</a>`);
+    if (dlB) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlB)}" target="_blank" rel="noopener" title="הורד צד B">הורד B</a>`);
     btns.push(reportLink(sideA));
-    btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(sideA.id)}" title="שמור בסימניות">${isSaved ? "🔖" : "☆"}</button>`);
+    btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(sideA.id)}" title="שמור בסימניות">${isSaved ? "★" : "☆"}</button>`);
 
     return `
       <div class="series-track-row ${isPlaying ? "playing-now" : ""} ${dupBadge ? "is-duplicate-row" : ""}">
@@ -2043,9 +2043,9 @@
             <div class="track-sub-meta">
               ${dupBadge}
               ${durText}
-              ${sideA.p ? `<span>📖 ${escHtml(sideA.p)}</span>` : ""}
-              <span>🗓️ ${escHtml(sideA.sy ? `שיעור: ${sideA.sy}` : "שנת שיעור: לא ידוע")}</span>
-              <span>📍 ${escHtml(sideA.loc || "מקום/ציבור: לא ידוע")}</span>
+              ${sideA.p ? `<span>${escHtml(sideA.p)}</span>` : ""}
+              <span>${escHtml(sideA.sy ? `שיעור: ${sideA.sy}` : "שנת שיעור: לא ידוע")}</span>
+              <span>${escHtml(sideA.loc || "מקום/ציבור: לא ידוע")}</span>
               ${sideA.ts && !(sideA.ser || "").includes(sideA.ts) ? `<span>${escHtml(sideA.ts)}</span>` : ""}
               ${resumeHint ? `<span style="color:var(--gold);font-weight:700">${escHtml(resumeHint)}</span>` : ""}
             </div>
@@ -2068,10 +2068,10 @@
 
     const btns = buildTrackPlayButtons(it, gid);
     if (dupBtn) btns.push(dupBtn);
-    if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">🔗 מקור ↗</a>`);
-    if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">⬇</a>`);
+    if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור ↗</a>`);
+    if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">הורד</a>`);
     btns.push(reportLink(it));
-    btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" title="שמור בסימניות">${isSaved ? "🔖" : "☆"}</button>`);
+    btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" title="שמור בסימניות">${isSaved ? "★" : "☆"}</button>`);
 
     return `
       <div class="series-track-row ${isPlaying ? "playing-now" : ""} ${it.dupOf ? "is-duplicate-row" : ""}">
@@ -2081,10 +2081,10 @@
             <div class="track-title">${escHtml(it.t)}</div>
             <div class="track-sub-meta">
               ${dupBadge}
-              ${it.d > 0 ? `<span>⏱️ ${formatTime(it.d)}</span>` : ""}
-              ${it.p ? `<span>📖 ${escHtml(it.p)}</span>` : ""}
-              <span>🗓️ ${escHtml(it.sy ? `שיעור: ${it.sy}` : "שנת שיעור: לא ידוע")}</span>
-              <span>📍 ${escHtml(it.loc || "מקום/ציבור: לא ידוע")}</span>
+              ${it.d > 0 ? `<span>${formatTime(it.d)}</span>` : ""}
+              ${it.p ? `<span>${escHtml(it.p)}</span>` : ""}
+              <span>${escHtml(it.sy ? `שיעור: ${it.sy}` : "שנת שיעור: לא ידוע")}</span>
+              <span>${escHtml(it.loc || "מקום/ציבור: לא ידוע")}</span>
               ${it.ts && !(it.ser || "").includes(it.ts) ? `<span>${escHtml(it.ts)}</span>` : ""}
               ${resumeHint ? `<span style="color:var(--gold);font-weight:700">${escHtml(resumeHint)}</span>` : ""}
             </div>
@@ -2110,12 +2110,12 @@
       const dupBadge = renderDuplicateBadge(it);
       const btns = [];
       if (it.au) btns.push(`<button type="button" class="play-chip-btn" data-action="play-audio" data-id="${escHtml(it.id)}">▶ האזן</button>`);
-      if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}">☁️ האזן (Drive)</button>`);
-      if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}">🎬 וידאו</button>`);
-      if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">📄 פתח</button>`);
+      if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}">▶ האזן (Drive)</button>`);
+      if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}">וידאו</button>`);
+      if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">PDF / פתח</button>`);
       if (dupBtn) btns.push(dupBtn);
-      if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 מקור ↗</a>`);
-      if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">⬇ הורד</a>`);
+      if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
+      if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
       btns.push(reportLink(it));
 
       return `
@@ -2123,16 +2123,16 @@
           <div>
             <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
               <h3 class="flat-card-title">${escHtml(it.t)}</h3>
-              <button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}">${isSaved ? "🔖" : "☆"}</button>
+              <button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}">${isSaved ? "★" : "☆"}</button>
             </div>
             <p class="flat-card-sub">${escHtml([it.r, it.b, it.v, it.sec].filter(Boolean).join(" › "))}</p>
             <div class="series-badges" style="margin-top:8px;">
               ${dupBadge} ${getFormatBadges(it)} ${getLangBadges(it)}
-              ${it.y?.length ? `<span class="badge badge-year">📖 תוכן: ${escHtml(it.y[0])}</span>` : ""}
-              <span class="badge ${it.sy ? "badge-shiur-year" : "badge-unknown"}">🗓️ ${escHtml(it.sy ? `שיעור: ${it.sy}` : "שנת שיעור: לא ידוע")}</span>
-              <span class="badge ${it.loc ? "badge-loc" : "badge-unknown"}">📍 ${escHtml(it.loc || "לא ידוע")}</span>
+              ${it.y?.length ? `<span class="badge badge-year">תוכן: ${escHtml(it.y[0])}</span>` : ""}
+              <span class="badge ${it.sy ? "badge-shiur-year" : "badge-unknown"}">${escHtml(it.sy ? `שיעור: ${it.sy}` : "שנת שיעור: לא ידוע")}</span>
+              <span class="badge ${it.loc ? "badge-loc" : "badge-unknown"}">${escHtml(it.loc || "לא ידוע")}</span>
               ${srcUrl
-                ? `<a class="badge badge-link ${it.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 ${escHtml(srcName)} ↗</a>`
+                ? `<a class="badge badge-link ${it.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${escHtml(srcName)} ↗</a>`
                 : `<span class="badge">${escHtml(srcName)}</span>`}
             </div>
           </div>
@@ -2593,9 +2593,9 @@
     document.body.classList.add("has-player");
     el.playerErrorBanner?.classList.add("hidden");
     el.playerSeferBadge.textContent = it.b || it.cat;
-    el.playerTitle.textContent = (it.dupOf || it._isDup ? "🔁 [כפילות] " : "") + it.t;
+    el.playerTitle.textContent = (it.dupOf || it._isDup ? "[כפילות] " : "") + it.t;
     const qNote = tracks.length > 1 ? ` • שיעור ${idx + 1} מתוך ${tracks.length} בסדרה${seriesLabel ? ` (${seriesLabel})` : ""}` : "";
-    el.playerSub.textContent = (it.dupOf || it._isDup ? "🔁 כפילות • " : "") + (SOURCES[it.src]?.name || it.src) + qNote;
+    el.playerSub.textContent = (it.dupOf || it._isDup ? "כפילות • " : "") + (SOURCES[it.src]?.name || it.src) + qNote;
     const srcUrl = getSourceUrl(it);
     const dlUrl = getDirectDownloadUrl(it);
     if (el.playerSourceLink) {
@@ -2787,7 +2787,7 @@
     state.urlShiurId = it.id;
     if (!opts.fromUrl) syncUrlState(!wasOpen);
 
-    el.modalTitle.textContent = (it.dupOf || it._isDup ? "🔁 [כפילות] " : "") + it.t;
+    el.modalTitle.textContent = (it.dupOf || it._isDup ? "[כפילות] " : "") + it.t;
     el.modalPills.innerHTML = `${renderDuplicateBadge(it)} ${getLangBadges(it)} <span class="badge">${escHtml(it.b || it.cat)}</span>` + (it.y?.[0] ? `<span class="badge badge-year">${escHtml(it.y[0])}</span>` : "");
     el.modalBody.classList.toggle("is-light", mode === "drive" || mode === "pdf");
 
@@ -2820,7 +2820,6 @@
       el.modalBody.innerHTML = `
         <div class="drive-audio-sheet">
           <div class="drive-sheet-top">
-            <div class="drive-sheet-icon">☁️</div>
             <div>
               <h4 class="drive-sheet-title">שמע מתוך Google Drive</h4>
               <p class="drive-sheet-desc">
@@ -2832,8 +2831,8 @@
           </div>
           <div class="drive-sheet-actions">
             ${driveViewUrl ? `<a class="btn-primary" href="${escHtml(driveViewUrl)}" target="_blank" rel="noopener">▶ נגן ב-Google Drive (חלון חדש) ↗</a>` : ""}
-            ${dlUrl ? `<a class="btn-outline" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">⬇ הורד קובץ שמע</a>` : ""}
-            ${srcUrl && !sameDriveFile ? `<a class="btn-outline" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">🔗 עמוד המקור ↗</a>` : ""}
+            ${dlUrl ? `<a class="btn-outline" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד קובץ שמע</a>` : ""}
+            ${srcUrl && !sameDriveFile ? `<a class="btn-outline" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">עמוד המקור ↗</a>` : ""}
           </div>
           ${!isWma && it.dr ? `
             <div class="drive-embed-toggle-row">
@@ -2857,21 +2856,21 @@
           <div style="padding:28px;text-align:center;">
             <h4 style="margin:0 0 10px;color:var(--primary);font-family:var(--font-serif);font-size:1.2rem;">${escHtml(it.t)}</h4>
             <p style="color:var(--text-muted);">${escHtml(it.sub)}</p>
-            <a class="btn-primary" href="${escHtml(it.pd)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;">📖 פתח וצפה בספר באתר HebrewBooks ↗</a>
+            <a class="btn-primary" href="${escHtml(it.pd)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;">פתח וצפה בספר באתר HebrewBooks ↗</a>
           </div>`;
       } else {
         el.modalBody.innerHTML = `<iframe src="${escHtml(it.pd)}" allowfullscreen></iframe>`;
       }
     }
 
-    el.modalExternalBtn.textContent = "🔗 פתח במקור ↗";
+    el.modalExternalBtn.textContent = "פתח במקור ↗";
     el.modalExternalBtn.href = srcUrl || extUrl || "#";
     if (el.modalShareBtn) {
       el.modalShareBtn.onclick = () => shareLink({ title: it.t, text: `${it.t} — אוצר שיעורי ר' יואל`, hash: `shiur=${encodeURIComponent(it.id)}` });
     }
     const footerParts = [`<span>מקור: ${escHtml(SOURCES[it.src]?.name || it.src)}</span>`];
-    if (srcUrl) footerParts.push(`<a href="${escHtml(srcUrl)}" target="_blank" rel="noopener" class="btn-outline btn-sm">🔗 עמוד המקור ↗</a>`);
-    if (dlUrl) footerParts.push(`<a href="${escHtml(dlUrl)}" target="_blank" rel="noopener" class="btn-outline btn-sm">⬇ הורד קובץ ↗</a>`);
+    if (srcUrl) footerParts.push(`<a href="${escHtml(srcUrl)}" target="_blank" rel="noopener" class="btn-outline btn-sm">עמוד המקור ↗</a>`);
+    if (dlUrl) footerParts.push(`<a href="${escHtml(dlUrl)}" target="_blank" rel="noopener" class="btn-outline btn-sm">הורד קובץ ↗</a>`);
     el.modalFooter.innerHTML = footerParts.join(" ");
 
     // Series Playlist Drawer inside Modal if multi-part series!
@@ -2883,7 +2882,7 @@
       el.modalSeriesPlaylist.classList.remove("hidden");
       el.modalSeriesPlaylist.innerHTML = `
         <div class="modal-pl-head">
-          <span>📚 חלקי הסדרה (${curPos + 1} מתוך ${seriesTracks.length})</span>
+          <span>חלקי הסדרה (${curPos + 1} מתוך ${seriesTracks.length})</span>
           ${nextTrack ? `<button type="button" class="btn-primary btn-sm" id="modalNextPartBtn">לשיעור הבא בסדרה ←</button>` : ""}
         </div>
         <div class="modal-pl-items">
@@ -3301,8 +3300,8 @@
         saveJSON(LS_KEYS.bookmarks, [...state.bookmarks]);
         el.navSavedCount.textContent = state.bookmarks.size.toLocaleString("he-IL");
         actBtn.classList.toggle("saved", state.bookmarks.has(id));
-        actBtn.textContent = state.bookmarks.has(id) ? "🔖" : "☆";
-        showToast(state.bookmarks.has(id) ? "🔖 נשמר בסימניות" : "הוסר מהסימניות");
+        actBtn.textContent = state.bookmarks.has(id) ? "★" : "☆";
+        showToast(state.bookmarks.has(id) ? "נשמר בסימניות" : "הוסר מהסימניות");
         if (state.view === "saved") renderSavedView();
         return;
       }
@@ -3341,7 +3340,7 @@
     const embedSrc = base.includes("viewform") ? `${base}?embedded=true` : gfUrl;
     mountEl.innerHTML = `
       <div class="google-form-head">
-        <strong>📝 ${escHtml(label)}</strong>
+        <strong>${escHtml(label)}</strong>
         <a href="${escHtml(base)}" target="_blank" rel="noopener" class="btn-outline btn-sm">פתח טופס בחלון חדש ↗</a>
       </div>
       <iframe class="google-form-iframe" src="${escHtml(embedSrc)}" title="${escHtml(label)}">טוען טופס...</iframe>`;
@@ -3369,7 +3368,7 @@
     const pdfCount = META.pdfCount || ITEMS.filter((it) => !it.dupOf && (it.f || []).includes("pdf")).length;
     el.headerSubStats.textContent = `הגה"ח רבי יואל כהן ע"ה • ${totalCount.toLocaleString("he-IL")} שיעורים • ${(META.multiSeriesCount || 0).toLocaleString("he-IL")} סדרות ברצף${dupCount ? ` • ${dupCount.toLocaleString("he-IL")} כפילויות מאוחדות` : ""}`;
     if (dupCount && el.showDuplicatesCheck?.nextElementSibling) {
-      el.showDuplicatesCheck.nextElementSibling.textContent = `🔁 הצג גם ${dupCount.toLocaleString("he-IL")} כפילויות זהות ברשימה`;
+      el.showDuplicatesCheck.nextElementSibling.textContent = `הצג גם ${dupCount.toLocaleString("he-IL")} כפילויות זהות ברשימה`;
     }
     el.navTotalCount.textContent = totalCount.toLocaleString("he-IL");
     el.navPdfCount.textContent = pdfCount.toLocaleString("he-IL");
