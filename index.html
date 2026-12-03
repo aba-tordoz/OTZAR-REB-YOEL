@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=a121d732d7" />
+  <link rel="stylesheet" href="styles.css?v=2dba50f213" />
   <!-- Vercel Web Analytics -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -559,13 +559,50 @@
 
   <div id="appToast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=a121d732d7"></script>
-  <script src="data/boot.js?v=a121d732d7"></script>
-  <script src="app.js?v=a121d732d7"></script>
+  <script src="config.js?v=2dba50f213"></script>
+  <script src="data/boot.js?v=2dba50f213"></script>
+  <script src="app.js?v=2dba50f213"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
+        let expectingInitialControl = !navigator.serviceWorker.controller;
+        let refreshing = false;
+        const reloadWhenIdle = () => {
+          if (refreshing) return;
+          const audio = document.getElementById("nativeAudio");
+          const isPlaying = audio && !audio.paused && !audio.ended && audio.currentTime > 0;
+          if (isPlaying) {
+            const finishReload = () => {
+              if (refreshing) return;
+              refreshing = true;
+              location.reload();
+            };
+            audio.addEventListener("pause", finishReload, { once: true });
+            audio.addEventListener("ended", finishReload, { once: true });
+            return;
+          }
+          refreshing = true;
+          location.reload();
+        };
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (expectingInitialControl) {
+            expectingInitialControl = false;
+            return;
+          }
+          reloadWhenIdle();
+        });
+        navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
+          const checkUpdate = () => reg.update().catch(() => {});
+          checkUpdate();
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") checkUpdate();
+          });
+          window.addEventListener("pageshow", (e) => {
+            if (e.persisted) checkUpdate();
+          });
+          window.addEventListener("online", checkUpdate);
+          setInterval(checkUpdate, 15 * 60 * 1000);
+        }).catch(() => {});
       });
     }
   </script>

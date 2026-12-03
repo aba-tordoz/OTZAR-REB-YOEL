@@ -1,5 +1,5 @@
 /* אוצר שיעורי ר' יואל — Service Worker (Instant Repeat Loads & Chunk Caching) */
-const BUILD_VERSION = "a121d732d7";
+const BUILD_VERSION = "2dba50f213";
 const CACHE_NAME = `otzar-rebyoel-${BUILD_VERSION}`;
 
 self.addEventListener("install", (event) => {
@@ -34,10 +34,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // HTML navigations (including ?cat=... / ?shiur=...): Network-First so deploys apply immediately
+  // HTML navigations (including ?cat=... / ?shiur=...): bypass HTTP cache so deploys apply immediately
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-store" })
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();

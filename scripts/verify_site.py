@@ -293,6 +293,8 @@ try:
         tab_page.on("pageerror", lambda err: errors.append(f"TABLET PAGEERROR: {err}"))
         tab_page.goto(url, wait_until="networkidle", timeout=30000)
         assert tab_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        sw_uvc = tab_page.evaluate("async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? r.updateViaCache : ''; }")
+        assert sw_uvc == "none", f"Expected updateViaCache='none', got {sw_uvc!r}"
         tab_ctx.close()
 
         # Touch mobile check

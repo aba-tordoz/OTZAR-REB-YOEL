@@ -3372,6 +3372,18 @@ def build():
     with open(id_map_path, "w", encoding="utf-8") as imf:
         imf.write(id_map_js)
 
+    # Also fold frontend assets into build_ver so UI/CSS/JS changes always rotate sw.js & ?v=
+    for ui_asset in ("styles.css", "app.js", "config.js", "manifest.webmanifest", "icon.svg"):
+        ap = os.path.join(BASE_DIR, ui_asset)
+        if os.path.exists(ap):
+            with open(ap, "rb") as af:
+                hash_acc.update(af.read())
+    idx_path_pre = os.path.join(BASE_DIR, "index.html")
+    if os.path.exists(idx_path_pre):
+        raw_idx = open(idx_path_pre, encoding="utf-8").read()
+        norm_idx = re.sub(r'\?v=[a-zA-Z0-9_-]+', '', raw_idx)
+        hash_acc.update(norm_idx.encode("utf-8"))
+
     build_ver = hash_acc.hexdigest()[:10]
     boot_payload = {"buildVersion": build_ver, "meta": payload["meta"]}
     boot_path = os.path.join(DATA_DIR, "boot.js")
