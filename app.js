@@ -2421,6 +2421,9 @@
     if (book === HEMSHECH_SAMECH_VOV) return samechVovContents;
     if (book === HEMSHECH_AYEN_BEIS) return ayenBeisContents;
     if (book === "דרך מצותיך") return derechMitzvotechaContents;
+    if (book === "ספר המאמרים מלוקט") {
+      return Array.from({ length: 6 }, (_, i) => `מלוקט (מהדורת קה"ת) — חלק ${bookNumberLabel(i + 1)}'`);
+    }
     if (book === "ליקוטי שיחות") {
       return Array.from({ length: 39 }, (_, i) => `חלק ${bookNumberLabel(i + 1)}`);
     }
@@ -2461,7 +2464,8 @@
       const contents = printed || level.labels.filter(label => !archiveOnly(label));
       const printedLabels = new Set(printed);
       const labels = contents.filter(label => matchesBookContentsFilter(label, br.stageFilter));
-      const remainder = level.labels.filter(label => (printed ? !printedLabels.has(label) : archiveOnly(label))
+      const onlyMelukatVolumes = br.b === "ספר המאמרים מלוקט" && !br.v;
+      const remainder = onlyMelukatVolumes ? [] : level.labels.filter(label => (printed ? !printedLabels.has(label) : archiveOnly(label))
         && matchesBookContentsFilter(label, br.stageFilter));
       const supplementary = new Set(remainder);
       const numberedCount = br.b === HEMSHECH_SAMECH_VOV ? samechVovContents.length
@@ -2480,7 +2484,7 @@
           supplementary: supplementary.has(label),
           printedNumber: printedPosition > 0 && printedPosition <= numberedCount
             ? bookNumberLabel(printedPosition).replace(/"/g, "") : "",
-          title: label,
+          title: onlyMelukatVolumes ? label.replace(' (מהדורת קה"ת) — חלק', "").replace(/'$/, "׳") : label,
           foot: `${tracks} ${tracks === 1 ? "שיעור" : "שיעורים"}`,
         };
       });

@@ -178,7 +178,10 @@ try:
         page.locator("[data-step-action='pick-book'][data-step-val='ספר המאמרים מלוקט']").click()
         page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
         mlk_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
-        assert 10 <= len(mlk_vols) <= 14 and not any(v.startswith('תש') or v == 'תרנ"ז' for v in mlk_vols)
+        assert mlk_vols == [f"מלוקט {letter}׳" for letter in "אבגדהו"]
+        page.get_by_role("button", name="מלוקט א׳", exact=False).click()
+        page.wait_for_selector("#browseStageContent [data-step-action='pick-sec']", timeout=8000)
+        page.locator(".crumb-btn[data-crumb='book']").click()
         page.locator("[data-bmode='maamar']").click()
         page.wait_for_timeout(150)
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 180 and "bm=maamar" in page.url
