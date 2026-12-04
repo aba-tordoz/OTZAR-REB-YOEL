@@ -138,6 +138,17 @@ try:
         oloh.click()
         assert page.locator('#browseStageContent [data-action="play-drive"]').count() >= 1
 
+        rashab_toc = dict(rayatz_toc, r='כ"ק אדמו"ר הרש"ב', v='ספר המאמרים תרנ"ט')
+        page.goto(f"{url}?{urlencode(rashab_toc)}", wait_until="domcontentloaded")
+        first_hamshach = page.locator('#bookContentsGrid [data-step-val="א. יו״ט של ר״ה"]')
+        first_hamshach.wait_for(timeout=8000)
+        assert first_hamshach.is_enabled() and "עמ׳ 1" in first_hamshach.inner_text()
+        tash_toc = dict(rayatz_toc, v='ספר המאמרים ת"ש')
+        page.goto(f"{url}?{urlencode(tash_toc)}", wait_until="domcontentloaded")
+        summer_maamar = page.locator('#bookContentsGrid [data-step-val="אשרינו מה טוב חלקנו"]')
+        summer_maamar.wait_for(timeout=8000)
+        assert summer_maamar.is_enabled() and "עמ׳ 30" in summer_maamar.inner_text()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
