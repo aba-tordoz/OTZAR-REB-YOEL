@@ -2495,6 +2495,14 @@
   }
 
   function printedBookContents(book, volume) {
+    if (book === "קונטרסים" && volume) {
+      // Numbered sections in the published text, independent of recording coverage.
+      // Inyana: https://chabadlibrary.org/books/4500000000
+      // Beis Rabbeinu: Sefer HaSichos 5752, vol. I, pp. 400–409.
+      const sectionCount = volume === "קונטרס ענינה של תורת החסידות" ? 21
+        : volume === "קונטרס בית רבינו שבבבל" ? 8 : 0;
+      return sectionCount ? Array.from({ length: sectionCount }, (_, i) => `סעיף ${bookNumberLabel(i + 1)}`) : null;
+    }
     if (book === "ספר המאמרים מלוקט") return volume ? melukatContents[melukatVolumes.indexOf(volume)] || null : melukatVolumes;
     const chapters = book === "תורה אור" ? torahOrContents : book === "לקוטי תורה" ? likuteiTorahContents : null;
     if (chapters) return volume ? chapters[volume] || null : Object.keys(chapters);

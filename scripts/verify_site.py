@@ -283,7 +283,13 @@ try:
         secs = page.locator("#browseStageContent [data-step-action='pick-sec']")
         secs.first.wait_for()
         labels = secs.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
-        assert 'סעיף י"ד' in labels and 'סעיף י"ט' in labels and 'סעיף ט"ו' not in labels
+        assert 'סעיף י"ד' in labels and 'סעיף י"ט' in labels and 'סעיף ט"ו' in labels
+        assert len([label for label in labels if label.startswith("סעיף ")]) == 21
+        empty_section = secs.filter(has=page.locator(".step-card-title").get_by_text('סעיף ט"ו', exact=True))
+        assert empty_section.is_disabled() and not empty_section.is_visible()
+        page.get_by_role("button", name="הצג פריטים ללא שיעורים").click()
+        assert empty_section.is_visible()
+        page.get_by_role("button", name="הסתר פריטים ללא שיעורים").click()
         section = json.dumps('סעיף י"ט', ensure_ascii=False)
         page.locator(f"[data-step-action=pick-sec][data-step-val={section}]").click()
         while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
