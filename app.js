@@ -558,7 +558,7 @@
   // App State
   const state = {
     view: "browse",
-    theme: loadJSON(LS_KEYS.theme, "light"),
+    theme: loadJSON(LS_KEYS.theme, window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
     bookmarks: new Set(loadJSON(LS_KEYS.bookmarks, [])),
     history: loadJSON(LS_KEYS.history, []),
     progress: loadJSON(LS_KEYS.progress, {}),
@@ -879,8 +879,10 @@
       moon.classList.add("hidden");
       lbl.textContent = "מצב לילה";
     }
+    el.themeToggleBtn.setAttribute("aria-label", lbl.textContent);
+    el.themeToggleBtn.title = lbl.textContent;
     const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#0B0E14" : "#1D4ED8");
+    if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#152520" : "#f9faf6");
   }
 
   function scrollToRelevantContent(targetEl) {
@@ -891,7 +893,7 @@
     const headerOffset = isSticky ? stickyHeader.getBoundingClientRect().height + 10 : 8;
     const targetY = Math.max(0, window.scrollY + node.getBoundingClientRect().top - headerOffset);
     if (window.scrollY > targetY + 12) {
-      window.scrollTo({ top: targetY, behavior: "smooth" });
+      window.scrollTo({ top: targetY, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
   }
 
@@ -1091,24 +1093,50 @@
     const lTxt = lang === "all" ? "כל השפות" : (LANG_META[lang]?.label || lang);
     const fTxt = fmt === "all" ? "הכל" : (FMT_META[fmt]?.label || fmt);
     if (el.browseFiltersSummary) {
-      el.browseFiltersSummary.textContent = `${isFiltered ? "סינון פעיל" : "סינון מהיר"}: ${lTxt} · ${fTxt}`;
+      el.browseFiltersSummary.textContent = isFiltered ? `סינון: ${lTxt} · ${fTxt}` : "שפה וסוג מדיה";
     }
     el.browseTopbar?.classList.toggle("has-active", isFiltered);
   }
 
+  function placeSearch() {
+    const atHome = state.view === "browse" && !state.browse.cat;
+    const form = $("archiveSearch");
+    const slot = $(atHome ? "homeSearchSlot" : "headerSearchSlot");
+    if (form.parentElement !== slot) {
+      const focused = document.activeElement === el.searchInput;
+      slot.append(form);
+      if (focused) el.searchInput.focus({ preventScroll: true });
+    }
+    document.body.classList.toggle("at-home", atHome);
+  }
+
   function switchView(viewName) {
     state.view = viewName;
+    placeSearch();
+    el.mobileFilterToggleBtn.setAttribute("aria-expanded", "false");
     el.filtersSidebar.classList.remove("open");
+    el.filtersSidebar.removeAttribute("role");
+    el.filtersSidebar.removeAttribute("aria-modal");
+    el.browseTopbar.classList.remove("open");
+    el.browseFiltersToggleBtn.setAttribute("aria-expanded", "false");
     document.body.classList.remove("lock-scroll");
     Object.entries(el.views).forEach(([k, sec]) => {
       sec.classList.toggle("hidden", k !== viewName);
       sec.classList.toggle("active", k === viewName);
     });
-    el.navTabs.forEach((t) => t.classList.toggle("active", t.dataset.view === viewName));
+    el.navTabs.forEach((tab) => {
+      const active = tab.dataset.view === viewName;
+      tab.classList.toggle("active", active);
+      if (active) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    });
     el.mainNav?.classList.remove("more-open");
     el.mobileMoreNavBtn?.setAttribute("aria-expanded", "false");
     el.mobileMoreNavBtn?.classList.toggle("active", ["portals", "submitArchive", "feedback"].includes(viewName));
-    if (viewName === "browse") renderBrowse();
+    if (viewName === "browse") {
+      renderBrowse();
+      if (!state.browse.cat) renderResumeBanner();
+    }
     if (viewName === "catalog") {
       applyCatalogFilters(false, true);
       startCatalogChunksStream();
@@ -1211,23 +1239,17 @@
         </div>`;
       return;
     }
-    el.browseStageContent.innerHTML = `<div class="step-grid ${opts.compact ? "compact-grid" : ""}">${cards.map((c) => `
-      <button type="button" class="step-card ${opts.rebbe ? "step-card-rebbe" : ""}" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}">
-        <div>
-          <div class="step-card-top">
-            <span class="step-card-icon">${c.icon || "📘"}</span>
-            <span class="step-card-count">${c.badge || ""}</span>
-          </div>
-          <h3 class="step-card-title">${escHtml(c.title)}</h3>
-          ${c.sub ? `<p class="step-card-sub">${escHtml(c.sub)}</p>` : ""}
-          ${c.desc ? `<p class="step-card-desc">${escHtml(c.desc)}</p>` : ""}
-        </div>
-        <div class="step-card-foot">
-          <span>${escHtml(c.foot || "")}</span>
-          <span class="step-card-arrow">כניסה &larr;</span>
-        </div>
-      </button>
-    `).join("")}</div>`;
+    const home = !state.browse.cat;
+    el.browseStageContent.innerHTML = `<div class="step-grid ${home ? "category-index" : ""} ${opts.compact ? "compact-grid" : ""}">${cards.map((c) => `
+      <button type="button" class="step-card" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}">
+        <span class="step-card-body">
+          <span class="step-card-title">${escHtml(c.title)}</span>
+          ${c.sub ? `<span class="step-card-sub">${escHtml(c.sub)}</span>` : ""}
+          ${c.desc ? `<span class="step-card-desc">${escHtml(c.desc)}</span>` : ""}
+          <span class="step-card-count">${escHtml(c.badge || "")}${!home && c.foot ? ` · <span class="step-card-foot"><span>${escHtml(c.foot)}</span></span>` : ""}</span>
+        </span>
+        <span class="step-card-arrow" aria-hidden="true">←</span>
+      </button>`).join("")}</div>`;
   }
 
   function sumRollupStats(predFn, lang, fmt) {
@@ -1249,6 +1271,8 @@
   let _stageFilterNeeded = false;
   let _browseLoadToken = 0;
   function renderBrowse() {
+    placeSearch();
+    el.browseHeroDock.classList.toggle("hidden", !!state.browse.cat);
     renderBrowseBreadcrumbs();
     const br = state.browse;
     el.browseStepTools.innerHTML = "";
@@ -1290,14 +1314,23 @@
 
   function renderBrowseStage(pool, br) {
     const useRollup = STAGE_ROLLUPS.length > 0;
-    if (el.browseHeroDock) el.browseHeroDock.classList.toggle("hidden", !!br.cat);
+
 
     // STAGE 1: Category Selection
     if (!br.cat) {
-      el.browseStepKicker.textContent = "שלב 1 — ראשי";
-      el.browseStepTitle.textContent = "בחר מדור לימוד";
-      el.browseStepSub.textContent = "דפדף בקלות לפי מדור, ספר או נושא עד לסדרת השיעורים הרצויה";
+      el.browseStepKicker.textContent = "";
+      el.browseStepTitle.textContent = "מדורי הלימוד";
+      el.browseStepSub.textContent = "";
 
+      const labels = {
+        "ספרים": ["ספרי רבותינו נשיאינו", "תניא, מאמרים ושיחות לפי סדר הספר"],
+        "פרשיות השבוע": ["פרשיות השבוע", "שיעורים ושיחות לפי חומש ופרשה"],
+        "ענינא דיומא": ["מועדי השנה", "ענינא דיומא לפי חודשי השנה"],
+        "חזרות והתוועדויות": ["חזרות והתוועדויות", "חזרות על דברי הרבי והתוועדויות ר׳ יואל"],
+        "סוגיות בחסידות": ["סוגיות בחסידות", "יסודות ומושגים בתורת החסידות"],
+        "ניגונים": ["ניגוני חב״ד", "ניגונים שר׳ יואל ניגן ולימד"],
+        "ספרים וכתבים (PDF)": ["ספרים וכתבים", "ספרי ר׳ יואל, חוברות ודפי מקורות"],
+      };
       const cards = CAT_ORDER.map((cat) => {
         let count = 0;
         let seriesCnt = 0;
@@ -1314,8 +1347,8 @@
           val: cat,
           icon: info.icon || "📚",
           badge: `${count.toLocaleString("he-IL")} שיעורים`,
-          title: info.title || cat,
-          desc: info.desc || "",
+          title: labels[cat]?.[0] || info.title || cat,
+          desc: labels[cat]?.[1] || info.desc || "",
           foot: `${seriesCnt.toLocaleString("he-IL")} סדרות ופריטים`,
         };
       }).filter((c) => !c.badge.startsWith("0 "));
@@ -1327,9 +1360,9 @@
 
     // STAGE 2 in ספרים: Pick Rebbe
     if (br.cat === "ספרים" && !br.r) {
-      el.browseStepKicker.textContent = "שלב 2 — ספרי רבותינו נשיאינו";
-      el.browseStepTitle.textContent = "ספרי איזה מרבותינו נשיאינו?";
-      el.browseStepSub.textContent = "בחר מרבותינו נשיאינו (מכ\"ק אדמו\"ר הזקן עד כ\"ק אדמו\"ר)";
+      el.browseStepKicker.textContent = "";
+      el.browseStepTitle.textContent = "ספרי רבותינו נשיאינו";
+      el.browseStepSub.textContent = "עיון לפי מחבר";
 
       const cards = REBBE_ORDER.map((rb) => {
         let count = 0;
@@ -1362,7 +1395,7 @@
     if (!br.b) {
       if (br.cat === "ספרים") {
         el.browseStepKicker.textContent = `שלב 3 — ${br.r}`;
-        el.browseStepTitle.textContent = `איזה ספר של ${br.r}?`;
+        el.browseStepTitle.textContent = `ספרי ${br.r}`;
         el.browseStepSub.textContent = "בחר ספר לעבור לחלקים / פרקים ולסדרות השיעורים";
 
         const orderedBooks = BOOKS_BY_REBBE[br.r] || [];
@@ -1874,7 +1907,9 @@
       const hiddenCnt = units.length - visibleUnits.length;
 
       const rawSeriesTitle = grp.customTitle || (isMulti ? (f.ser || f.sec || f.t) : (units[0]?.title || f.t));
-      let seriesTitle = rawSeriesTitle;
+      // Some source records name a series only by its number. Lead with the text being studied.
+      const numberedSeries = !contextualBrowse && /^סדרה\s*#?\d/.test(rawSeriesTitle);
+      let seriesTitle = numberedSeries ? (f.ma || f.sec || f.v || rawSeriesTitle) : rawSeriesTitle;
       if (contextualBrowse) {
         const srcKey = f.src || "";
         const idxForSrc = (srcSeen.get(srcKey) || 0) + 1;
@@ -1919,7 +1954,7 @@
       } else if (hasVi) {
         playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-video" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">▶ וידאו</button>`;
       } else if (hasPd) {
-        playAllBtn = `<button type="button" class="series-play-all-btn" data-action="open-pdf" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">PDF / פתח</button>`;
+        playAllBtn = `<button type="button" class="series-play-all-btn" data-action="open-pdf" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">פתיחת הספר</button>`;
       }
 
       const countBadge = isMulti
@@ -1943,8 +1978,9 @@
         ${getLangBadges(f)}
         ${opts.showRange && f.v.startsWith("סימנים") ? `<span class="badge">טווח הסדרה: ${escHtml(f.v)}</span>` : ""}
         ${yrBadge}
-        ${syBadge || missingSyBadge}
-        ${locBadge || missingLocBadge}
+        ${syBadge}
+        ${locBadge}
+        ${numberedSeries && rawSeriesTitle !== seriesTitle ? `<span class="badge">${escHtml(rawSeriesTitle)}</span>` : ""}
         ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== seriesTitle ? `<span class="badge badge-series">${escHtml(f.ser)}</span>` : ""}
         ${cardSrcUrl
           ? `<a class="badge badge-link ${f.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="עבור לדף המקור של השיעור">מקור: ${escHtml(srcName)} ↗</a>`
@@ -2073,7 +2109,7 @@
       if (d.vi) acts.push(`<button type="button" class="play-chip-btn gold" data-action="modal-dup" data-mode="video" data-dup-id="${escHtml(d.id)}">וידאו</button>`);
       if (srcUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
       if (dlUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
-      acts.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(d.id)}" title="שמור כפילות בסימניות">${isSaved ? "★" : "☆"}</button>`);
+      acts.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(d.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
       return `
         <div class="dup-sub-row">
           <div class="dup-sub-info">
@@ -2089,6 +2125,10 @@
         </div>`;
     }).join("");
     return { btn, drawer: `<div class="track-dups-box">${rows}</div>` };
+  }
+
+  function trackLinks(links) {
+    return `<details class="track-links"><summary>פרטים וקישורים</summary><div>${links.join("")}</div></details>`;
   }
 
   function renderLessonUnitRow(unit, num, gid) {
@@ -2114,11 +2154,13 @@
       ...buildTrackPlayButtons(sideB, gid, "צד ב' (B)"),
     ];
     if (dupBtn) btns.push(dupBtn);
-    if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור">מקור ↗</a>`);
-    if (dlA) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlA)}" target="_blank" rel="noopener" title="הורד צד A">הורד A</a>`);
-    if (dlB) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlB)}" target="_blank" rel="noopener" title="הורד צד B">הורד B</a>`);
-    btns.push(reportLink(sideA));
-    btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(sideA.id)}" title="שמור בסימניות">${isSaved ? "★" : "☆"}</button>`);
+    const links = [];
+    if (srcUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור">מקור ↗</a>`);
+    if (dlA) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlA)}" target="_blank" rel="noopener" title="הורד צד A">הורד A</a>`);
+    if (dlB) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlB)}" target="_blank" rel="noopener" title="הורד צד B">הורד B</a>`);
+    links.push(reportLink(sideA));
+    btns.push(trackLinks(links));
+    btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(sideA.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
 
     return `
       <div class="series-track-row ${isPlaying ? "playing-now" : ""} ${dupBadge ? "is-duplicate-row" : ""}">
@@ -2130,8 +2172,8 @@
               ${dupBadge}
               ${durText}
               ${sideA.p ? `<span>${escHtml(sideA.p)}</span>` : ""}
-              <span>${escHtml(sideA.sy ? `שיעור: ${sideA.sy}` : "שנת שיעור: לא ידוע")}</span>
-              <span>${escHtml(sideA.loc || "מקום/ציבור: לא ידוע")}</span>
+              ${sideA.sy ? `<span>שנת השיעור: ${escHtml(sideA.sy)}</span>` : ""}
+              ${sideA.loc ? `<span>${escHtml(sideA.loc)}</span>` : ""}
               ${sideA.ts && !(sideA.ser || "").includes(sideA.ts) ? `<span>${escHtml(sideA.ts)}</span>` : ""}
               ${resumeHint ? `<span style="color:var(--gold);font-weight:700">${escHtml(resumeHint)}</span>` : ""}
             </div>
@@ -2154,10 +2196,12 @@
 
     const btns = buildTrackPlayButtons(it, gid);
     if (dupBtn) btns.push(dupBtn);
-    if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור ↗</a>`);
-    if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">הורד</a>`);
-    btns.push(reportLink(it));
-    btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" title="שמור בסימניות">${isSaved ? "★" : "☆"}</button>`);
+    const links = [];
+    if (srcUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור ↗</a>`);
+    if (dlUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">הורד</a>`);
+    links.push(reportLink(it));
+    btns.push(trackLinks(links));
+    btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
 
     return `
       <div class="series-track-row ${isPlaying ? "playing-now" : ""} ${it.dupOf ? "is-duplicate-row" : ""}">
@@ -2169,8 +2213,8 @@
               ${dupBadge}
               ${it.d > 0 ? `<span>${formatTime(it.d)}</span>` : ""}
               ${it.p ? `<span>${escHtml(it.p)}</span>` : ""}
-              <span>${escHtml(it.sy ? `שיעור: ${it.sy}` : "שנת שיעור: לא ידוע")}</span>
-              <span>${escHtml(it.loc || "מקום/ציבור: לא ידוע")}</span>
+              ${it.sy ? `<span>שנת השיעור: ${escHtml(it.sy)}</span>` : ""}
+              ${it.loc ? `<span>${escHtml(it.loc)}</span>` : ""}
               ${it.ts && !(it.ser || "").includes(it.ts) ? `<span>${escHtml(it.ts)}</span>` : ""}
               ${resumeHint ? `<span style="color:var(--gold);font-weight:700">${escHtml(resumeHint)}</span>` : ""}
             </div>
@@ -2198,25 +2242,27 @@
       if (it.au) btns.push(`<button type="button" class="play-chip-btn" data-action="play-audio" data-id="${escHtml(it.id)}">▶ האזן</button>`);
       if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}">▶ האזן (Drive)</button>`);
       if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}">וידאו</button>`);
-      if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">PDF / פתח</button>`);
+      if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">פתיחת הספר</button>`);
       if (dupBtn) btns.push(dupBtn);
-      if (srcUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
-      if (dlUrl) btns.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
-      btns.push(reportLink(it));
+      const links = [];
+      if (srcUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
+      if (dlUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
+      links.push(reportLink(it));
+      btns.push(trackLinks(links));
 
       return `
         <article class="track-flat-card ${it.dupOf ? "is-duplicate-row" : ""}">
           <div>
             <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
               <h3 class="flat-card-title">${escHtml(it.t)}</h3>
-              <button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}">${isSaved ? "★" : "☆"}</button>
+              <button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>
             </div>
             <p class="flat-card-sub">${escHtml([it.r, it.b, it.v, it.sec].filter(Boolean).join(" › "))}</p>
             <div class="series-badges" style="margin-top:8px;">
               ${dupBadge} ${getFormatBadges(it)} ${getLangBadges(it)}
               ${it.y?.length ? `<span class="badge badge-year">תוכן: ${escHtml(it.y[0])}</span>` : ""}
-              <span class="badge ${it.sy ? "badge-shiur-year" : "badge-unknown"}">${escHtml(it.sy ? `שיעור: ${it.sy}` : "שנת שיעור: לא ידוע")}</span>
-              <span class="badge ${it.loc ? "badge-loc" : "badge-unknown"}">${escHtml(it.loc || "לא ידוע")}</span>
+              ${it.sy ? `<span class="badge">שנת השיעור: ${escHtml(it.sy)}</span>` : ""}
+              ${it.loc ? `<span class="badge">${escHtml(it.loc)}</span>` : ""}
               ${srcUrl
                 ? `<a class="badge badge-link ${it.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${escHtml(srcName)} ↗</a>`
                 : `<span class="badge">${escHtml(srcName)}</span>`}
@@ -2343,7 +2389,7 @@
     });
 
     const optBtn = (filterName, val, label, count, curVal) => `
-      <button type="button" class="filter-opt-btn ${curVal === val ? "active" : ""}" data-filter="${filterName}" data-val="${escHtml(val)}">
+      <button type="button" class="filter-opt-btn ${curVal === val ? "active" : ""}" aria-pressed="${curVal === val}" data-filter="${filterName}" data-val="${escHtml(val)}">
         <span>${escHtml(label)}</span>
         <span class="opt-count">${count.toLocaleString("he-IL")}</span>
       </button>`;
@@ -2356,7 +2402,7 @@
     const fPool = baseFor("format");
     el.filterFormatList.innerHTML =
       optBtn("format", "all", "הכל", fPool.length, f.format) +
-      ["audio", "video", "pdf"].map((k) => optBtn("format", k, `${FMT_META[k].icon} ${FMT_META[k].label}`, fPool.filter((x) => (x.f || []).includes(k)).length, f.format)).join("");
+      ["audio", "video", "pdf"].map((k) => optBtn("format", k, FMT_META[k].label, fPool.filter((x) => (x.f || []).includes(k)).length, f.format)).join("");
 
     const cPool = baseFor("cat");
     el.filterCatList.innerHTML =
@@ -2577,6 +2623,7 @@
 
   function renderSavedView() {
     el.navSavedCount.textContent = state.bookmarks.size.toLocaleString("he-IL");
+    el.clearHistoryBtn.hidden = state.history.length === 0;
     const neededIds = [...new Set([...state.bookmarks, ...state.history])].filter((id) => id && !ITEMS_BY_ID.has(id));
     if (neededIds.length && ALL_DATA_CHUNKS.length) {
       el.bookmarksList.innerHTML = `<div class="chunk-loading-box"><div class="loading-spinner"></div><div><strong>טוען פריטים שמורים...</strong></div></div>`;
@@ -2589,6 +2636,8 @@
     renderFlatCards(el.bookmarksList, bmItems);
     const histItems = state.history.map((id) => ITEMS_BY_ID.get(id)).filter(Boolean);
     renderFlatCards(el.historyList, histItems);
+    if (!bmItems.length) el.bookmarksList.innerHTML = '<div class="empty-state"><h3>עדיין לא נשמרו שיעורים</h3><p>בחרו בכוכב שליד שיעור כדי לחזור אליו כאן.</p></div>';
+    if (!histItems.length) el.historyList.innerHTML = '<div class="empty-state"><h3>טרם נפתחו שיעורים</h3><p>לאחר פתיחת שיעור הוא יופיע כאן להמשך הלימוד.</p></div>';
   }
 
   function resumePosition(id) {
@@ -2646,6 +2695,8 @@
   function pushHistory(id) {
     state.history = [id, ...state.history.filter((x) => x !== id)].slice(0, 40);
     saveJSON(LS_KEYS.history, state.history);
+    renderResumeBanner();
+    if (state.view === "saved") renderSavedView();
   }
 
   function startSeriesPlayback(gid, startTrackId = null, opts = {}) {
@@ -2861,6 +2912,7 @@
   // =========================================================================
   // Media / Drive / Video Modal WITH Built-in Series Playlist!
   // =========================================================================
+  let mediaOpener = null;
   function openMediaModal(it, mode, gidOverride = null, opts = {}) {
     if (!it) return;
     if (!el.nativeAudio.paused && mode !== "pdf") {
@@ -2869,6 +2921,7 @@
     }
     pushHistory(it.id);
     const wasOpen = !el.mediaModal.classList.contains("hidden");
+    if (!wasOpen) mediaOpener = document.activeElement;
     state.activeModalShiurId = it.id;
     state.urlShiurId = it.id;
     if (!opts.fromUrl) syncUrlState(!wasOpen);
@@ -2932,7 +2985,7 @@
         const btn = $("loadDriveEmbedBtn");
         if (!slot) return;
         slot.classList.remove("hidden");
-        slot.innerHTML = `<iframe class="drive-embed-frame" src="${escHtml(it.dr)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+        slot.innerHTML = `<iframe class="drive-embed-frame" title="${escHtml(it.t)}" src="${escHtml(it.dr)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
         if (btn) btn.classList.add("hidden");
       });
     } else if (mode === "pdf") {
@@ -2949,6 +3002,7 @@
       }
     }
 
+    el.modalBody.querySelector("iframe")?.setAttribute("title", it.t);
     el.modalExternalBtn.textContent = "פתח במקור ↗";
     el.modalExternalBtn.href = srcUrl || extUrl || "#";
     if (el.modalShareBtn) {
@@ -2986,11 +3040,13 @@
     }
 
     el.mediaModal.classList.remove("hidden");
+    if (!wasOpen) $("closeModalBtn").focus();
     document.body.classList.add("lock-scroll");
   }
 
   function closeMediaModal(silent = false) {
     el.mediaModal.classList.add("hidden");
+    if (mediaOpener?.isConnected) mediaOpener.focus({ preventScroll: true });
     document.body.classList.remove("lock-scroll");
     const vid = $("modalVideoEl");
     if (vid) {
@@ -3013,27 +3069,41 @@
   // Event Binding
   // =========================================================================
   function bindEvents() {
+    document.querySelector(".skip-link").addEventListener("click", event => {
+      event.preventDefault();
+      $("mainContent").focus();
+      $("mainContent").scrollIntoView({ block: "start" });
+    });
+    if ("ResizeObserver" in window) {
+      const playerSize = new ResizeObserver(() => {
+        const height = el.audioPlayerBar.offsetHeight;
+        document.documentElement.style.setProperty("--player-height", height + "px");
+      });
+      playerSize.observe(el.audioPlayerBar);
+    }
     el.themeToggleBtn.addEventListener("click", () => applyTheme(state.theme === "light" ? "dark" : "light"));
 
     el.brandHomeBtn.addEventListener("click", () => {
       jumpBrowseCrumb("root");
       switchView("browse");
     });
-    el.brandHomeBtn.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        jumpBrowseCrumb("root");
-        switchView("browse");
-      }
-    });
 
-    el.navTabs.forEach((t) => t.addEventListener("click", () => switchView(t.dataset.view)));
+
+    el.navTabs.forEach((t) => t.addEventListener("click", () => {
+      switchView(t.dataset.view);
+      if (t.dataset.view === "catalog") el.searchInput.focus({ preventScroll: true });
+    }));
     el.mobileMoreNavBtn?.addEventListener("click", (e) => {
       e.stopPropagation();
       const isOpen = el.mainNav.classList.toggle("more-open");
       el.mobileMoreNavBtn.setAttribute("aria-expanded", String(isOpen));
+      if (isOpen) $("moreNav").querySelector("button").focus();
     });
     document.addEventListener("click", (e) => {
+      if (!el.browseTopbar.contains(e.target) && el.browseTopbar.classList.contains("open")) {
+        el.browseTopbar.classList.remove("open");
+        el.browseFiltersToggleBtn.setAttribute("aria-expanded", "false");
+      }
       if (el.mainNav?.classList.contains("more-open") && !el.mainNav.contains(e.target)) {
         el.mainNav.classList.remove("more-open");
         el.mobileMoreNavBtn?.setAttribute("aria-expanded", "false");
@@ -3046,6 +3116,7 @@
       const val = el.searchInput.value.trim();
       el.clearSearchBtn.classList.toggle("hidden", !val);
       clearTimeout(searchTimer);
+      if (state.view === "browse" && !state.browse.cat) return;
       searchTimer = setTimeout(() => {
         state.filters.q = val;
         state.page = 1;
@@ -3056,28 +3127,40 @@
         }
       }, 220);
     });
-    el.searchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        clearTimeout(searchTimer);
-        state.filters.q = el.searchInput.value.trim();
-        state.page = 1;
-        if (state.view !== "catalog") switchView("catalog");
-        else {
-          applyCatalogFilters(true, "push");
-          startCatalogChunksStream();
-        }
+    $("archiveSearch").addEventListener("submit", (event) => {
+      event.preventDefault();
+      clearTimeout(searchTimer);
+      state.filters.q = el.searchInput.value.trim();
+      state.page = 1;
+      if (state.view !== "catalog") switchView("catalog");
+      else {
+        applyCatalogFilters(true, "push");
+        startCatalogChunksStream();
       }
+      el.searchInput.focus({ preventScroll: true });
     });
     el.clearSearchBtn.addEventListener("click", () => {
+      clearTimeout(searchTimer);
       el.searchInput.value = "";
       el.clearSearchBtn.classList.add("hidden");
       state.filters.q = "";
-      applyCatalogFilters(true, "push");
+      if (state.view === "catalog") applyCatalogFilters(true, "push");
+      el.searchInput.focus();
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
         e.preventDefault();
         el.searchInput.focus();
+      } else if (e.key === "Escape" && el.browseTopbar.classList.contains("open")) {
+        el.browseTopbar.classList.remove("open");
+        el.browseFiltersToggleBtn.setAttribute("aria-expanded", "false");
+        el.browseFiltersToggleBtn.focus();
+      } else if (e.key === "Escape" && el.mainNav.classList.contains("more-open")) {
+        el.mainNav.classList.remove("more-open");
+        el.mobileMoreNavBtn.setAttribute("aria-expanded", "false");
+        el.mobileMoreNavBtn.focus();
+      } else if (e.key === "Escape" && el.filtersSidebar.classList.contains("open")) {
+        closeMobileFilters();
       } else if (e.key === "Escape" && !el.mediaModal.classList.contains("hidden")) {
         closeMediaModal();
       }
@@ -3311,12 +3394,31 @@
       scrollToRelevantContent(el.resultsList);
     });
 
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab") return;
+      const dialog = !el.mediaModal.classList.contains("hidden") ? el.mediaModal :
+        (el.filtersSidebar.classList.contains("open") ? el.filtersSidebar : null);
+      if (!dialog) return;
+      const controls = [...dialog.querySelectorAll("button:not(:disabled), a[href], input, iframe, summary, select, video[controls]")]
+        .filter(node => node.getClientRects().length);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    });
     const closeMobileFilters = () => {
       el.filtersSidebar.classList.remove("open");
+      el.filtersSidebar.removeAttribute("role");
+      el.filtersSidebar.removeAttribute("aria-modal");
+      el.mobileFilterToggleBtn.setAttribute("aria-expanded", "false");
+      el.mobileFilterToggleBtn.focus();
       document.body.classList.remove("lock-scroll");
     };
     el.mobileFilterToggleBtn.addEventListener("click", () => {
       el.filtersSidebar.classList.add("open");
+      el.filtersSidebar.setAttribute("role", "dialog");
+      el.filtersSidebar.setAttribute("aria-modal", "true");
+      el.mobileFilterToggleBtn.setAttribute("aria-expanded", "true");
+      el.closeMobileFilterBtn.focus();
       document.body.classList.add("lock-scroll");
     });
     el.closeMobileFilterBtn.addEventListener("click", closeMobileFilters);
@@ -3408,6 +3510,8 @@
         el.navSavedCount.textContent = state.bookmarks.size.toLocaleString("he-IL");
         actBtn.classList.toggle("saved", state.bookmarks.has(id));
         actBtn.textContent = state.bookmarks.has(id) ? "★" : "☆";
+        actBtn.setAttribute("aria-pressed", String(state.bookmarks.has(id)));
+        actBtn.setAttribute("aria-label", state.bookmarks.has(id) ? "הסרה מהשמורים" : "שמירה ללימוד שלי");
         showToast(state.bookmarks.has(id) ? "נשמר בסימניות" : "הוסר מהסימניות");
         if (state.view === "saved") renderSavedView();
         return;
@@ -3473,7 +3577,7 @@
     const totalCount = META.uniqueCount || META.totalCount || ITEMS.length;
     const dupCount = META.dupCount || 0;
     const pdfCount = META.pdfCount || ITEMS.filter((it) => !it.dupOf && (it.f || []).includes("pdf")).length;
-    el.headerSubStats.textContent = `הגה"ח רבי יואל כהן ע"ה • ${totalCount.toLocaleString("he-IL")} שיעורים • ${(META.multiSeriesCount || 0).toLocaleString("he-IL")} סדרות ברצף${dupCount ? ` • ${dupCount.toLocaleString("he-IL")} כפילויות מאוחדות` : ""}`;
+    el.headerSubStats.textContent = `${totalCount.toLocaleString("he-IL")} שיעורים · ${(META.multiSeriesCount || 0).toLocaleString("he-IL")} סדרות`;
     if (dupCount && el.showDuplicatesCheck?.nextElementSibling) {
       el.showDuplicatesCheck.nextElementSibling.textContent = `הצג גם ${dupCount.toLocaleString("he-IL")} כפילויות זהות ברשימה`;
     }
@@ -3488,6 +3592,7 @@
     state.groupedSeries = buildTracksSeriesGroups(ITEMS);
     bindAudioEvents();
     bindEvents();
+    syncBrowseFilterPills();
     bindCommunityEvents();
     renderResumeBanner();
     if ((window.location.search && window.location.search.length > 1) || (window.location.hash && window.location.hash.length > 1)) {
