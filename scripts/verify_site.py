@@ -185,6 +185,14 @@ try:
             assert card.is_enabled() and f"עמ׳ {printed_page}" in card.inner_text()
             assert "סדרה" in card.inner_text() or "סדרות" in card.inner_text()
 
+        hadranim = dict(cat="ספרים", r='כ"ק אדמו"ר', b="הדרנים", bm="toc", v='הדרנים על הש"ס')
+        page.goto(f"{url}?{urlencode(hadranim)}", wait_until="domcontentloaded")
+        yahrzeit = page.locator("#bookContentsGrid button").filter(has_text="הדרן על סדר הלימוד ליארצייט")
+        yahrzeit.wait_for(timeout=8000)
+        assert yahrzeit.is_enabled() and "סדרה" in yahrzeit.inner_text()
+        uncovered_hadran = page.locator("#bookContentsGrid button").filter(has_text='הדרן על מסכתות בני"ך')
+        assert uncovered_hadran.is_disabled() and not uncovered_hadran.is_visible()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()

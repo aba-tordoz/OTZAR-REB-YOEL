@@ -436,7 +436,7 @@
   function bookVolumes(it) {
     let units = bookVolumeCache.get(it);
     if (units) return units;
-    const volume = it.v || "כללי";
+    const volume = printedBookVolume(it.b, it.v) || "כללי";
     units = [];
     if (it.b.startsWith("תניא")) units = tanyaBookVolumes(it, volume);
     else if (it.b === HEMSHECH_AYEN_BEIS) units = numberedBookUnits(volume, simanLabels);
@@ -1061,7 +1061,7 @@
           bookMode: p.get("bm") || (p.has("v") || p.has("sec") ? "vol" : "toc"),
           ts: p.get("ts") || null,
           ma: p.get("ma") || null,
-          v: p.get("v") || null,
+          v: printedBookVolume(p.get("b"), p.get("v")) || null,
           sec: p.get("sec") || null,
           stageFilter: "",
           includeParshaBooks: p.get("cp") === "1",
@@ -3620,7 +3620,39 @@
     return matches.length === 1 ? matches[0][0] : label;
   }
 
+  // Toras Menachem, Hadranim on Rambam and Shas, general index and chapter headings.
+  // https://media.col.org.il/files/uploads/original/2019/05/5cdbf618249bb_1557919256.pdf#page=2
+  // https://pnimi.org/hadranim-al-harambam-veshas
+  const hadranimContents = new Map([
+    ['פתיחה — הדרן על הרמב"ם ומסכת תענית', []],
+    ['הדרנים על הרמב"ם', [
+      'הדרן על הרמב"ם תשל"ה',
+      'הדרן על הרמב"ם תשמ"ו',
+      'הדרן על הרמב"ם תנש"א',
+    ]],
+    ['הדרנים על הש"ס', [
+      'הדרן על מסכתות ברכות ומועד קטן',
+      'הדרן על מסכתות בני"ך',
+      'הדרן על סדר הלימוד ליארצייט',
+      'הדרן על ששה סדרי משנה',
+      'הדרן על הש"ס',
+    ]],
+    ['חתימה — הדרן על הרמב"ם ומסכת כתובות', []],
+  ]);
+
+  const hadranimAliases = new Map([
+    ['הדרן על הרמב"ם — תשל"ה', 'הדרן על הרמב"ם תשל"ה'],
+    ['הדרן על הרמב"ם (תשמ"ו)', 'הדרן על הרמב"ם תשמ"ו'],
+    ['הדרן על סדר לימוד משניות (יארצייט)', 'הדרן על סדר הלימוד ליארצייט'],
+  ]);
+
+  function printedBookVolume(book, volume) {
+    if (book === "הדרנים" && volume === 'הדרנים על משניות ויארצייט') return 'הדרנים על הש"ס';
+    return volume;
+  }
+
   function printedSection(book, label, volume) {
+    if (book === "הדרנים") return hadranimAliases.get(label) || label;
     if (book === "תורה אור") return torahOrAliases.get(label) || label;
     if (book === "לקוטי תורה") return likuteiTorahAliases.get(label) || label;
     if (book === "ליקוטי שיחות") return sichosSection(volume, label);
@@ -3630,6 +3662,7 @@
   }
 
   function printedBookContents(book, volume) {
+    if (book === "הדרנים") return volume ? hadranimContents.get(volume) || null : [...hadranimContents.keys()];
     if (book === "קונטרסים" && volume) {
       // Numbered sections in the published text, independent of recording coverage.
       // Inyana: https://chabadlibrary.org/books/4500000000
