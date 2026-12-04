@@ -173,6 +173,18 @@ try:
         assert vekhol.is_enabled() and "עמ׳ 235" in vekhol.inner_text()
         assert "סדרות" in vekhol.inner_text()
 
+        for volume, title, printed_page in (
+            ('ספר המאמרים תרפ"ו', 'שובה ישראל', '27'),
+            ('ספר המאמרים תש"ג', 'אדון עולם', '10'),
+            ('ספר המאמרים קונטרסים ב', 'למרבה המשרה', 'תלד'),
+        ):
+            page.goto(f"{url}?{urlencode(dict(rayatz_toc, v=volume))}", wait_until="domcontentloaded")
+            matching_entry = page.locator('#bookContentsGrid .step-card-title').get_by_text(title, exact=True)
+            matching_entry.wait_for(timeout=8000)
+            card = matching_entry.locator("xpath=ancestor::button")
+            assert card.is_enabled() and f"עמ׳ {printed_page}" in card.inner_text()
+            assert "סדרה" in card.inner_text() or "סדרות" in card.inner_text()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
