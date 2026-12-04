@@ -3382,7 +3382,7 @@
           action: br.v ? "pick-sec" : "pick-vol",
           val: label,
           icon: br.v ? "📖" : "📑",
-          disabled: tracks === 0 && !(!br.v && printedBookContents(br.b, label)),
+          disabled: tracks === 0,
           badge: `${series} ${series === 1 ? "סדרה" : "סדרות"}`,
           supplementary: supplementary.has(label),
           sub: detailFor(label),

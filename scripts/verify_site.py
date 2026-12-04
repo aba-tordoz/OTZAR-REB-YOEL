@@ -102,6 +102,15 @@ try:
         page.reload(wait_until="networkidle", timeout=20000)
         page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
         assert page.url == saved_ls_url
+        empty_volume = page.locator('[data-step-action="pick-vol"]').filter(has_text='חלק י"א')
+        assert empty_volume.is_disabled() and not empty_volume.is_visible()
+        page.get_by_role("button", name="הצג פריטים ללא שיעורים").click()
+        assert empty_volume.is_visible() and empty_volume.is_disabled()
+        empty_cards = page.locator('#bookContentsGrid .step-card').filter(has=page.locator('.step-card-foot').get_by_text('0 שיעורים', exact=True))
+        assert empty_cards.count() > 1 and all(card.is_disabled() for card in empty_cards.all())
+        assert "0 שיעורים" in empty_volume.inner_text()
+        page.get_by_role("button", name="הסתר פריטים ללא שיעורים").click()
+        assert not empty_volume.is_visible()
         assert page.locator('[data-step-action="pick-vol"][data-step-val="חלק ה"] .step-card-count').get_by_text("סדרות", exact=False).count() == 1
         page.locator('[data-step-action="pick-vol"][data-step-val="חלק ה"]').click()
         sicha = page.locator('[data-step-action="pick-sec"][data-step-val="לך לך — שיחה ב"]')
