@@ -190,6 +190,16 @@ try:
         assert no_melukat_lesson.is_visible()
         page.get_by_role("button", name="הסתר פריטים ללא שיעורים").click()
         page.locator(".crumb-btn[data-crumb='book']").click()
+        page.get_by_role("button", name="מלוקט ה׳", exact=False).click()
+        printed_pekudei = page.locator('#bookContentsGrid [data-step-action="pick-sec"]').filter(has_text="אלה פקודי")
+        assert printed_pekudei.count() == 1 and printed_pekudei.is_enabled()
+        assert 'תש"ל' in printed_pekudei.inner_text()
+        assert "קונטרס כ״ה אדר שנת תנש״א" in printed_pekudei.inner_text()
+        printed_pekudei.click()
+        assert "קונטרס כ״ה אדר שנת תנש״א" in page.locator("#browseStepSub").inner_text()
+        assert page.locator('#browseStageContent [data-action="play-drive"]').count() >= 1
+        assert page.locator('#browseStageContent [data-action="play-audio"]').count() >= 1
+        page.locator(".crumb-btn[data-crumb='book']").click()
         page.locator("[data-bmode='maamar']").click()
         page.wait_for_timeout(150)
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 180 and "bm=maamar" in page.url
