@@ -225,6 +225,15 @@ try:
         other = grid.locator("button").filter(has_text="חמשה עשר בשבט")
         assert other.is_disabled() and not other.is_visible()
 
+        maamarim_5713 = dict(sichos_5749, b="מאמרים (בלתי מוגה ותורת מנחם)", v='ספר המאמרים תשי"ג')
+        page.goto(f"{url}?{urlencode(maamarim_5713)}", wait_until="domcontentloaded")
+        grid = page.locator("#bookContentsGrid")
+        maamar = grid.locator("button").filter(has_text="בשעה שהקדימו")
+        maamar.wait_for(timeout=8000)
+        assert maamar.is_enabled() and "עמ׳ 410" in maamar.inner_text() and "1 סדרה" in maamar.inner_text()
+        other = grid.locator("button").filter(has_text="היום הרת עולם")
+        assert other.is_disabled() and not other.is_visible()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()

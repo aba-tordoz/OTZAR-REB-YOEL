@@ -471,11 +471,13 @@
     }
     if (!units.length) units = [volume];
     if (seferHasichos5752Section(it)) units = [...new Set([...units, 'ספר השיחות תשנ"ב'])];
+    if (isMaamarim5713Lesson(it)) units = [...units, maamarim5713Volume];
     bookVolumeCache.set(it, units);
     return units;
   }
 
   function bookSections(it, volume = it.v) {
+    if (volume === maamarim5713Volume && isMaamarim5713Lesson(it)) return ["בשעה שהקדימו"];
     if (volume === 'ספר השיחות תשנ"ב') {
       const section = seferHasichos5752Section(it);
       if (section) return [section];
@@ -3777,6 +3779,42 @@
     ["מברקים", 527],
   ];
 
+  // Sefer HaMaamarim 5711–5713, printed index for 5713, scan page 7.
+  // https://media.col.org.il/files/uploads/original/2018/11/15419430125be82ee4b0076441606.pdf#page=7
+  const maamarim5713Volume = 'ספר המאמרים תשי"ג';
+  const maamarim5713Contents = [
+    ["היום הרת עולם", 289],
+    ["להבין ענין שמח״ת", 297],
+    ["בראשית ברא", 303],
+    ["והוא עומד עליהם", 310],
+    ["ויהיו חיי שרה", 319],
+    ["פדה בשלום", 326],
+    ["נ״ח מצותה משתשקע החמה", 332],
+    ["דבר אל אהרן ואמרת אליו", 339],
+    ["היושבת בגנים", 344],
+    ["באתי לגני", 353],
+    ["כי תשא", 362],
+    ["ויהי אומן את הדסה", 370],
+    ["ע״כ קראו לימים האלה פורים", 376],
+    ["החודש הזה לכם", 379],
+    ["והחרים", 386],
+    ["ויהי ביום השמיני", 394],
+    ["כי תבואו אל הארץ", 404],
+    ["בשעה שהקדימו", 410],
+    ["וידבר גו׳ אנוכי", 417],
+    ["ויהיו בני ישראל במדבר", 425],
+    ["למען דעת כל עמי הארץ", 432],
+    ["אלה מסעי", 442],
+    ["ראה", 449],
+    ["להבין מ״ש בר״ה זה״ת מעשיך", 459],
+    ["הקדמות המו״ל למאמרים שיצאו לאור בקונטרסים", 471],
+  ];
+
+  function isMaamarim5713Lesson(item) {
+    return item.b === 'מאמרים (בלתי מוגה ותורת מנחם)' && item.v === "תורת מנחם — מאמרים"
+      && item.sec === 'בשעה שהקדימו - תשי"ג';
+  }
+
   function printedBookVolume(book, volume) {
     if (book === "הדרנים" && volume === 'הדרנים על משניות ויארצייט') return 'הדרנים על הש"ס';
     return volume;
@@ -3812,6 +3850,9 @@
   }
 
   function printedBookContents(book, volume) {
+    if (book === 'מאמרים (בלתי מוגה ותורת מנחם)' && volume === maamarim5713Volume) {
+      return maamarim5713Contents.map(([title]) => title);
+    }
     if (book === "קונטרסים" && volume === 'ספר השיחות תשנ"ב') {
       return seferHasichos5752.map(([title]) => title);
     }
@@ -3894,7 +3935,8 @@
         const rows = br.b === "ליקוטי שיחות" ? sichosVolumeContents(br.v)
           : br.b === "ספרי המאמרים וקונטרסים" ? annualMaamarContents.get(br.v)
           : br.b === "ספר השיחות ורשימות" && br.v === 'ספר השיחות תשמ"ט' ? seferHasichos5749
-          : br.b === "קונטרסים" && br.v === 'ספר השיחות תשנ"ב' ? seferHasichos5752 : null;
+          : br.b === "קונטרסים" && br.v === 'ספר השיחות תשנ"ב' ? seferHasichos5752
+          : br.b === 'מאמרים (בלתי מוגה ותורת מנחם)' && br.v === maamarim5713Volume ? maamarim5713Contents : null;
         const page = rows?.find(([title]) => title === label)?.[1];
         return page ? `עמ׳ ${page}` : "";
       };
