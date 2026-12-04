@@ -115,9 +115,43 @@ try:
         assert toc_vols[60] == "השלמת הדרוש"
         assert toc_vols.index("תחילת ההמשך — שיעורים ללא ציון מאמר") > 60
         missing_maamar = page.locator("[data-step-action='pick-vol'][data-step-val='לולב וערבה']")
+        assert not missing_maamar.is_visible()
+        availability = page.get_by_role("button", name="הצג פריטים ללא שיעורים")
+        availability.click()
+        assert missing_maamar.is_visible()
         assert missing_maamar.is_disabled() and "0 שיעורים" in missing_maamar.inner_text()
         assert "0 סדרות" in missing_maamar.inner_text()
+        assert "ללא שיעורים" in missing_maamar.inner_text()
+        page.get_by_role("button", name="הסתר פריטים ללא שיעורים").click()
+        assert not missing_maamar.is_visible()
         assert page.locator("[data-step-action='pick-vol'][data-step-val='החודש הזה']").is_enabled()
+        torah_or_params = dict(cat="ספרים", r='כ"ק אדמו"ר הזקן', b="תורה אור", bm="toc")
+        torah_or_url = f"{url}?{urlencode(torah_or_params)}"
+        torah_or = browser.new_page()
+        torah_or.route("**/_vercel/**", lambda route: route.fulfill(status=200, body=""))
+        torah_or.goto(torah_or_url, wait_until="domcontentloaded")
+        torah_or.locator("[data-step-action='pick-vol'][data-step-val='ספר בראשית']").click()
+        zero = torah_or.locator("[data-step-action='pick-sec']").filter(has_text="השמים כסאי")
+        assert not zero.is_visible()
+        torah_or.get_by_role("button", name="הצג פריטים ללא שיעורים").click()
+        assert zero.is_visible()
+        assert zero.is_disabled() and "0 סדרות" in zero.inner_text()
+        matched = torah_or.locator("[data-step-action='pick-sec']").filter(has_text="פתח אליהו")
+        assert matched.is_enabled() and "יג, ג" in matched.inner_text()
+        matched.click()
+        torah_or.locator("#browseStageContent .series-card").first.wait_for()
+        legacy = f"{torah_or_url}&{urlencode(dict(v='ספר בראשית', sec='פתח אליהו'))}"
+        torah_or.goto(legacy, wait_until="domcontentloaded")
+        torah_or.locator("#browseStageContent .series-card").first.wait_for()
+        likutei_params = dict(torah_or_params, b="לקוטי תורה", v="ספר ויקרא")
+        torah_or.goto(f"{url}?{urlencode(likutei_params)}", wait_until="domcontentloaded")
+        ikra = torah_or.locator("[data-step-action='pick-sec']").filter(has_text="אדם כי יקריב")
+        ikra.wait_for()
+        assert ikra.is_enabled() and "סדרה" in ikra.inner_text()
+        assert torah_or.locator("[data-step-action='pick-sec']").count() >= 51
+        ikra.click()
+        torah_or.locator("#browseStageContent .series-card").first.wait_for()
+        torah_or.close()
         page.locator("[data-bmode='vol']").click()
         sv_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert (
@@ -150,7 +184,7 @@ try:
         tanya = dict(cat="ספרים", r='כ"ק אדמו"ר הזקן', b="תניא — לקוטי אמרים")
         page.goto(f"{url}?{urlencode(tanya)}", wait_until="domcontentloaded")
         vols = page.locator("#browseStageContent [data-step-action='pick-vol']")
-        vols.first.wait_for()
+        vols.first.wait_for(state="attached")
         names = vols.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
         assert names.index("פרק ד") < names.index("פרק ו") < names.index("פרק ח") < names.index("פרק ט")
         assert "פרקים ד–ח" not in names and "פרקים שונים" in names
@@ -184,7 +218,7 @@ try:
                     page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
                 page.locator(recording).wait_for()
             page.go_back(wait_until="domcontentloaded")
-            vols.first.wait_for()
+            vols.first.wait_for(state="attached")
 
         # The catalog receives the selected unit, and the old exact and cycle routes still work.
         page.goto(chapter_url, wait_until="domcontentloaded")
@@ -203,7 +237,7 @@ try:
         page.locator("[data-tmode='cycle']").click()
         assert page.locator("[data-step-action='pick-ts']").count() > 0
         page.locator("[data-bmode='toc']").click()
-        vols.first.wait_for()
+        vols.first.wait_for(state="attached")
 
         # Explicit simanim in Igeret Hakodesh share one canonical heading across sources.
         ig = dict(tanya, b="תניא — אגרת הקודש וקונטרס אחרון")
@@ -217,7 +251,7 @@ try:
         # Ayen Beis links a source series to each indexed siman, preserving its original scope.
         ayen = dict(cat="ספרים", r='כ"ק אדמו"ר הרש"ב', b='המשך תער"ב (ע"ב)')
         page.goto(f"{url}?{urlencode(ayen)}", wait_until="domcontentloaded")
-        vols.first.wait_for()
+        vols.first.wait_for(state="attached")
         labels = vols.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
         assert labels[0].startswith("בשעה שהקדימו ישראל נעשה")
         assert labels.index("מצה זו") < labels.index("המשך בכתב, שלא נאמר")
