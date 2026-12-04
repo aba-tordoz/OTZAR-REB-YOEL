@@ -167,6 +167,13 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .compact-grid { grid-template-columns: repeat(auto-fill,minmax(200px,1fr)); gap: 0 18px; }
 .compact-grid .step-card { padding: 12px 4px; background: transparent; border: 0; border-radius: 0; border-block-start: 1px solid var(--border); }
 .compact-grid .step-card:hover { background: var(--bg-surface-alt); }
+.contents-grid { row-gap: 0; }
+.contents-grid .step-card { padding: 8px 4px; min-height: 44px; align-items: center; }
+.contents-grid .step-card-body { gap: 1px; }
+.contents-grid .step-card-title { font-size: .98rem; }
+.contents-grid .step-card:disabled { cursor: default; background: transparent; }
+.contents-grid .step-card:disabled .step-card-title { color: var(--text-muted); }
+.contents-supplement { grid-column: 1 / -1; margin: 18px 0 6px; font-size: 1rem; }
 
 
 /* ==========================================================================

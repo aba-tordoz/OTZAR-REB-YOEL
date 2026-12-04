@@ -444,7 +444,13 @@
       units = it.mas || [it.ma];
       if (it.b === HEMSHECH_SAMECH_VOV) {
         units = units.map(unit => unit.replace(/ - (תרס"[זח])$/, " ($1)"));
-        if (it.v === 'כל השונה הלכות - תרס"ז') units = ["כל השונה הלכות"];
+        units = units.flatMap(unit => {
+          if (unit === 'כל השונה הלכות (תרס"ז)') return ["כל השונה הלכות"];
+          if (unit === 'בסוכות תשבו - ביום השמיני (תרס"ז)') {
+            return ['בסוכות תשבו (תרס"ז)', 'ביום השמיני עצרת (תרס"ז)'];
+          }
+          return [unit];
+        });
       }
     }
     if (!units.length) units = [volume];
@@ -1240,15 +1246,16 @@
       return;
     }
     const home = !state.browse.cat;
-    el.browseStageContent.innerHTML = `<div class="step-grid ${home ? "category-index" : ""} ${opts.compact ? "compact-grid" : ""}">${cards.map((c) => `
-      <button type="button" class="step-card" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}">
+    el.browseStageContent.innerHTML = `<div class="step-grid ${home ? "category-index" : ""} ${opts.compact ? "compact-grid" : ""} ${opts.contents ? "contents-grid" : ""}">${cards.map((c, i) => `
+      ${c.supplementary && !cards[i - 1]?.supplementary ? '<h3 class="contents-supplement">הקלטות נוספות בארכיון</h3>' : ""}
+      <button type="button" class="step-card" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}"${c.disabled ? " disabled" : ""}>
         <span class="step-card-body">
           <span class="step-card-title">${escHtml(c.title)}</span>
           ${c.sub ? `<span class="step-card-sub">${escHtml(c.sub)}</span>` : ""}
           ${c.desc ? `<span class="step-card-desc">${escHtml(c.desc)}</span>` : ""}
-          <span class="step-card-count">${escHtml(c.badge || "")}${!home && c.foot ? ` · <span class="step-card-foot"><span>${escHtml(c.foot)}</span></span>` : ""}</span>
+          <span class="step-card-count">${escHtml(c.badge || "")}${!home && c.foot ? `${c.badge ? " · " : ""}<span class="step-card-foot"><span>${escHtml(c.foot)}</span></span>` : ""}</span>
         </span>
-        <span class="step-card-arrow" aria-hidden="true">←</span>
+        ${c.disabled ? "" : '<span class="step-card-arrow" aria-hidden="true">←</span>'}
       </button>`).join("")}</div>`;
   }
 
@@ -1788,6 +1795,68 @@
     renderSeriesList(el.browseStageContent, seriesGroups, { openAll: seriesGroups.length <= 12, hidePath: true });
   }
 
+  // Kehot, Hemshech Yom Tov Shel Rosh Hashanah 5666, 5777 printing, index pp. VII–IX.
+  // Use the archive's established headings where they identify the same maamar.
+  const samechVovContents = [
+    'יו"ט של ר"ה', "זה היום", "שובה ישראל", "לולב וערבה", "ביום השמיני עצרת",
+    "ויכולו השמים", "אלה תולדות נח", "ויאמר ה' לך לך", "כי ידעתיו", "ואברהם זקן",
+    "ויתן לך", "ויצא", "וישלח יעקב", "נר חנוכה", "ויגש אליו", "יהודה אתה",
+    "וילך איש מבית לוי", "כי כאשר השמים", "החודש הזה", "ויולך ה'", "זאת חוקת",
+    "כי עמך מקור חיים", "אדם כי יקריב", "אדם כי יהיה בעור", "קדושים תהיו",
+    "וספרתם", "כי תבואו וגו' ושבתה", "במדבר סיני", "ועשית חג שבועות",
+    "השמים מספרים", "נשא את ראש", "וראיתם אותו", "ויקח קרח", "אז ישיר ישראל",
+    "כי מראש אמנה", "תתן אמת ליעקב", "ומקנה רב", "אלה הדברים", "אחרי וגו' תלכו",
+    "והיה כי תבוא", "כי המצוה", 'תקעו בחודש (תרס"ז)', "קדוש אתה",
+    'בסוכות תשבו (תרס"ז)', 'ביום השמיני עצרת (תרס"ז)', "אשריכם ישראל",
+    'ויאמר ה׳ לך לך (תרס"ז)', "והיה אמונת עתיך", "והיה אור הלבנה", "כה אמר ה׳ בריתי יומם ולילה",
+    "כל השונה הלכות", "אם בחוקותי תלכו", 'בשעה שהקדימו (תרס"ז)',
+    'אנכי ה\' אלקיך (תרס"ז)', 'פנים בפנים (תרס"ז)', 'אין עומדין (תרס"ז)',
+    "ויגש אליו יהודה", "הקבצו ושמעו בני יעקב", 'קדש ישראל לה\' (תרס"ח)',
+    "השמים כסאי", "השלמת הדרוש",
+  ];
+
+  const tanyaContents = {
+    "תניא — לקוטי אמרים": ["פרק", 53, ["דף השער והקדמה", "הקדמת המלקט"]],
+    "תניא — שער היחוד והאמונה": ["פרק", 12, ["דף השער והקדמה"]],
+    "תניא — אגרת התשובה": ["פרק", 12, []],
+    [IGERET_HAKODESH]: ["סימן", 32, []],
+  };
+
+  // Kehot's online Derech Mitzvotecha edition: https://he.chabad.org/library/article_cdo/aid/5580713
+  // Combine installments of the same printed discourse under one heading.
+  const derechMitzvotechaContents = [
+    "מצות פריה ורביה", "מילה", "איסור אכילת גיד הנשה", "ציצית", "מצות תפילין",
+    "השבתת חמץ ואכילת מצה", "איסור אכילת חמץ", "איסור תערובת חמץ", "מצות הקרבת וספירת העומר",
+    "אהבת ישראל", "איסור ערות אחות אשתו", "איסור ערות אמו ובתו", "איסור ערות אחותו",
+    "איסור עבודת כהן בעל מום וכניסתו להיכל", "איסור מומי בהמה בקרבן", "מצוה להקריב קרבן בן שמונת ימים",
+    "מצות קידוש השם", "איסור חילול השם", "מצות אמירת קדושה בכל יום", "איסור עבודת האדמה והאילנות בשביעית",
+    "מצוה לדון במקח וממכר", "איסור אונאה", "מצות וידוי ותשובה", "מצות משא הארון בכתף",
+    "מצות נדרים", "האמנת אלקות", "אחדות ה'", "מצות קידוש ידים ורגלים לעבודה", "מצות נטילת ידים לסעודה",
+    'מצות ק"ש ותפלה', "מצות תלמוד תורה", "מצוה לאהבה וליראה את ה'", "מצות מחצית השקל",
+    "מצות קידוש החודש", "מצות נר חנוכה", "מצות קרבן פסח", "דין עבד עברי",
+    "יעוד ופדיון אמה העבריה", "מצות בנין מקדש", "איסור לא תבערו אש", "מצות אכילת קדשי קדשים ושיירי מנחות",
+    "מצות הקרבת עולה ומנחה", "איסור הקטרת שאור ודבש ואפיית שיירי מנחות חמץ", "זכירת ומחיית עמלק",
+    "מצות שריפת פרה אדומה", "מצות הזאת מי חטאת", "מצות טומאת המצורע", "מצות טהרת המצורע",
+    "מצות טבילת טמאים", "תגלחת המצורע", "מינוי מלך", "מצות עגלה ערופה", "מצות ברכת כהנים",
+    "מצות נזירות", "מצות הקרבת התמיד בכל יום", "פרט עוללות", "מצות ד' שומרים", "שרש מצות התפלה",
+  ];
+
+  function printedBookContents(book) {
+    if (book === HEMSHECH_SAMECH_VOV) return samechVovContents;
+    if (book === "דרך מצותיך") return derechMitzvotechaContents;
+    if (book === "ליקוטי שיחות") {
+      return Array.from({ length: 39 }, (_, i) => `חלק ${bookNumberLabel(i + 1)}`);
+    }
+    const tanya = tanyaContents[book];
+    if (!tanya) return null;
+    const [unit, count, opening] = tanya;
+    const labels = [...opening, ...Array.from({ length: count }, (_, i) => `${unit} ${bookNumberLabel(i + 1)}`)];
+    if (book === IGERET_HAKODESH) {
+      for (let i = 1; i <= 9; i++) labels.push(`קונטרס אחרון — סימן ${bookNumberLabel(i)}`);
+    }
+    return labels;
+  }
+
   function renderBookContents(br, pool, hasMaamarMode) {
     const isTanya = br.b.startsWith("תניא");
     const byMaamar = br.b === HEMSHECH_SAMECH_VOV || br.b === HEMSHECH_AYEN_BEIS;
@@ -1796,28 +1865,37 @@
     const getVolumeOrder = item => byMaamar && !(item.b === HEMSHECH_AYEN_BEIS && item.v.startsWith("סימנים"))
       ? item.mo ?? item.vo
       : item.vo;
-    const volumePool = br.v ? pool.filter(item => bookVolumes(item).includes(br.v)) : pool;
+    const volumePool = br.v ? pool.filter(item => bookVolumes(item).includes(br.v)
+      || (br.b === HEMSHECH_SAMECH_VOV && br.v === 'בסוכות תשבו - ביום השמיני (תרס"ז)'
+        && bookVolumes(item).includes('בסוכות תשבו (תרס"ז)'))) : pool;
     let level = !br.v ? groupBookUnits(pool, bookVolumes, getVolumeOrder) : null;
     if (br.v && !br.sec && !directToLessons) {
       const sections = groupBookUnits(volumePool, bookSections, bookSectionOrder);
       if (sections.labels.length > 1) level = sections;
     }
 
-    renderBookModeTools(!!level && level.labels.length > 6, "סנן בתוכן העניינים...", hasMaamarMode && !isTanya);
+    const printed = br.v ? null : printedBookContents(br.b);
+    renderBookModeTools(!!level && (printed || level.labels).length > 6, "סנן בתוכן העניינים...", hasMaamarMode && !isTanya);
     el.browseStepKicker.textContent = br.b;
     if (level) {
       el.browseStepTitle.textContent = br.v || "תוכן העניינים";
       el.browseStepSub.textContent = `בחר ${br.v ? sectionLabel : volumeLabel} להצגת השיעורים`;
-      const labels = level.labels.filter(label => matchesBookContentsFilter(label, br.stageFilter));
-      const cards = labels.map(label => {
+      const archiveOnly = label => /כללי|ללא ציון|פרקים שונים|כמה פרקים|^כל הפרקים|^שיחות שונות|^שיחות לפי/.test(label);
+      const contents = printed || level.labels.filter(label => !archiveOnly(label));
+      const printedLabels = new Set(printed);
+      const labels = contents.filter(label => matchesBookContentsFilter(label, br.stageFilter));
+      const remainder = level.labels.filter(label => (printed ? !printedLabels.has(label) : archiveOnly(label))
+        && matchesBookContentsFilter(label, br.stageFilter));
+      const supplementary = new Set(remainder);
+      const cards = [...labels, ...remainder].map(label => {
         const entry = level.map.get(label);
-        const groups = entry.gids.size;
-        const tracks = entry.lessonKeys.size;
+        const tracks = entry?.lessonKeys.size || 0;
         return {
           action: br.v ? "pick-sec" : "pick-vol",
           val: label,
           icon: br.v ? "📖" : "📑",
-          badge: `${groups} ${groups === 1 ? "סדרה" : "סדרות"}`,
+          disabled: tracks === 0,
+          supplementary: supplementary.has(label),
           title: label,
           foot: `${tracks} ${tracks === 1 ? "שיעור" : "שיעורים"}`,
         };
@@ -1825,7 +1903,7 @@
       if (!cards.length && br.stageFilter) {
         el.browseStageContent.innerHTML = '<div class="empty-state"><h3>אין התאמה בתוכן העניינים</h3></div>';
       } else {
-        renderStepGrid(cards, { compact: labels.length > 8 });
+        renderStepGrid(cards, { compact: true, contents: true });
       }
       return;
     }

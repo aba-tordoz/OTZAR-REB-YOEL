@@ -112,6 +112,11 @@ try:
         toc_vols = page.locator("#browseStageContent .step-card-title").all_text_contents()
         assert toc_vols.index("החודש הזה") < toc_vols.index("כי עמך מקור חיים") < toc_vols.index("אז ישיר ישראל")
         assert 'המשך החודש הזה (י"ט–כ"ד)' not in toc_vols
+        assert toc_vols[60] == "השלמת הדרוש"
+        assert toc_vols.index("תחילת ההמשך — שיעורים ללא ציון מאמר") > 60
+        missing_maamar = page.locator("[data-step-action='pick-vol'][data-step-val='לולב וערבה']")
+        assert missing_maamar.is_disabled() and "0 שיעורים" in missing_maamar.inner_text()
+        assert page.locator("[data-step-action='pick-vol'][data-step-val='החודש הזה']").is_enabled()
         page.locator("[data-bmode='vol']").click()
         sv_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert (
