@@ -472,11 +472,17 @@
     if (!units.length) units = [volume];
     if (seferHasichos5752Section(it)) units = [...new Set([...units, 'ספר השיחות תשנ"ב'])];
     if (isMaamarim5713Lesson(it)) units = [...units, maamarim5713Volume];
+    const basiLegani = basiLeganiRecording(it);
+    if (basiLegani) units = [...units, basiLegani[0]];
     bookVolumeCache.set(it, units);
     return units;
   }
 
   function bookSections(it, volume = it.v) {
+    if (basiLeganiContents.has(volume)) {
+      const recording = basiLeganiRecording(it);
+      if (recording?.[0] === volume) return [recording[1]];
+    }
     if (volume === maamarim5713Volume && isMaamarim5713Lesson(it)) return ["בשעה שהקדימו"];
     if (volume === 'ספר השיחות תשנ"ב') {
       const section = seferHasichos5752Section(it);
@@ -3815,6 +3821,105 @@
       && item.sec === 'בשעה שהקדימו - תשי"ג';
   }
 
+  // Kehot, Sefer HaMaamarim Basi Legani, vol. I scan p. 7, vol. II scan pp. 5–6.
+  // https://drive.google.com/file/d/1GKQaeEBN7Nf93u4vvLk0i436kY92rAxq/view
+  // https://drive.google.com/file/d/1IoBG-VLIGRE-nQYXKkBgybPHwh8b5R6L/view
+  const basiLeganiRows = [
+    [
+      ["המשך באתי לגני ה׳שי״ת", "א"],
+      ["באתי לגני תשי״א", "כט"],
+      ["באתי לגני תשי״ב", "לז"],
+      ["באתי לגני תשי״ג", "מה"],
+      ["באתי לגני תשי״ד", "נד"],
+      ["באתי לגני תשט״ו", "סג"],
+      ["באתי לגני תשט״ז", "עב"],
+      ["באתי לגני תשי״ז", "פג"],
+      ["באתי לגני תשי״ח (מאמר א׳)", "צד"],
+      ["באתי לגני תשי״ח (מאמר ב׳)", "קב"],
+      ["באתי לגני תשי״ט", "קיג"],
+      ["באתי לגני תש״כ", "קכב"],
+      ["באתי לגני תשכ״א (מאמר א׳)", "קלד"],
+      ["באתי לגני תשכ״א (מאמר ב׳)", "קמב"],
+      ["באתי לגני תשכ״ב", "קנו"],
+      ["באתי לגני תשכ״ג", "קסג"],
+      ["באתי לגני תשכ״ד", "קעג"],
+      ["באתי לגני תשכ״ה", "קפג"],
+      ["באתי לגני תשכ״ו", "קצ"],
+      ["באתי לגני תשכ״ז", "קצח"],
+      ["באתי לגני תשכ״ח", "רח"],
+      ["באתי לגני תשכ״ט", "ריז"],
+      ["באתי לגני תש״ל (מאמר א׳)", "רכד"],
+      ["באתי לגני תש״ל (מאמר ב׳)", "רלג"],
+      ["היושבת בגנים תשי״א", "רמז"],
+      ["היושבת בגנים תשכ״ט", "רנ"],
+      ["צדקת פרזונו תשכ״ד", "רנד"],
+      ["שיחות", "רסג"],
+      ["מכתבים", "שכה"],
+      ["מברקים", "שעא"],
+    ],
+    [
+      ["המשך באתי לגני ה׳שי״ת", "א"],
+      ["באתי לגני תשל״א (מאמר א׳)", "כט"],
+      ["באתי לגני תשל״א (מאמר ב׳)", "לח"],
+      ["באתי לגני תשל״ב", "נב"],
+      ["באתי לגני תשל״ג (מאמר א׳)", "נט"],
+      ["באתי לגני תשל״ג (מאמר ב׳)", "סז"],
+      ["ובני ישראל הלכו ביבשה תשל״ג (המשך)", "עה"],
+      ["בחודש השלישי תשל״ג (המשך)", "פא"],
+      ["באתי לגני תשל״ד (מאמר א׳)", "פו"],
+      ["באתי לגני תשל״ד (מאמר ב׳)", "צד"],
+      ["באתי לגני תשל״ה", "קב"],
+      ["באתי לגני תשל״ו (מאמר א׳)", "קיא"],
+      ["באתי לגני תשל״ו (מאמר ב׳)", "קכא"],
+      ["באתי לגני תשל״ז", "קלא"],
+      ["באתי לגני תשל״ח", "קמט"],
+      ["באתי לגני תשל״ט", "קנה"],
+      ["היושבת בגנים תשל״ט (המשך)", "קסה"],
+      ["באתי לגני תשל״ט (המשך)", "קעב"],
+      ["באתי לגני תש״מ", "קעה"],
+      ["באתי לגני תשמ״א", "קפה"],
+      ["באתי לגני תשמ״ב", "קצב"],
+      ["באתי לגני תשמ״ג", "ר"],
+      ["באתי לגני תשמ״ד", "רט"],
+      ["באתי לגני תשמ״ה", "רטז"],
+      ["ארבעה ראשי שנים הם תשמ״ה (המשך)", "רכב"],
+      ["וישמע יתרו תשמ״ה (המשך)", "רכו"],
+      ["באתי לגני תשמ״ו", "רלא"],
+      ["ויאמר ה׳ אל משה תשמ״ו (המשך)", "רלו"],
+      ["באתי לגני תשמ״ז", "רמב"],
+      ["באתי לגני תשמ״ח", "רנג"],
+      ["היושבת בגנים תשל״ב", "רסא"],
+      ["היושבת בגנים תשל״ה", "רסה"],
+      ["היושבת בגנים תשל״ח", "רסט"],
+      ["באתי לגני תשל״ח — ט״ו בשבט", "ערה"],
+      ["ויהי בעצם היום הזה תשמ״ו", "רפב"],
+      ["באתי לגני תשמ״ח — ש״פ בא", "רפו"],
+      ["משיחת יו״ד שבט תשל״ז", "רצג"],
+      ["מכתב מוצש״ק מבה״ח שבט תשמ״ג", "שב"],
+      ["מכתב בין יו״ד שבט וט״ו בשבט תשמ״ז", "שו"],
+      ["מכתב בין יו״ד שבט וט״ו בשבט תשמ״ז (לילדי ישראל)", "שיד"],
+      ["מברקים ליו״ד שבט", "שטו"],
+    ],
+  ];
+
+  const basiLeganiVolumeA = "ספר המאמרים באתי לגני — חלק א";
+  const basiLeganiVolumeB = "ספר המאמרים באתי לגני — חלק ב";
+  const basiLeganiContents = new Map([
+    [basiLeganiVolumeA, basiLeganiRows[0]],
+    [basiLeganiVolumeB, basiLeganiRows[1]],
+  ]);
+  const basiLeganiRecordings = new Map([
+    ['באתי לגני - תשכ"ד', [basiLeganiVolumeA, "באתי לגני תשכ״ד"]],
+    ['באתי לגני - תשכ"ו', [basiLeganiVolumeA, "באתי לגני תשכ״ו"]],
+    ['באתי לגני - תשמ"ה', [basiLeganiVolumeB, "באתי לגני תשמ״ה"]],
+    ['באתי לגני - תשל"ח', [basiLeganiVolumeB, "באתי לגני תשל״ח — ט״ו בשבט"]],
+  ]);
+
+  function basiLeganiRecording(item) {
+    return item.b === "מאמרים (בלתי מוגה ותורת מנחם)" && item.v === "מאמרים בלתי מוגה"
+      ? basiLeganiRecordings.get(item.sec) : undefined;
+  }
+
   function printedBookVolume(book, volume) {
     if (book === "הדרנים" && volume === 'הדרנים על משניות ויארצייט') return 'הדרנים על הש"ס';
     return volume;
@@ -3850,6 +3955,9 @@
   }
 
   function printedBookContents(book, volume) {
+    if (book === "מאמרים (בלתי מוגה ותורת מנחם)" && basiLeganiContents.has(volume)) {
+      return basiLeganiContents.get(volume).map(([title]) => title);
+    }
     if (book === 'מאמרים (בלתי מוגה ותורת מנחם)' && volume === maamarim5713Volume) {
       return maamarim5713Contents.map(([title]) => title);
     }
@@ -3936,7 +4044,7 @@
           : br.b === "ספרי המאמרים וקונטרסים" ? annualMaamarContents.get(br.v)
           : br.b === "ספר השיחות ורשימות" && br.v === 'ספר השיחות תשמ"ט' ? seferHasichos5749
           : br.b === "קונטרסים" && br.v === 'ספר השיחות תשנ"ב' ? seferHasichos5752
-          : br.b === 'מאמרים (בלתי מוגה ותורת מנחם)' && br.v === maamarim5713Volume ? maamarim5713Contents : null;
+          : br.b === 'מאמרים (בלתי מוגה ותורת מנחם)' ? (br.v === maamarim5713Volume ? maamarim5713Contents : basiLeganiContents.get(br.v)) : null;
         const page = rows?.find(([title]) => title === label)?.[1];
         return page ? `עמ׳ ${page}` : "";
       };

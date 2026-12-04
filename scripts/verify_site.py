@@ -234,6 +234,19 @@ try:
         other = grid.locator("button").filter(has_text="היום הרת עולם")
         assert other.is_disabled() and not other.is_visible()
 
+        for volume, entries in (
+            ("א", (("באתי לגני תשכ״ד", "קעג"), ("באתי לגני תשכ״ו", "קצ"))),
+            ("ב", (("באתי לגני תשמ״ה", "רטז"), ("באתי לגני תשל״ח — ט״ו בשבט", "ערה"))),
+        ):
+            shelf = dict(maamarim_5713, v=f"ספר המאמרים באתי לגני — חלק {volume}")
+            page.goto(f"{url}?{urlencode(shelf)}", wait_until="domcontentloaded")
+            titles = page.locator("#bookContentsGrid .step-card-title")
+            for title, printed_page in entries:
+                card = titles.get_by_text(title, exact=True).locator("xpath=ancestor::button")
+                card.wait_for(timeout=8000)
+                assert card.is_enabled() and f"עמ׳ {printed_page}" in card.inner_text()
+                assert "סדרה" in card.inner_text() or "סדרות" in card.inner_text()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
