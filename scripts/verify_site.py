@@ -247,6 +247,17 @@ try:
                 assert card.is_enabled() and f"עמ׳ {printed_page}" in card.inner_text()
                 assert "סדרה" in card.inner_text() or "סדרות" in card.inner_text()
 
+        shelf_5739 = dict(maamarim_5713, v='ספר המאמרים תשל"ט')
+        page.goto(f"{url}?{urlencode(shelf_5739)}", wait_until="domcontentloaded")
+        grid = page.locator("#bookContentsGrid")
+        ani_ledodi = grid.locator("button").filter(has_text="אני לדודי ודודי לי")
+        ani_ledodi.wait_for(timeout=8000)
+        assert ani_ledodi.is_enabled() and "עמ׳ רכב" in ani_ledodi.inner_text()
+        assert "1 סדרה" in ani_ledodi.inner_text()
+        assert grid.locator("button").count() == 39
+        first_5739 = grid.locator("button").first
+        assert first_5739.is_disabled() and not first_5739.is_visible()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
