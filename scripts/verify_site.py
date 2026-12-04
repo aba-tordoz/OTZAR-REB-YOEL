@@ -102,6 +102,21 @@ try:
         page.reload(wait_until="networkidle", timeout=20000)
         page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
         assert page.url == saved_ls_url
+        assert page.locator('[data-step-action="pick-vol"][data-step-val="חלק ה"] .step-card-count').get_by_text("סדרות", exact=False).count() == 1
+        page.locator('[data-step-action="pick-vol"][data-step-val="חלק ה"]').click()
+        sicha = page.locator('[data-step-action="pick-sec"][data-step-val="לך לך — שיחה ב"]')
+        assert sicha.is_enabled() and "עמ׳ 68" in sicha.inner_text()
+        no_sicha = page.locator('[data-step-action="pick-sec"][data-step-val="לך לך — שיחה א"]')
+        assert no_sicha.is_disabled() and not no_sicha.is_visible()
+        page.get_by_role("button", name="הצג פריטים ללא שיעורים").click()
+        assert no_sicha.is_visible()
+        page.get_by_role("button", name="הסתר פריטים ללא שיעורים").click()
+        sicha.click()
+        assert page.locator('#browseStageContent [data-action="play-audio"]').count() >= 1
+        page.locator(".crumb-btn[data-crumb='book']").click()
+        page.locator('[data-step-action="pick-vol"]').filter(has_text='חלק ל"ט').click()
+        late_sicha = page.locator('[data-step-action="pick-sec"][data-step-val="הוספות — ביאורים לאגרת התשובה (ב)"]')
+        assert late_sicha.is_enabled() and "עמ׳ 128" in late_sicha.inner_text()
 
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
