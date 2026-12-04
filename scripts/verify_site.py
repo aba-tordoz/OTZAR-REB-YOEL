@@ -193,6 +193,14 @@ try:
         uncovered_hadran = page.locator("#bookContentsGrid button").filter(has_text='הדרן על מסכתות בני"ך')
         assert uncovered_hadran.is_disabled() and not uncovered_hadran.is_visible()
 
+        sichos_5749 = dict(hadranim, b="ספר השיחות ורשימות", v='ספר השיחות תשמ"ט')
+        page.goto(f"{url}?{urlencode(sichos_5749)}", wait_until="domcontentloaded")
+        nitzavim = page.locator("#bookContentsGrid button").filter(has_text="ש״פ נצו״י, כ״ג אלול")
+        nitzavim.wait_for(timeout=8000)
+        assert nitzavim.is_enabled() and "עמ׳ 703" in nitzavim.inner_text() and "1 סדרה" in nitzavim.inner_text()
+        beracha = page.locator("#bookContentsGrid button").filter(has_text="ברכה, ערב ראש השנה")
+        assert beracha.is_disabled() and not beracha.is_visible()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
