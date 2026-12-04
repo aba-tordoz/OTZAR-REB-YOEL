@@ -149,6 +149,23 @@ try:
         summer_maamar.wait_for(timeout=8000)
         assert summer_maamar.is_enabled() and "עמ׳ 30" in summer_maamar.inner_text()
 
+        adar_toc = dict(rayatz_toc, v='ספר המאמרים תש"י')
+        page.goto(f"{url}?{urlencode(adar_toc)}", wait_until="domcontentloaded")
+        purim_maamar = page.locator('#bookContentsGrid [data-step-val="ג. ולבאר בעומק יותר"]')
+        purim_maamar.wait_for(timeout=8000)
+        assert purim_maamar.is_enabled() and "עמ׳ 131" in purim_maamar.inner_text()
+        tarand_toc = dict(rashab_toc, v='ספר המאמרים תרנ"ד')
+        page.goto(f"{url}?{urlencode(tarand_toc)}", wait_until="domcontentloaded")
+        hachodesh = page.locator('#bookContentsGrid [data-step-val="החדש הזה לכם"]')
+        hachodesh.wait_for(timeout=8000)
+        assert hachodesh.is_enabled() and "עמ׳ 131" in hachodesh.inner_text()
+
+        ateret_toc = dict(rashab_toc, v='ספר המאמרים עטר"ת')
+        page.goto(f"{url}?{urlencode(ateret_toc)}", wait_until="domcontentloaded")
+        vayarech = page.locator('#bookContentsGrid [data-step-val="וירח הוי׳ את ריח"]')
+        vayarech.wait_for(timeout=8000)
+        assert vayarech.is_enabled() and "עמ׳ 46" in vayarech.inner_text()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
