@@ -116,6 +116,7 @@ try:
         assert toc_vols.index("תחילת ההמשך — שיעורים ללא ציון מאמר") > 60
         missing_maamar = page.locator("[data-step-action='pick-vol'][data-step-val='לולב וערבה']")
         assert missing_maamar.is_disabled() and "0 שיעורים" in missing_maamar.inner_text()
+        assert "0 סדרות" in missing_maamar.inner_text()
         assert page.locator("[data-step-action='pick-vol'][data-step-val='החודש הזה']").is_enabled()
         page.locator("[data-bmode='vol']").click()
         sv_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
@@ -218,7 +219,9 @@ try:
         page.goto(f"{url}?{urlencode(ayen)}", wait_until="domcontentloaded")
         vols.first.wait_for()
         labels = vols.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
-        assert labels.index('סימן מ"ט') < labels.index('סימן פ"ח') < labels.index("מצה זו")
+        assert labels[0].startswith("בשעה שהקדימו ישראל נעשה")
+        assert labels.index("מצה זו") < labels.index("המשך בכתב, שלא נאמר")
+        assert labels.index("המשך בכתב, שלא נאמר") < labels.index('סימן מ"ט') < labels.index('סימן פ"ח')
         assert 'סימן שפ"ד' in labels and 'סימן שצ"ט' in labels
         assert 'סימנים שפ"ד–שצ"ט' not in labels
         siman = json.dumps('סימן שצ"ט', ensure_ascii=False)
