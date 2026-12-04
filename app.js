@@ -3730,6 +3730,11 @@
   }
 
   function printedSection(book, label, volume) {
+    if (book === "ספר השיחות ורשימות" && volume === "רשימות" && label) {
+      const booklet = /^(?:קונטרס רשימות — )?חוברת\s+([^\s]+)$/.exec(label);
+      const number = booklet && bookUnitNumber(booklet[1]);
+      if (number >= 1 && number <= 189) return `חוברת ${bookNumberLabel(number)}`;
+    }
     if (book === "ספר השיחות ורשימות" && volume === 'ספר השיחות תשמ"ט' && label === "נצבים") {
       return "ש״פ נצו״י, כ״ג אלול";
     }
@@ -3743,6 +3748,14 @@
   }
 
   function printedBookContents(book, volume) {
+    if (book === "ספר השיחות ורשימות" && volume === "רשימות") {
+      // Original booklet sequence, with the unnumbered insert after booklet 7.
+      // https://he.chabad.org/library/article_cdo/aid/2988653
+      // https://he.chabad.org/library/article_cdo/aid/6339756
+      const booklets = Array.from({ length: 189 }, (_, i) => `חוברת ${bookNumberLabel(i + 1)}`);
+      booklets.splice(7, 0, 'רשימת שמחת בית השואבה תרצ"ב');
+      return booklets;
+    }
     if (book === "ספר השיחות ורשימות" && volume === 'ספר השיחות תשמ"ט') {
       return seferHasichos5749.map(([title]) => title);
     }

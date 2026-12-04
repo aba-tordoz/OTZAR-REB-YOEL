@@ -201,6 +201,19 @@ try:
         beracha = page.locator("#bookContentsGrid button").filter(has_text="ברכה, ערב ראש השנה")
         assert beracha.is_disabled() and not beracha.is_visible()
 
+        reshimot = dict(sichos_5749, v="רשימות")
+        page.goto(f"{url}?{urlencode(reshimot)}", wait_until="domcontentloaded")
+        titles = page.locator("#bookContentsGrid .step-card-title")
+        titles.get_by_text("חוברת ג", exact=True).wait_for(timeout=8000)
+        for title in ("חוברת ב", "חוברת ג", 'חוברת ל"ו'):
+            card = titles.get_by_text(title, exact=True).locator("xpath=ancestor::button")
+            assert card.is_enabled() and "סדרה" in card.inner_text()
+        published = titles.all_text_contents()
+        assert published[:3] == ["חוברת א", "חוברת ב", "חוברת ג"]
+        assert "שמחת בית השואבה" in published[7] and published[-1] == "חנוכה"
+        missing = titles.get_by_text("חוברת א", exact=True).locator("xpath=ancestor::button")
+        assert missing.is_disabled() and not missing.is_visible()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
