@@ -113,6 +113,9 @@ try:
         assert toc_vols.index("החודש הזה") < toc_vols.index("כי עמך מקור חיים") < toc_vols.index("אז ישיר ישראל")
         assert 'המשך החודש הזה (י"ט–כ"ד)' not in toc_vols
         assert toc_vols[60] == "השלמת הדרוש"
+        printed_numbers = page.locator("#browseStageContent .contents-number").all_text_contents()
+        assert len(printed_numbers) == 61
+        assert printed_numbers[:2] == ["א.", "ב."] and printed_numbers[-1] == "סא."
         assert toc_vols.index("תחילת ההמשך — שיעורים ללא ציון מאמר") > 60
         missing_maamar = page.locator("[data-step-action='pick-vol'][data-step-val='לולב וערבה']")
         assert not missing_maamar.is_visible()
@@ -254,6 +257,7 @@ try:
         vols.first.wait_for(state="attached")
         labels = vols.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
         assert labels[0].startswith("בשעה שהקדימו ישראל נעשה")
+        assert page.locator("#browseStageContent .contents-number").count() == 56
         assert labels.index("מצה זו") < labels.index("המשך בכתב, שלא נאמר")
         assert labels.index("המשך בכתב, שלא נאמר") < labels.index('סימן מ"ט') < labels.index('סימן פ"ח')
         assert 'סימן שפ"ד' in labels and 'סימן שצ"ט' in labels

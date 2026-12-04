@@ -1262,7 +1262,7 @@
       ${c.supplementary && !cards[i - 1]?.supplementary ? '<h3 class="contents-supplement">הקלטות נוספות בארכיון</h3>' : ""}
       <button type="button" class="step-card" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}"${c.disabled ? " disabled" : ""}>
         <span class="step-card-body">
-          <span class="step-card-title">${escHtml(c.title)}</span>
+          ${c.printedNumber ? `<span class="contents-numbered-title"><span class="contents-number">${escHtml(c.printedNumber)}.</span><span class="step-card-title">${escHtml(c.title)}</span></span>` : `<span class="step-card-title">${escHtml(c.title)}</span>`}
           ${c.sub ? `<span class="step-card-sub">${escHtml(c.sub)}</span>` : ""}
           ${c.desc ? `<span class="step-card-desc">${escHtml(c.desc)}</span>` : ""}
           <span class="step-card-count">${escHtml(c.badge || "")}${!home && c.foot ? `${c.badge ? " · " : ""}<span class="step-card-foot"><span>${escHtml(c.foot)}</span></span>` : ""}</span>
@@ -2464,10 +2464,13 @@
       const remainder = level.labels.filter(label => (printed ? !printedLabels.has(label) : archiveOnly(label))
         && matchesBookContentsFilter(label, br.stageFilter));
       const supplementary = new Set(remainder);
+      const numberedCount = br.b === HEMSHECH_SAMECH_VOV ? samechVovContents.length
+        : br.b === HEMSHECH_AYEN_BEIS ? 56 : 0;
       const cards = [...labels, ...remainder].map(label => {
         const entry = level.map.get(label);
         const tracks = entry?.lessonKeys.size || 0;
         const series = entry?.gids.size || 0;
+        const printedPosition = (printed?.indexOf(label) ?? -1) + 1;
         return {
           action: br.v ? "pick-sec" : "pick-vol",
           val: label,
@@ -2475,6 +2478,8 @@
           disabled: tracks === 0 && !(!br.v && printedBookContents(br.b, label)),
           badge: `${series} ${series === 1 ? "סדרה" : "סדרות"}`,
           supplementary: supplementary.has(label),
+          printedNumber: printedPosition > 0 && printedPosition <= numberedCount
+            ? bookNumberLabel(printedPosition).replace(/"/g, "") : "",
           title: label,
           foot: `${tracks} ${tracks === 1 ? "שיעור" : "שיעורים"}`,
         };
