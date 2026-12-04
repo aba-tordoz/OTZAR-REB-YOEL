@@ -214,6 +214,17 @@ try:
         missing = titles.get_by_text("חוברת א", exact=True).locator("xpath=ancestor::button")
         assert missing.is_disabled() and not missing.is_visible()
 
+        sichos_5752 = dict(sichos_5749, b="קונטרסים", v='ספר השיחות תשנ"ב')
+        page.goto(f"{url}?{urlencode(sichos_5752)}", wait_until="domcontentloaded")
+        grid = page.locator("#bookContentsGrid")
+        halachos = grid.locator("button").filter(has_text="שאינן בטלין לעולם")
+        halachos.wait_for(timeout=8000)
+        assert halachos.is_enabled() and "עמ׳ 27" in halachos.inner_text() and "1 סדרה" in halachos.inner_text()
+        rabbeinu = grid.locator("button").filter(has_text="מקדש מעט זה בית רבינו שבבבל")
+        assert rabbeinu.is_enabled() and "עמ׳ 465" in rabbeinu.inner_text() and "סדר" in rabbeinu.inner_text(), rabbeinu.inner_text()
+        other = grid.locator("button").filter(has_text="חמשה עשר בשבט")
+        assert other.is_disabled() and not other.is_visible()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
