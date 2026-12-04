@@ -127,6 +127,17 @@ try:
         late_sicha = page.locator('[data-step-action="pick-sec"][data-step-val="הוספות — ביאורים לאגרת התשובה (ב)"]')
         assert late_sicha.is_enabled() and "עמ׳ 128" in late_sicha.inner_text()
 
+        # Annual maamarim use the printed index while preserving source recordings.
+        rayatz_toc = dict(cat="ספרים", r='כ"ק אדמו"ר מוהריי"צ', b="ספרי המאמרים וקונטרסים", bm="toc", v='ספר המאמרים תש"ח')
+        page.goto(f"{url}?{urlencode(rayatz_toc)}", wait_until="domcontentloaded")
+        oloh = page.locator('#bookContentsGrid [data-step-val="עלה אלקים בתרועה"]')
+        oloh.wait_for()
+        assert "עמ׳ 3" in oloh.inner_text() and oloh.is_enabled()
+        print_only = page.locator('#bookContentsGrid [data-step-val="תודיעני אורח חיים"]')
+        assert print_only.is_disabled() and not print_only.is_visible()
+        oloh.click()
+        assert page.locator('#browseStageContent [data-action="play-drive"]').count() >= 1
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
