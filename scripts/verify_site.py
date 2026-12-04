@@ -166,6 +166,13 @@ try:
         vayarech.wait_for(timeout=8000)
         assert vayarech.is_enabled() and "עמ׳ 46" in vayarech.inner_text()
 
+        tarashei_toc = dict(rashab_toc, v='ספר המאמרים תרס"ה')
+        page.goto(f"{url}?{urlencode(tarashei_toc)}", wait_until="domcontentloaded")
+        vekhol = page.locator('#bookContentsGrid [data-step-val="וכל העם רואים"]')
+        vekhol.wait_for(timeout=8000)
+        assert vekhol.is_enabled() and "עמ׳ 235" in vekhol.inner_text()
+        assert "סדרות" in vekhol.inner_text()
+
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
