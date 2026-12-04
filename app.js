@@ -468,7 +468,7 @@
     const section = it.sec || it.t;
     units = it.b === "קונטרסים" ? numberedBookUnits(section, sectionLabels) : [];
     if (!units.length) units = it.mas || [it.ma || section];
-    units = units.map(label => printedSection(it.b, label));
+    units = units.map(label => printedSection(it.b, label, it.v));
     bookSectionCache.set(it, units);
     return units;
   }
@@ -2408,22 +2408,100 @@
     ["להבין הטעם", "להבין הטעם למה שהאתדל\"ע הבאה אחר האתדל\"ת וכו'"],
   ]);
 
-  function printedSection(book, label) {
+  // Kehot, Sefer HaMaamarim Melukat, volumes I–VI, printed indices:
+  // https://drive.google.com/drive/folders/13MibmVmhHbZ4dBwrbLfXYfBulh8UrDvI
+  const melukatVolumes = Array.from({ length: 6 }, (_, i) => `מלוקט (מהדורת קה"ת) — חלק ${bookNumberLabel(i + 1)}'`);
+  const melukatContents = [
+    [
+      'באתי לגני (תשי"א)', 'היושבת בגנים (תשי"א)', 'באתי לגני (תשי"ב)', 'באתי לגני (תשי"ג)',
+      'הערות לבאתי לגני (תשי"ג)', "לכה דודי", 'מים רבים (תשי"ז)', 'באתי לגני (תשי"ט)', "כי תשא",
+      'כנשר יעיר קנו (תשכ"ט)', "להבין ענין כתיבת ספר תורה", "הללו את ה׳", "מחר חודש", "איכה",
+      "וידבר אלקים אל משה", "אך בגורל", "ציון במשפט תפדה (א)", "ציון במשפט תפדה (ב)",
+      'שובה ישראל (תשל"ו)', 'בסוכות תשבו (תשל"ו)', "נתת ליראיך", "וה׳ אמר המכסה",
+      'באתי לגני (תשל"ז)', "הנני ממטיר לכם", 'בסוכות תשבו (תשל"ח)', "להבין ענין שמחת תורה",
+      "בראשית ברא אלקים", "מים רבים (תשל״ח)", "ויאמר ה׳ אל אברם", 'ואברהם זקן (תשל"ח)',
+      "יהודה אתה", "ואלה המשפטים", "וקבל היהודים", 'אתם נצבים (תשל"ט)', "וביום שמחתכם",
+      'שובה ישראל (תש"מ)', 'בסוכות תשבו (תש"מ)', "ביום השמיני עצרת", 'באתי לגני (תש"מ)',
+      'פדה בשלום (תשמ"א)', 'כנשר יעיר קנו (תשמ"ב)', 'אתה אחד (תשמ"ב)', "יום טוב של ראש השנה",
+      "אדון עולם", "וחג האסיף", 'ואברהם זקן (תשמ"ו)', "אתה הראת", "אני לדודי",
+      "אלה מסעי", "הללוי׳", "ושמתי כדכד", 'אתם נצבים (תשט"ז)', 'כנשר יעיר קנו (תשכ"ב)',
+      'פדה בשלום (תשכ"ו)', 'שיחה בביאור פדה בשלום (תשכ"ו)', "וישב יעקב", "הפך ים ליבשה",
+      'פדה בשלום (תשל"א)', 'וידבר אלקים (תשל"א)', 'אתה אחד (תשל"ב)',
+    ],
+    [
+      'פדה בשלום (תשל"ח)', "ת״ר מצות נר חנוכה", "מצותה משתשקע החמה", "כימי צאתך מארץ מצרים",
+      'ונחה עליו (תשכ"ה)', "ה׳ לי בעוזרי", "והיה עקב", "שמח תשמח", "את ה׳ האמרת", "זה היום",
+      "שיר המעלות", "בסוכות תשבו", "ביום השמיני שלח", "ויהיו חיי שרה", "ושבתי בשלום",
+      'פדה בשלום (תשמ"א)', "וכל בניך", "שלום רב", "ברוך שעשה נסים", "ועבדי דוד", "היושבת בגנים",
+      'באתי לגני (תשכ"ח)', 'באתי לגני (תשמ"ח)', "בלילה ההוא", "בלע המות", "החודש הזה",
+      'ונחה עליו (תשי"ד)', "להבין ענין רשב״י", "וישלח יהושע", "ציון במשפט", "ועתה ישראל",
+    ],
+    [
+      "זה היום תחלת מעשיך", "שובה ישראל", "פדה בשלום", "להבין ענין תחיית המתים", 'באתי לגני (תשכ"ט)',
+      'באתי לגני (תשל"ח)', "וקבל היהודים", "החודש הזה", "אשה כי תזריע", "ביום עשתי עשר יום",
+      "מצה זו", "כימי צאתך מארץ מצרים", "והחרים", "השמים כסאי", "להבין ענין פסח שני", "פתח רבי שמעון",
+      "וידבר אלקים את כל הדברים האלה", "אנכי ה׳ אלקיך", "בהעלותך את הנרות", "ועתה יגדל נא",
+      "השם נפשנו בחיים", "זה היום עשה ה׳", "וחזקת והיית לאיש", "ציון במשפט תפדה",
+      "לא היו ימים טובים לישראל כחמשה עשר באב", "ועתה ישראל", "אני לדודי ודודי לי", "קומי אורי",
+      "לך אמר לבי", "יום טוב של ראש השנה",
+    ],
+    [
+      "שובה ישראל (ו׳ תשרי תשל״ז)", "שובה ישראל (שבת תשובה תשל״ז)", "ולקחתם לכם", "אתה הראת לדעת",
+      "ואשה אחת", "ואברהם זקן", "ויתן לך האלקים", "אתה אחד", "אשר ברא ששון ושמחה",
+      "אמר ר׳ אושעיא כו׳ צדקת פרזונו", "ואתה ברחמיך הרבים", "ביום השמיני", "ויגש אליו יהודה",
+      "הבאים ישרש יעקב", "באתי לגני", "בחודש השלישי (ט״ו בשבט)", "הדרן על סדר הלימוד ליארצייט",
+      "כל ישראל יש להם חלק לעולם הבא", "בלילה ההוא", "החודש הזה לכם", "ויקרא אל משה", "כי ישאלך בנך",
+      "כימי צאתך", "גן נעול אחותי כלה", "ונקדשתי בתוך בני ישראל", "שיר המעלות לדוד הנה מה טוב",
+      "בחודש השלישי (ר״ח סיון)", "וידבר אלקים את כל הדברים האלה", "רני ושמחי בת ציון", "הנה פרח מטה אהרן",
+      "יהי ה׳ אלקינו עמנו", "עשרה שיושבין ועוסקים בתורה (י״ג תמוז)", 'עשרה שיושבין ועוסקים בתורה (תשמ"ב)',
+      "גדול יהי׳ כבוד הבית הזה", "לא היו ימים טובים לישראל כחמשה עשר באב", "ויענך וירעיבך ויאכילך",
+      "אני לדודי ודודי לי", "השקיפה ממעון קדשך", "על שלשה דברים העולם עומד",
+    ],
+    [
+      "יבחר לנו את נחלתינו", "וכל אדם לא יהי׳ באוהל מועד", "בסוכות תשבו", "תורה צוה לנו משה",
+      "אלה תולדות נח", "ויהיו חיי שרה (כ׳ מרחשון)", 'ויהיו חיי שרה (תנש"א)', "ויזרע יצחק", "פדה בשלום",
+      "מרגלא בפומי׳ דרבא", "פתח אליהו", "ברוך שעשה נסים", "ויגש אליו יהודה", "וארא אל אברהם",
+      "באתי לגני", "ארבעה ראשי שנים הם", "כי תשא", "על כן קראו לימים האלה פורים", "אלה פקודי",
+      "ביום השני הקריב", "תפלה למשה", "אשרי תבחר ותקרב", "ויאמר גו׳ מחר חודש",
+      "דבר אל כל עדת בני ישראל קדושים תהיו", "גל עיני ואביטה נפלאות מתורתך",
+      "בשעה שעלה משה למרום", "בהעלותך את הנרות", "כימי צאתך מארץ מצרים אראנו נפלאות",
+      "וידבר גו׳ זאת חוקת התורה", "קץ שם לחושך", "ועתה ישראל",
+    ],
+    [
+      "והיה ביום ההוא יתקע בשופר גדול", "ויהיו חיי שרה", "ויאמר לו יהונתן מחר חודש",
+      'פדה בשלום (תשכ"ב)', 'פדה בשלום (תשכ"ו)', "משיחות ש״פ וישב ומקץ תשכ״ו",
+      "להבין ענין נרות חנוכה", "ודוד עבדי נשיא להם לעולם", "באתי לגני", "ואלה המשפטים",
+      "הדרן על מסכתות ברכות ומועד קטן", "ואתה תצוה",
+    ],
+  ];
+
+  function melukatSection(volume, label) {
+    const entries = melukatContents[melukatVolumes.indexOf(volume)];
+    if (!entries || entries.includes(label)) return label;
+    const normalized = normSearchText(label);
+    const fullMatches = entries.filter(entry => normSearchText(entry) === normalized);
+    if (fullMatches.length === 1) return fullMatches[0];
+    const baseTitle = text => normSearchText(text.replace(/(?:\s*[-–—]\s*|\s+|\s*\()תש[א-ת"'״׳]{1,6}\)?$/, ""));
+    const title = baseTitle(label);
+    const titleMatches = entries.filter(entry => baseTitle(entry) === title);
+    return titleMatches.length === 1 && !/\(.+\)$/.test(titleMatches[0]) ? titleMatches[0] : label;
+  }
+
+  function printedSection(book, label, volume) {
     if (book === "תורה אור") return torahOrAliases.get(label) || label;
     if (book === "לקוטי תורה") return likuteiTorahAliases.get(label) || label;
+    if (book === "ספר המאמרים מלוקט") return melukatSection(volume, label);
     return label;
   }
 
   function printedBookContents(book, volume) {
+    if (book === "ספר המאמרים מלוקט") return volume ? melukatContents[melukatVolumes.indexOf(volume)] || null : melukatVolumes;
     const chapters = book === "תורה אור" ? torahOrContents : book === "לקוטי תורה" ? likuteiTorahContents : null;
     if (chapters) return volume ? chapters[volume] || null : Object.keys(chapters);
     if (volume) return null;
     if (book === HEMSHECH_SAMECH_VOV) return samechVovContents;
     if (book === HEMSHECH_AYEN_BEIS) return ayenBeisContents;
     if (book === "דרך מצותיך") return derechMitzvotechaContents;
-    if (book === "ספר המאמרים מלוקט") {
-      return Array.from({ length: 6 }, (_, i) => `מלוקט (מהדורת קה"ת) — חלק ${bookNumberLabel(i + 1)}'`);
-    }
     if (book === "ליקוטי שיחות") {
       return Array.from({ length: 39 }, (_, i) => `חלק ${bookNumberLabel(i + 1)}`);
     }
@@ -2496,7 +2574,7 @@
       return;
     }
 
-    const selectedSection = printedSection(br.b, br.sec);
+    const selectedSection = printedSection(br.b, br.sec, br.v);
     const tracks = br.sec ? volumePool.filter(item => bookSections(item).includes(selectedSection)) : volumePool;
     // Scope playback to the visible lessons while keeping each recording's original ID and order.
     const scope = JSON.stringify(["toc", br.b, br.v, br.sec]);
@@ -3031,7 +3109,7 @@
   function matchesCatalogBookUnit(item, label, key, toc) {
     if (!toc) return item[key === "vol" ? "v" : "sec"] === label;
     if (key === "vol") return bookVolumes(item).includes(label);
-    return bookSections(item).includes(printedSection(item.b, label));
+    return bookSections(item).includes(printedSection(item.b, label, item.v));
   }
 
   function renderSidebarFacets() {

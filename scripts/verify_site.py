@@ -181,6 +181,14 @@ try:
         assert mlk_vols == [f"מלוקט {letter}׳" for letter in "אבגדהו"]
         page.get_by_role("button", name="מלוקט א׳", exact=False).click()
         page.wait_for_selector("#browseStageContent [data-step-action='pick-sec']", timeout=8000)
+        melukat_initial = page.locator('#bookContentsGrid [data-step-action="pick-sec"]').first
+        assert 'באתי לגני' in melukat_initial.inner_text() and 'תשי"א' in melukat_initial.inner_text()
+        assert melukat_initial.is_enabled()
+        no_melukat_lesson = page.locator('#bookContentsGrid [data-step-action="pick-sec"]').filter(has_text="אך בגורל").first
+        assert no_melukat_lesson.is_disabled() and not no_melukat_lesson.is_visible()
+        page.get_by_role("button", name="הצג פריטים ללא שיעורים").click()
+        assert no_melukat_lesson.is_visible()
+        page.get_by_role("button", name="הסתר פריטים ללא שיעורים").click()
         page.locator(".crumb-btn[data-crumb='book']").click()
         page.locator("[data-bmode='maamar']").click()
         page.wait_for_timeout(150)
