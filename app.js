@@ -4581,7 +4581,7 @@
       if (printed || sections.labels.length > 1) level = sections;
     }
 
-    renderBookModeTools(!!level && (printed || level.labels).length > 6, "סנן בתוכן העניינים...", hasMaamarMode && !isTanya);
+    renderBookModeTools(!!level && (printed || level.labels).length > 6, "סנן ברשימה זו...", hasMaamarMode && !isTanya);
     el.browseStepKicker.textContent = br.b;
     if (level) {
       let unfilteredLevel = null;
@@ -4601,7 +4601,7 @@
         }
       }
 
-      el.browseStepTitle.textContent = br.v || "תוכן העניינים";
+      el.browseStepTitle.textContent = br.v || "לפי מאמרים";
       el.browseStepSub.textContent = `בחר ${br.v ? sectionLabel : volumeLabel} להצגת השיעורים`;
       const archiveOnly = label => /כללי|ללא ציון|פרקים שונים|כמה פרקים|^כל הפרקים|^שיחות שונות|^שיחות לפי/.test(label);
       const contents = printed || level.labels.filter(label => !archiveOnly(label));
@@ -4717,20 +4717,24 @@
     renderSeriesList(el.browseStageContent, groups, { openAll: isTanya || exactGroups.length <= 12, hidePath: true, showRange: br.b === HEMSHECH_AYEN_BEIS });
   }
 
-  function renderBookModeTools(showFilter, placeholder, hasMaamarMode) {
+  function renderBookModeTools(showFilter, placeholder) {
     const br = state.browse;
     const isTanya = br.b.startsWith("תניא");
-    const mode = br.tanyaMode === "cycle" && isTanya ? "cycle" : br.bookMode;
+    const mode = isTanya
+      ? (br.tanyaMode === "cycle" || br.bookMode === "vol" ? "cycle" : "toc")
+      : (br.bookMode === "toc" ? "toc" : "vol");
     const options = [];
-    if (br.cat === "ספרים") options.push({ value: "toc", label: "תוכן העניינים", attr: "data-bmode" });
-    options.push({ value: "vol", label: br.cat === "ספרים" ? "לפי קבוצות ההקלטה" : "לפי חלקים / חבילות", attr: "data-bmode" });
-    if (isTanya) options.push({ value: "cycle", label: "לפי סדרה שלמה", attr: "data-tmode" });
-    if (hasMaamarMode) options.push({ value: "maamar", label: "לפי מאמר (מחולק לפי סדרות)", attr: "data-bmode" });
+    if (br.cat === "ספרים") options.push({ value: "toc", label: "לפי מאמרים", attr: "data-bmode" });
+    options.push(
+      isTanya
+        ? { value: "cycle", label: "לפי סדרת שיעורים", attr: "data-tmode" }
+        : { value: "vol", label: "לפי סדרת שיעורים", attr: "data-bmode" }
+    );
     const activeOpt = options.find((o) => o.value === mode) || options[0];
     el.browseStepTools.innerHTML = `
       <div class="browse-view-menu" id="browseViewMenu">
         <button type="button" class="mobile-strip-toggle browse-view-menu-btn" id="browseViewMenuBtn" aria-expanded="false" aria-haspopup="true" aria-controls="browseViewMenuPanel">
-          <span>תצוגה: ${escHtml(activeOpt?.label || "תוכן העניינים")}</span>
+          <span>תצוגה: ${escHtml(activeOpt?.label || "לפי מאמרים")}</span>
           <span class="toggle-chev" aria-hidden="true">▾</span>
         </button>
         <div class="browse-view-menu-panel" id="browseViewMenuPanel" role="group" aria-label="אופן התצוגה">

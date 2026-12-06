@@ -354,6 +354,7 @@ try:
         torah_or.locator("#browseStageContent .series-card").first.wait_for()
         torah_or.close()
         page.locator("#browseViewMenuBtn").click()
+        assert page.locator("#browseViewMenuPanel button").all_inner_texts() == ["לפי מאמרים", "לפי סדרת שיעורים"]
         page.locator("[data-bmode='vol']").click()
         sv_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert (
@@ -367,8 +368,8 @@ try:
             < sv_vols.index("קדש ישראל לה' - תרס\"ח")
             < sv_vols.index('היושבת בגנים - תרס"ז')
         )
-        page.locator("#browseViewMenuBtn").click()
-        page.locator("[data-bmode='maamar']").click()
+        # Legacy bm=maamar URL still works while the UI exposes only the 2 clear options
+        page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='maamar'))}", wait_until="domcontentloaded")
         page.wait_for_timeout(150)
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 25
 
@@ -402,8 +403,8 @@ try:
         assert page.locator('#browseStageContent [data-action="play-audio"]').count() >= 2
         assert page.locator('#browseStageContent [data-action="play-drive"]').count() == 0
         page.locator(".crumb-btn[data-crumb='book']").click()
-        page.locator("#browseViewMenuBtn").click()
-        page.locator("[data-bmode='maamar']").click()
+        assert page.locator("#browseViewMenuPanel button").all_text_contents() == ["לפי מאמרים", "לפי סדרת שיעורים"]
+        page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר', b='ספר המאמרים מלוקט', bm='maamar'))}", wait_until="domcontentloaded")
         page.wait_for_timeout(150)
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 180 and "bm=maamar" in page.url
 
@@ -461,8 +462,9 @@ try:
         assert catalog_summary and "לא נמצאו" not in catalog_summary
         page.goto(f"{url}?{urlencode(dict(tanya, v='פרקים ד–ח'))}", wait_until="domcontentloaded")
         page.locator(recording).wait_for()
-        assert page.locator("[data-bmode='vol']").get_attribute("aria-pressed") == "true"
         page.locator("#browseViewMenuBtn").click()
+        assert page.locator("#browseViewMenuPanel button").all_inner_texts() == ["לפי מאמרים", "לפי סדרת שיעורים"]
+        assert page.locator("[data-tmode='cycle']").get_attribute("aria-pressed") == "true"
         page.locator("[data-tmode='cycle']").click()
         assert page.locator("[data-step-action='pick-ts']").count() > 0
         page.locator("#browseViewMenuBtn").click()
