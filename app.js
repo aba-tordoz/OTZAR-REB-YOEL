@@ -1799,7 +1799,6 @@
             <span class="step-card-title">${escHtml(c.title)}</span>
             <span class="step-card-count">${escHtml(c.badge || "")}${c.foot ? `${c.badge ? " · " : ""}<span class="step-card-foot"><span>${escHtml(c.foot)}</span></span>` : ""}</span>
           </span>
-          <span class="step-card-arrow" aria-hidden="true">←</span>
         </button>
         ${c.bookLinks?.length ? `
           <div class="rebbe-book-links" role="group" aria-label="ספרי ${escHtml(c.title)}">
@@ -1811,7 +1810,10 @@
                       data-step-val="${escHtml(bl.val)}"
                       title="${escHtml(`${bl.cnt.toLocaleString("he-IL")} ${bl.action === "jump-chazaros" ? "הקלטות" : "שיעורים"}`)}">
                 <span class="rebbe-book-name">${escHtml(bl.label)}</span>
-                <span class="rebbe-book-cnt">${bl.cnt.toLocaleString("he-IL")}</span>
+                <span class="rebbe-book-meta">
+                  <span class="rebbe-book-cnt">${bl.cnt.toLocaleString("he-IL")}</span>
+                  <span class="rebbe-book-arrow" aria-hidden="true">←</span>
+                </span>
               </button>
             `).join("")}
           </div>
