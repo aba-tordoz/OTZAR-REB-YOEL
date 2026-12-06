@@ -4833,14 +4833,8 @@
     );
     const activeOpt = options.find((o) => o.value === mode) || options[0];
     el.browseStepTools.innerHTML = `
-      <div class="browse-view-menu" id="browseViewMenu">
-        <button type="button" class="mobile-strip-toggle browse-view-menu-btn" id="browseViewMenuBtn" aria-expanded="false" aria-haspopup="true" aria-controls="browseViewMenuPanel">
-          <span>תצוגה: ${escHtml(activeOpt?.label || tocLabel)}</span>
-          <span class="toggle-chev" aria-hidden="true">▾</span>
-        </button>
-        <div class="browse-view-menu-panel" id="browseViewMenuPanel" role="group" aria-label="אופן התצוגה">
-          ${options.map((o) => `<button type="button" class="tm-btn ${mode === o.value ? "active" : ""}" aria-pressed="${mode === o.value}" ${o.attr}="${o.value}">${escHtml(o.label)}</button>`).join("")}
-        </div>
+      <div class="tanya-mode-switch" id="browseViewMenuPanel" role="group" aria-label="אופן התצוגה">
+        ${options.map((o) => `<button type="button" class="tm-btn ${mode === o.value ? "active" : ""}" aria-pressed="${mode === o.value}" ${o.attr}="${o.value}">${escHtml(o.label)}</button>`).join("")}
       </div>`;
     if (showFilter) attachStageFilterInput(placeholder);
   }
@@ -6853,11 +6847,6 @@
         el.browseTopbar.classList.remove("open");
         el.browseFiltersToggleBtn.setAttribute("aria-expanded", "false");
       }
-      const openViewMenu = el.browseStepTools?.querySelector("#browseViewMenu.open");
-      if (openViewMenu && !openViewMenu.contains(e.target)) {
-        openViewMenu.classList.remove("open");
-        openViewMenu.querySelector("#browseViewMenuBtn")?.setAttribute("aria-expanded", "false");
-      }
       if (el.mainNav?.classList.contains("more-open") && !el.mainNav.contains(e.target)) {
         el.mainNav.classList.remove("more-open");
         el.mobileMoreNavBtn?.setAttribute("aria-expanded", "false");
@@ -6905,12 +6894,6 @@
       if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
         e.preventDefault();
         el.searchInput.focus();
-      } else if (e.key === "Escape" && el.browseStepTools?.querySelector("#browseViewMenu.open")) {
-        const menu = el.browseStepTools.querySelector("#browseViewMenu.open");
-        menu.classList.remove("open");
-        const menuBtn = menu.querySelector("#browseViewMenuBtn");
-        menuBtn?.setAttribute("aria-expanded", "false");
-        menuBtn?.focus();
       } else if (e.key === "Escape" && el.browseTopbar.classList.contains("open")) {
         el.browseTopbar.classList.remove("open");
         el.browseFiltersToggleBtn.setAttribute("aria-expanded", "false");
@@ -7002,16 +6985,6 @@
 
     // Browse Step Tools (View Menu, Tanya Mode, Book Maamar Mode, Stage Search Filter, Cross-Parsha)
     el.browseStepTools.addEventListener("click", (e) => {
-      const viewMenuBtn = e.target.closest("#browseViewMenuBtn");
-      if (viewMenuBtn) {
-        e.stopPropagation();
-        const menu = viewMenuBtn.closest("#browseViewMenu");
-        if (menu) {
-          const isOpen = menu.classList.toggle("open");
-          viewMenuBtn.setAttribute("aria-expanded", String(isOpen));
-        }
-        return;
-      }
       const tbtn = e.target.closest("[data-tmode]");
       if (tbtn) {
         state.browse.tanyaMode = tbtn.dataset.tmode;

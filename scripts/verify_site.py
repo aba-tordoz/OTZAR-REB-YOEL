@@ -383,7 +383,6 @@ try:
         ikra.click()
         torah_or.locator("#browseStageContent .series-card").first.wait_for()
         torah_or.close()
-        page.locator("#browseViewMenuBtn").click()
         assert page.locator("#browseViewMenuPanel button").all_inner_texts() == ["לפי מאמרים", "לפי סדרת שיעורים"]
         page.locator("[data-bmode='vol']").click()
         sv_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
@@ -499,16 +498,14 @@ try:
         assert catalog_summary and "לא נמצאו" not in catalog_summary
         page.goto(f"{url}?{urlencode(dict(tanya, v='פרקים ד–ח'))}", wait_until="domcontentloaded")
         page.locator(recording).wait_for()
-        page.locator("#browseViewMenuBtn").click()
         assert page.locator("#browseViewMenuPanel button").all_inner_texts() == ["לפי פרקים", "לפי סדרת שיעורים"]
         assert page.locator("[data-tmode='cycle']").get_attribute("aria-pressed") == "true"
         page.locator("[data-tmode='cycle']").click()
         assert page.locator("[data-step-action='pick-ts']").count() > 0
-        page.locator("#browseViewMenuBtn").click()
         page.locator("[data-bmode='toc']").click()
         vols.first.wait_for(state="attached")
         assert page.locator("#browseStepTitle").inner_text().strip() == "לפי פרקים"
-        assert "לפי פרקים" in page.locator("#browseViewMenuBtn").inner_text()
+        assert page.locator("#browseViewMenuPanel [data-bmode='toc']").get_attribute("aria-pressed") == "true"
 
         # Clicking the "מתוך <סדרה>" pill navigates directly to that full series page in the site.
         page.goto(f"{url}?{urlencode(dict(tanya, v='דף השער והקדמה'))}", wait_until="domcontentloaded")
