@@ -482,13 +482,15 @@ try:
         page.goto(f"{url}?{urlencode(dict(tanya, v='פרקים ד–ח'))}", wait_until="domcontentloaded")
         page.locator(recording).wait_for()
         page.locator("#browseViewMenuBtn").click()
-        assert page.locator("#browseViewMenuPanel button").all_inner_texts() == ["לפי מאמרים", "לפי סדרת שיעורים"]
+        assert page.locator("#browseViewMenuPanel button").all_inner_texts() == ["לפי פרקים", "לפי סדרת שיעורים"]
         assert page.locator("[data-tmode='cycle']").get_attribute("aria-pressed") == "true"
         page.locator("[data-tmode='cycle']").click()
         assert page.locator("[data-step-action='pick-ts']").count() > 0
         page.locator("#browseViewMenuBtn").click()
         page.locator("[data-bmode='toc']").click()
         vols.first.wait_for(state="attached")
+        assert page.locator("#browseStepTitle").inner_text().strip() == "לפי פרקים"
+        assert "לפי פרקים" in page.locator("#browseViewMenuBtn").inner_text()
 
         # Explicit simanim in Igeret Hakodesh share one canonical heading across sources.
         ig = dict(tanya, b="תניא — אגרת הקודש וקונטרס אחרון")

@@ -4619,7 +4619,7 @@
         }
       }
 
-      el.browseStepTitle.textContent = br.v || "לפי מאמרים";
+      el.browseStepTitle.textContent = br.v || (isTanya ? "לפי פרקים" : "לפי מאמרים");
       el.browseStepSub.textContent = `בחר ${br.v ? sectionLabel : volumeLabel} להצגת השיעורים`;
       const archiveOnly = label => /כללי|ללא ציון|פרקים שונים|כמה פרקים|^כל הפרקים|^שיחות שונות|^שיחות לפי/.test(label);
       const contents = printed || level.labels.filter(label => !archiveOnly(label));
@@ -4737,12 +4737,13 @@
 
   function renderBookModeTools(showFilter, placeholder) {
     const br = state.browse;
-    const isTanya = br.b.startsWith("תניא");
+    const isTanya = Boolean(br.b && br.b.startsWith("תניא"));
+    const tocLabel = isTanya ? "לפי פרקים" : "לפי מאמרים";
     const mode = isTanya
       ? (br.tanyaMode === "cycle" || br.bookMode === "vol" ? "cycle" : "toc")
       : (br.bookMode === "toc" ? "toc" : "vol");
     const options = [];
-    if (br.cat === "ספרים") options.push({ value: "toc", label: "לפי מאמרים", attr: "data-bmode" });
+    if (br.cat === "ספרים") options.push({ value: "toc", label: tocLabel, attr: "data-bmode" });
     options.push(
       isTanya
         ? { value: "cycle", label: "לפי סדרת שיעורים", attr: "data-tmode" }
@@ -4752,7 +4753,7 @@
     el.browseStepTools.innerHTML = `
       <div class="browse-view-menu" id="browseViewMenu">
         <button type="button" class="mobile-strip-toggle browse-view-menu-btn" id="browseViewMenuBtn" aria-expanded="false" aria-haspopup="true" aria-controls="browseViewMenuPanel">
-          <span>תצוגה: ${escHtml(activeOpt?.label || "לפי מאמרים")}</span>
+          <span>תצוגה: ${escHtml(activeOpt?.label || tocLabel)}</span>
           <span class="toggle-chev" aria-hidden="true">▾</span>
         </button>
         <div class="browse-view-menu-panel" id="browseViewMenuPanel" role="group" aria-label="אופן התצוגה">
