@@ -578,8 +578,11 @@ try:
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='oz_4763']").count() == 1
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_10012']").count() == 1
 
-        # Ayen Beis links a source series to each indexed siman, preserving its original scope.
-        ayen = dict(cat="ספרים", r='כ"ק אדמו"ר הרש"ב', b='המשך תער"ב (ע"ב)')
+        # Ayen Beis links a source series to each indexed siman, preserving its original scope (plus legacy (ע"ב) URL alias).
+        page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תער\"ב (ע\"ב)'))}", wait_until="domcontentloaded")
+        vols.first.wait_for(state="attached")
+        assert "(ע\"ב)" not in page.locator("#browseBreadcrumbs").inner_text()
+        ayen = dict(cat="ספרים", r='כ"ק אדמו"ר הרש"ב', b='המשך תער"ב')
         page.goto(f"{url}?{urlencode(ayen)}", wait_until="domcontentloaded")
         vols.first.wait_for(state="attached")
         labels = vols.evaluate_all("cards => cards.map(card => card.dataset.stepVal)")
@@ -764,7 +767,7 @@ try:
         assert len({x.get("v") for x in audit_items if x.get("b") == "דרך מצותיך"}) == 12
         assert len({x.get("v") for x in audit_items if x.get("b") == "לקוטי תורה"}) == 5
         assert not [x for x in audit_items if x.get("b") == "תניא — אגרת הקודש וקונטרס אחרון" and (x.get("v") or "").startswith("סימן ")]
-        assert not [x for x in audit_items if x.get("b") == 'המשך תער"ב (ע"ב)' and x.get("v") == 'תרע"ב']
+        assert not [x for x in audit_items if x.get("b") == 'המשך תער"ב' and x.get("v") == 'תרע"ב']
         assert not [x for x in audit_items if x.get("cat") == "ספרים וכתבים (PDF)" or "pdf" in (x.get("f") or []) or x.get("pd")], (
             "PDF / text-book items should be excluded while HIDE_PDF_AND_TEXT_BOOKS is enabled"
         )

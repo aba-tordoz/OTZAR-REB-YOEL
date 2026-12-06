@@ -88,7 +88,7 @@
   ];
 
   const SPECIAL_YEAR_ALIASES = new Map([
-    [672, "5672 תרעב תערב"],
+    [672, "5672 תרעב תערב עב"],
     [666, "5666 תרסו סו"],
     [679, "5679 תרעט עטרת"],
     [751, "5751 תשנא תנשא"],
@@ -483,7 +483,7 @@
   }
 
   const HEMSHECH_SAMECH_VOV = 'המשך תרס"ו';
-  const HEMSHECH_AYEN_BEIS = 'המשך תער"ב (ע"ב)';
+  const HEMSHECH_AYEN_BEIS = 'המשך תער"ב';
   const IGERET_HAKODESH = "תניא — אגרת הקודש וקונטרס אחרון";
   const BOOK_UNIT_NUMBER = `(?:[א-ת"'״׳“”‘’]{1,8}|[0-9]{1,3})`;
   const BOOK_UNIT_RANGE = new RegExp(`^(${BOOK_UNIT_NUMBER})(?:\\s*[-–—־]\\s*(${BOOK_UNIT_NUMBER}))?$`);
@@ -1496,7 +1496,9 @@
     _suppressUrlSync = true;
     try {
       const rawBookParam = p.get("b");
-      const reqBook = rawBookParam === 'המשך תרס"ו (ס"ו)' ? HEMSHECH_SAMECH_VOV : rawBookParam;
+      const reqBook = rawBookParam === 'המשך תרס"ו (ס"ו)'
+        ? HEMSHECH_SAMECH_VOV
+        : (rawBookParam === 'המשך תער"ב (ע"ב)' ? HEMSHECH_AYEN_BEIS : rawBookParam);
       const rawCatParam = p.get("cat");
       const reqCat = rawCatParam === "חזרות והתוועדויות"
         ? (reqBook === "התוועדויות חסידים וזיכרונות" ? "התוועדויות חסידים וזיכרונות" : "חזרות על התוועדויות הרבי")
@@ -7077,7 +7079,7 @@
       const targetMap = {
         tanya: { cat: "ספרים", r: 'כ"ק אדמו"ר הזקן', b: "תניא — לקוטי אמרים", tanyaMode: "perek" },
         samechvov: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_SAMECH_VOV, tanyaMode: "perek" },
-        ayenbeis: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: 'המשך תער"ב (ע"ב)', tanyaMode: "perek" },
+        ayenbeis: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_AYEN_BEIS, tanyaMode: "perek" },
         sichos: { cat: "ספרים", r: 'כ"ק אדמו"ר', b: "ליקוטי שיחות", tanyaMode: "perek" },
         chazaros: { cat: "חזרות על התוועדויות הרבי", r: null, b: "חזרות על התוועדויות הרבי", tanyaMode: "perek" },
       };
