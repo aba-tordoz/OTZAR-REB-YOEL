@@ -646,6 +646,16 @@ try:
         assert "2 הקלטות (A/B)" in adam_card.inner_text()
         assert adam_card.locator(".series-track-row").count() == 1
         assert adam_card.locator(".series-track-row .play-chip-btn").count() == 2
+        sides = adam_card.locator(".series-track-row [data-action='play-audio']")
+        assert sides.count() == 2
+        first_id, next_id = sides.evaluate_all("buttons => buttons.map(button => button.dataset.id)")
+        sides.first.click()
+        assert parse_qs(urlsplit(page.url).query)["shiur"] == [first_id]
+        next_side = page.locator("#playerNextBtn")
+        assert "צד ב" in next_side.get_attribute("aria-label")
+        next_side.click()
+        assert parse_qs(urlsplit(page.url).query)["shiur"] == [next_id]
+        page.locator("#playerCloseBtn").click()
 
         # Duplicate unification UI check (unified by default, expandable drawer labeled כפילות + playable)
         dup_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תער\"ב (ע\"ב)', bm='vol', v='ועתה ישראל', sec='ועתה ישראל'))}"
