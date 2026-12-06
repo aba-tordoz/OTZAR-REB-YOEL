@@ -5822,17 +5822,25 @@
       || (bookQuery === "תניא" && normalized.startsWith("תניא "));
   }
 
+  function printedTitleMatches(query) {
+    if (query.length < 3) return [];
+    return getPrintedSearchEntries().filter(entry => entry.normClean === query || entry.normTitle === query);
+  }
+
   function focusedSearchChunks(query) {
-    const reference = numberedSearchReference(catalogSearchText(query, true));
-    if (!reference) return [];
+    const normalized = catalogSearchText(query, true);
+    const reference = numberedSearchReference(normalized);
+    const titles = reference ? [] : printedTitleMatches(normalized);
+    if (!reference && !titles.length) return null;
     const chunks = new Set();
     for (const row of STAGE_ROLLUPS) {
-      if (row.cat !== "ספרים" || !searchBookMatches(row.b, reference[1])) continue;
-      for (const cid of row.chunks || []) {
-        if (!_loadedChunks.has(cid)) chunks.add(cid);
-      }
+      if (row.cat !== "ספרים") continue;
+      const matchingBook = reference ? searchBookMatches(row.b, reference[1])
+        : titles.some(entry => entry.book === row.b && (!entry.r || entry.r === row.r));
+      if (matchingBook) for (const cid of row.chunks || []) chunks.add(cid);
     }
-    return [...chunks];
+    if (!chunks.size) return null;
+    return [...chunks].filter(cid => !_loadedChunks.has(cid));
   }
 
   function isFocusedSearch() {
@@ -5865,8 +5873,8 @@
     };
     try {
       const query = state.filters.q;
-      const chunks = full ? [] : focusedSearchChunks(query);
-      if (chunks.length) {
+      const chunks = full ? null : focusedSearchChunks(query);
+      if (chunks) {
         const loaded = await Promise.allSettled(chunks.map(loadChunk));
         refresh();
         if (query === state.filters.q && loaded.every(result => result.status === "fulfilled")
@@ -5998,9 +6006,7 @@
 
   function findExactPrintedMatches(qNorm, f, facetItems) {
     if (!qNorm || qNorm.length < 3) return [];
-    const candidates = getPrintedSearchEntries().filter(
-      (e) => e.normClean === qNorm || e.normTitle === qNorm
-    );
+    const candidates = printedTitleMatches(qNorm);
     candidates.push(...numberedPrintedSearchEntries(qNorm, facetItems));
     if (!candidates.length) return [];
     const results = [];
