@@ -1,5 +1,5 @@
 /* אוצר שיעורי ר' יואל — Service Worker (Instant Repeat Loads & Chunk Caching) */
-const BUILD_VERSION = "6705674388";
+const BUILD_VERSION = "8d59bdecf2";
 const CACHE_NAME = `otzar-rebyoel-${BUILD_VERSION}`;
 
 self.addEventListener("install", (event) => {

@@ -1674,8 +1674,12 @@
     const br = state.browse;
     const crumbs = [{ label: "ראשי", level: "root" }];
     if (br.cat) crumbs.push({ label: br.cat, level: "cat" });
-    if (br.r) crumbs.push({ label: br.r, level: "rebbe" });
-    if (br.b) crumbs.push({ label: br.b, level: "book" });
+    const singleBook = br.cat === "ספרים" && br.r ? getAutoSingleBookForRebbe(br) : null;
+    if (br.r && (!singleBook || br.b !== singleBook)) crumbs.push({ label: br.r, level: "rebbe" });
+    if (br.b) {
+      const bookCrumbLabel = singleBook && br.b === singleBook && br.r ? br.r : br.b;
+      crumbs.push({ label: bookCrumbLabel, level: "book" });
+    }
     if (br.b && br.b.startsWith("תניא") && br.tanyaMode === "cycle" && br.ts) {
       crumbs.push({ label: br.ts, level: "ts" });
     } else if (br.b && !br.b.startsWith("תניא") && br.bookMode === "maamar" && br.ma) {
@@ -1708,7 +1712,12 @@
     else if (br.ma) { br.ma = null; }
     else if (br.v) { br.v = null; }
     else if (br.ts) { br.ts = null; }
-    else if (br.b) { br.b = null; br.ma = null; br.bookMode = "toc"; br.includeParshaBooks = false; }
+    else if (br.b) {
+      const autoBook = getAutoSingleBookForRebbe(br) || getAutoSingleBookForRebbe({ ...br, lang: "all", fmt: "all" });
+      const wasSingleBook = autoBook === br.b;
+      br.b = null; br.ma = null; br.bookMode = "toc"; br.includeParshaBooks = false;
+      if (wasSingleBook) br.r = null;
+    }
     else if (br.r) { br.r = null; }
     else if (br.cat) { br.cat = null; }
     renderBrowse();
@@ -1812,13 +1821,65 @@
     return [cnt, ser];
   }
 
+  function getRebbeBooksSummary(rb, lang = "all", fmt = "all", catPool = null) {
+    const orderedBooks = BOOKS_BY_REBBE[rb] || [];
+    const bookStats = new Map();
+    let chzCnt = 0;
+    if (STAGE_ROLLUPS.length > 0 && !catPool) {
+      const key = `${lang}|${fmt}`;
+      for (let i = 0; i < STAGE_ROLLUPS.length; i++) {
+        const row = STAGE_ROLLUPS[i];
+        if (row.cat !== "ספרים" || row.r !== rb) continue;
+        const st = row.stats && row.stats[key];
+        if (!st) continue;
+        const prev = bookStats.get(row.b) || [0, 0];
+        bookStats.set(row.b, [prev[0] + st[0], prev[1] + st[1]]);
+      }
+      if (rb === 'כ"ק אדמו"ר') {
+        [chzCnt] = sumRollupStats((row) => row.b === 'חזרות על התוועדויות הרבי', lang, fmt);
+      }
+    } else {
+      const pool = catPool || getBrowsePool().filter((x) => x.cat === "ספרים");
+      const rbPool = pool.filter((x) => x.r === rb);
+      const byBook = new Map();
+      rbPool.forEach((x) => {
+        if (!byBook.has(x.b)) byBook.set(x.b, []);
+        byBook.get(x.b).push(x);
+      });
+      byBook.forEach((sub, bk) => {
+        bookStats.set(bk, [countLogicalLessons(sub), new Set(sub.map((x) => x.gid)).size]);
+      });
+      if (rb === 'כ"ק אדמו"ר') {
+        chzCnt = countLogicalLessons(getBrowsePool().filter((x) => x.b === 'חזרות על התוועדויות הרבי'));
+      }
+    }
+    const finalBooks = orderedBooks.filter((bk) => bookStats.has(bk));
+    bookStats.forEach((_, bk) => { if (!finalBooks.includes(bk)) finalBooks.push(bk); });
+    return { finalBooks, bookStats, chzCnt };
+  }
+
+  function getAutoSingleBookForRebbe(br) {
+    if (!br || br.cat !== "ספרים" || !br.r) return null;
+    const { finalBooks, chzCnt } = getRebbeBooksSummary(br.r, br.lang || "all", br.fmt || "all");
+    return finalBooks.length === 1 && !chzCnt ? finalBooks[0] : null;
+  }
+
   let _stageFilterNeeded = false;
   let _browseLoadToken = 0;
   function renderBrowse() {
     placeSearch();
+    const br = state.browse;
+    // Skip redundant single-book step (e.g. מוהריי"צ / הצמח צדק) directly to the book's contents/volumes
+    if (br.cat === "ספרים" && br.r && !br.b) {
+      const singleBook = getAutoSingleBookForRebbe(br);
+      if (singleBook) {
+        br.b = singleBook;
+        br.bookMode = "toc";
+        br.tanyaMode = "perek";
+      }
+    }
     el.browseHeroDock.classList.toggle("hidden", !!state.browse.cat);
     renderBrowseBreadcrumbs();
-    const br = state.browse;
     el.browseStepTools.innerHTML = "";
     _stageFilterNeeded = false;
     if (el.stageFilterInput.value !== br.stageFilter) el.stageFilterInput.value = br.stageFilter;
@@ -1942,59 +2003,20 @@
         el.browseStepTitle.textContent = `ספרי ${br.r}`;
         el.browseStepSub.textContent = "בחר ספר לעבור לחלקים / פרקים ולסדרות השיעורים";
 
-        const orderedBooks = BOOKS_BY_REBBE[br.r] || [];
-        let cards = [];
-        let chzCnt = 0;
-        if (useRollup) {
-          const bookStats = new Map();
-          for (const row of STAGE_ROLLUPS) {
-            if (row.cat !== "ספרים" || row.r !== br.r) continue;
-            const st = row.stats && row.stats[`${br.lang}|${br.fmt}`];
-            if (!st) continue;
-            const prev = bookStats.get(row.b) || [0, 0];
-            bookStats.set(row.b, [prev[0] + st[0], prev[1] + st[1]]);
-          }
-          const finalBooks = orderedBooks.filter((bk) => bookStats.has(bk));
-          bookStats.forEach((_, bk) => { if (!finalBooks.includes(bk)) finalBooks.push(bk); });
-          cards = finalBooks.map((bk) => {
-            const [cnt, serCnt] = bookStats.get(bk);
-            const info = BOOK_INFO[bk] || ["חלק", "מאמר", ""];
-            return {
-              action: "pick-book",
-              val: bk,
-              icon: bk.includes("שיחות") ? "📜" : (bk.includes("תניא") ? "📘" : "📕"),
-              badge: `${cnt.toLocaleString("he-IL")} שיעורים`,
-              title: bk,
-              desc: info[2] || "",
-              foot: `${serCnt.toLocaleString("he-IL")} סדרות שיעורים`,
-            };
-          });
-          if (br.r === 'כ"ק אדמו"ר') {
-            [chzCnt] = sumRollupStats((row) => row.b === 'חזרות על התוועדויות הרבי', br.lang, br.fmt);
-          }
-        } else {
-          const rbPool = catPool.filter((x) => x.r === br.r);
-          const presentBooks = new Set(rbPool.map((x) => x.b));
-          const finalBooks = orderedBooks.filter((bk) => presentBooks.has(bk));
-          presentBooks.forEach((bk) => { if (!finalBooks.includes(bk)) finalBooks.push(bk); });
-          cards = finalBooks.map((bk) => {
-            const sub = rbPool.filter((x) => x.b === bk);
-            const serCnt = new Set(sub.map((x) => x.gid)).size;
-            const info = BOOK_INFO[bk] || ["חלק", "מאמר", ""];
-            return {
-              action: "pick-book",
-              val: bk,
-              icon: bk.includes("שיחות") ? "📜" : (bk.includes("תניא") ? "📘" : "📕"),
-              badge: `${countLogicalLessons(sub).toLocaleString("he-IL")} שיעורים`,
-              title: bk,
-              desc: info[2] || "",
-              foot: `${serCnt.toLocaleString("he-IL")} סדרות שיעורים`,
-            };
-          });
-          if (br.r === 'כ"ק אדמו"ר') {
-            chzCnt = countLogicalLessons(pool.filter((x) => x.b === 'חזרות על התוועדויות הרבי'));
-          }
-        }
+        const { finalBooks, bookStats, chzCnt } = getRebbeBooksSummary(br.r, br.lang, br.fmt, useRollup ? null : catPool);
+        const cards = finalBooks.map((bk) => {
+          const [cnt, serCnt] = bookStats.get(bk) || [0, 0];
+          const info = BOOK_INFO[bk] || ["חלק", "מאמר", ""];
+          return {
+            action: "pick-book",
+            val: bk,
+            icon: bk.includes("שיחות") ? "📜" : (bk.includes("תניא") ? "📘" : "📕"),
+            badge: `${cnt.toLocaleString("he-IL")} שיעורים`,
+            title: bk,
+            desc: info[2] || "",
+            foot: `${serCnt.toLocaleString("he-IL")} סדרות שיעורים`,
+          };
+        });
         if (br.r === 'כ"ק אדמו"ר' && chzCnt) {
           cards.push({
             action: "jump-chazaros",

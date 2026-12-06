@@ -139,6 +139,23 @@ try:
         late_sicha = page.locator('[data-step-action="pick-sec"][data-step-val="הוספות — ביאורים לאגרת התשובה (ב)"]')
         assert late_sicha.is_enabled() and "עמ׳ 128" in late_sicha.inner_text()
 
+        # Single-book Rebbes (מוהריי"צ / הצמח צדק) skip the redundant intermediate pick-book step and go back cleanly.
+        page.goto(f"{url}?{urlencode(dict(cat='ספרים'))}", wait_until="domcontentloaded")
+        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר מוהריי\"צ']").click()
+        tashach = page.locator("[data-step-action='pick-vol'][data-step-val='ספר המאמרים תש\"ח']")
+        tashach.wait_for(timeout=8000)
+        assert page.locator("[data-step-action='pick-book']").count() == 0
+        assert page.locator(".crumb-btn[data-crumb='rebbe']").count() == 0
+        assert page.locator(".crumb-btn[data-crumb='book']").inner_text().strip() == 'כ"ק אדמו"ר מוהריי"צ'
+        page.locator("#browseBackBtn").click()
+        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר מוהריי\"צ']").wait_for(timeout=5000)
+
+        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הצמח צדק']").click()
+        page.locator("[data-step-action='pick-vol']:not([disabled])").first.wait_for(timeout=8000)
+        assert page.locator("[data-step-action='pick-book']").count() == 0
+        page.locator("#browseBackBtn").click()
+        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הצמח צדק']").wait_for(timeout=5000)
+
         # Annual maamarim use the printed index while preserving source recordings.
         rayatz_toc = dict(cat="ספרים", r='כ"ק אדמו"ר מוהריי"צ', b="ספרי המאמרים וקונטרסים", bm="toc", v='ספר המאמרים תש"ח')
         page.goto(f"{url}?{urlencode(rayatz_toc)}", wait_until="domcontentloaded")
