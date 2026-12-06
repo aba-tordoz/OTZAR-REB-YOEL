@@ -1219,10 +1219,14 @@
 
   function getSourceUrl(it) {
     if (!it) return "";
-    return validateMediaUrl(it.pg, "page")
-      || validateMediaUrl(SOURCES[it.src]?.url, "page")
-      || getDirectDownloadUrl(it)
-      || "";
+    const page = validateMediaUrl(it.pg, "page");
+    const teacherIndex = it.src === "otzer" && page.includes("/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/");
+    const audio = teacherIndex ? validateMediaUrl(it.au, "audio") : "";
+    return audio || page || getDirectDownloadUrl(it) || validateMediaUrl(SOURCES[it.src]?.url, "page");
+  }
+
+  function getSourceLinkLabel(item, url) {
+    return validateMediaUrl(item.au, "audio") === url ? "פתח שמע במקור" : "פתח בדף המקור";
   }
 
   function getPlayableAudioUrl(it) {
@@ -1322,9 +1326,10 @@
     const failedAuUrl = validateMediaUrl(it.au, "audio");
     // Only offer Download when there is a distinct validated media link (not the failed audio URL or page URL)
     const safeDlUrl = rawDlUrl && rawDlUrl !== srcUrl && rawDlUrl !== failedAuUrl ? rawDlUrl : "";
-    el.playerErrorMsg.textContent = customMsg || `הדפדפן לא הצליח לטעון את השמע ישירות מ-${srcName}. ניתן לפתוח ולהאזין בדף המקור:`;
+    el.playerErrorMsg.textContent = customMsg || `הדפדפן לא הצליח לטעון את השמע ישירות מ-${srcName}. אפשר לפתוח את ההקלטה במקור.`;
     if (el.playerErrorSourceLink) {
       el.playerErrorSourceLink.href = srcUrl || "#";
+      el.playerErrorSourceLink.textContent = `${getSourceLinkLabel(it, srcUrl)} ↗`;
       el.playerErrorSourceLink.classList.toggle("hidden", !srcUrl);
     }
     if (el.playerErrorDownloadLink) {
@@ -4948,6 +4953,8 @@
     }
     const summaryMatch = title.match(/(סיכום על [^–—\-|()]{3,45})/);
     if (summaryMatch) return summaryMatch[1].trim().replace(/'/g, "׳");
+    const combinedSummary = sub.match(/^(לק[וו]?טי שיחות .+? וסיכום על יום\s*כיפור)(?:\s+שנת\s|$)/s);
+    if (combinedSummary) return combinedSummary[1].replace(/\s+/g, " ").trim();
     const subSummaryMatch = sub.match(/ו?(סיכום על [^–—\-|()]{3,45}?)(?:\s+שנת\s+ת|\s*$)/);
     if (subSummaryMatch) {
       return subSummaryMatch[1].trim().replace(/יוםכיפור/g, "יום כיפור").replace(/'/g, "׳");
@@ -5412,7 +5419,7 @@
         } else if (hasDr || hasVi) {
           playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה (${units.length})</button>`;
         } else if (hasRawAu && cardSrcUrl) {
-          playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`;
+          playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(f, cardSrcUrl)} ↗</a>`;
         }
       } else if (singlePair && hasValidAu) {
         playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ נגן ברצף (A ← B)</button>`;
@@ -5428,7 +5435,7 @@
       } else if (hasPd) {
         playAllBtn = `<button type="button" class="series-play-all-btn" data-action="open-pdf" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">פתיחת הספר</button>`;
       } else if (hasRawAu && cardSrcUrl) {
-        playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`;
+        playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(f, cardSrcUrl)} ↗</a>`;
       }
 
       const countBadge = isRangeOnly
@@ -5470,6 +5477,7 @@
       const detailsPanel = (contextualBrowse && isCardOpen) ? `
         <div class="series-details-panel">
           <div class="series-details-meta">
+            ${rawStable.originLink?.folderSegs?.length > 1 ? `<span class="badge"><bdi dir="auto">${escHtml(rawStable.originLink.folderSegs.join(" / "))}</bdi></span>` : ""}
             ${rawSeriesTitle && rawSeriesTitle !== displayedHeading ? `<span class="badge">כותרת מקורית: ${escHtml(rawSeriesTitle)}</span>` : ""}
             ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== rawSeriesTitle ? `<span class="badge">${escHtml(f.ser)}</span>` : ""}
             ${missingSyBadge}
@@ -5565,7 +5573,7 @@
     if (!btns.length && it.au) {
       const srcUrl = getSourceUrl(it);
       if (srcUrl) {
-        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`);
+        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
       }
     }
     return btns;
@@ -5609,7 +5617,7 @@
       if (validAu) acts.push(`<button type="button" class="play-chip-btn" data-action="play-dup" data-dup-id="${escHtml(d.id)}">▶ האזן לכפילות</button>`);
       else if (d.dr) acts.push(`<button type="button" class="play-chip-btn" data-action="modal-dup" data-mode="drive" data-dup-id="${escHtml(d.id)}">Drive</button>`);
       if (d.vi) acts.push(`<button type="button" class="play-chip-btn gold" data-action="modal-dup" data-mode="video" data-dup-id="${escHtml(d.id)}">וידאו</button>`);
-      if (!acts.length && srcUrl) acts.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`);
+      if (!acts.length && srcUrl) acts.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(d, srcUrl)} ↗</a>`);
       else if (srcUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
       if (dlUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
       acts.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(d.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
@@ -5754,7 +5762,7 @@
       if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}">וידאו</button>`);
       if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">פתיחת הספר</button>`);
       if (!btns.length && it.au && srcUrl) {
-        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`);
+        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
       }
       if (dupBtn) btns.push(dupBtn);
       const links = [];
@@ -6461,8 +6469,7 @@
     el.resumeBanner.classList.remove("hidden");
     el.resumeBanner.innerHTML = `
       <div>
-        <strong>${time ? "להמשך ההאזנה" : "נפתח לאחרונה"}</strong>
-        <span>${escHtml(formatCatalogHeadline(last))}${time ? " · " + formatTime(time) : ""}</span>
+        <span>${escHtml(formatCatalogHeadline(last))}</span>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button type="button" class="btn-primary btn-sm" id="resumePlayBtn">${time ? `המשך מ־${formatTime(time)}` : "פתח שוב"}</button>
@@ -6586,7 +6593,7 @@
         el.nativeAudio.load();
       } catch {}
       el.playerPlayPauseBtn.textContent = "▶";
-      showAudioError(it, `כתובת השמע של פריט זה אינה זמינה להפעלה ישירה בדפדפן. ניתן לפתוח ולהאזין בדף המקור:`);
+      showAudioError(it, `כתובת השמע של פריט זה אינה זמינה להפעלה ישירה בדפדפן. אפשר לפתוח את ההקלטה במקור.`);
       return;
     }
 
@@ -6605,7 +6612,7 @@
         el.nativeAudio.removeAttribute("src");
       } catch {}
       el.playerPlayPauseBtn.textContent = "▶";
-      showAudioError(it, `כתובת השמע אינה תקינה להפעלה ישירה. ניתן לפתוח ולהאזין בדף המקור:`);
+      showAudioError(it, `כתובת השמע אינה תקינה להפעלה ישירה. אפשר לפתוח את ההקלטה במקור.`);
       return;
     }
     el.nativeAudio.playbackRate = state.speeds[state.speedIdx];
@@ -7269,6 +7276,7 @@
         const browseFocusNode = el.breadcrumbBar && !el.breadcrumbBar.classList.contains("hidden")
           ? el.breadcrumbBar
           : el.browseStepTitle;
+        el.browseStepTitle.focus({ preventScroll: true });
         scrollToRelevantContent(browseFocusNode);
         return;
       }
@@ -7374,6 +7382,7 @@
       });
       syncBrowseFilterPills();
       switchView("browse");
+      el.browseStepTitle.focus({ preventScroll: true });
       scrollToRelevantContent(el.breadcrumbBar || el.browseStepTitle);
     });
 
