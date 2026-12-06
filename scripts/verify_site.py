@@ -108,6 +108,19 @@ try:
         assert "cat=" in page.url and len([u for u in requested_urls if "/data/chunks/" in u]) == 0
         rebbe_stage_txt = page.locator("#browseStageContent").inner_text()
         assert "בעל התניא" not in rebbe_stage_txt and "בעל הדרך מצותיך" not in rebbe_stage_txt
+        assert "תניא — " not in rebbe_stage_txt
+        tanya_group = page.locator("#browseStageContent .rebbe-book-group")
+        assert tanya_group.count() == 1 and tanya_group.locator(".rebbe-book-group-title").inner_text().strip() == "תניא"
+        assert tanya_group.locator(".rebbe-book-btn[data-step-val='תניא — לקוטי אמרים'] .rebbe-book-name").inner_text().strip() == "לקוטי אמרים"
+        first_rebbe = page.locator("#browseStageContent .rebbe-card").first
+        first_rebbe_txt = first_rebbe.inner_text()
+        assert "3 ספרים" in first_rebbe_txt and "6 ספרים" not in first_rebbe_txt
+        head_box = first_rebbe.locator(".rebbe-card-head").bounding_box()
+        links_box = first_rebbe.locator(".rebbe-book-links").bounding_box()
+        assert head_box and links_box and links_box["y"] >= head_box["y"] + head_box["height"] - 2
+        b0 = first_rebbe.locator(".rebbe-book-btn").nth(0).bounding_box()
+        b1 = first_rebbe.locator(".rebbe-book-btn").nth(1).bounding_box()
+        assert b0 and b1 and b1["y"] > b0["y"]
         assert page.locator("#browseStageContent .rebbe-book-btn[data-step-val='תורה אור']").is_visible()
 
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר']").click()

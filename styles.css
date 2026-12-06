@@ -154,17 +154,25 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 #browseStageContent { margin-top: 18px; }
 body.at-home #browseStageContent { margin-top: 0; }
 .step-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
-.rebbe-grid { display: flex; flex-direction: column; gap: 0; }
+.rebbe-grid { display: block; columns: 2; column-gap: 48px; }
+.rebbe-stage3-list { max-width: 680px; }
 .step-card { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; text-align: start; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 7px; padding: 17px 19px; min-width: 0; }
 .step-card:hover { background: var(--bg-surface-alt); border-color: var(--border-strong); }
-.step-card.rebbe-card { display: grid; grid-template-columns: minmax(210px,280px) minmax(0,1fr); align-items: start; gap: 12px 32px; padding: 20px 2px; background: transparent; border: 0; border-radius: 0; border-block-start: 1px solid var(--border-strong); }
+.step-card.rebbe-card { display: flex; flex-direction: column; align-items: stretch; gap: 10px; break-inside: avoid; margin-bottom: 18px; padding: 18px 2px 6px; background: transparent; border: 0; border-radius: 0; border-block-start: 1px solid var(--border-strong); }
 .step-card.rebbe-card:hover { background: transparent; border-color: var(--border-strong); }
-.rebbe-card-head { display: flex; justify-content: flex-start; align-items: flex-start; width: 100%; padding: 4px 0; margin: 0; border: 0; background: transparent; font-family: inherit; text-align: start; cursor: pointer; }
+.rebbe-card-head { display: flex; justify-content: flex-start; align-items: flex-start; width: 100%; padding: 2px 0; margin: 0; border: 0; background: transparent; font-family: inherit; text-align: start; cursor: pointer; }
 .rebbe-card-head .step-card-title { font: 700 1.38rem/1.25 var(--font-serif); }
 .rebbe-card-head:hover .step-card-title,.rebbe-card-head:focus-visible .step-card-title { color: var(--primary); text-decoration: underline; text-underline-offset: 4px; }
-.rebbe-book-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 26px; }
+.rebbe-book-links { display: flex; flex-direction: column; gap: 0; width: 100%; }
+.rebbe-book-group { display: flex; flex-direction: column; border-block-start: 1px solid var(--border); padding-top: 8px; padding-bottom: 4px; }
+.rebbe-book-group:first-child { border-block-start: 0; padding-top: 2px; }
+.rebbe-book-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 4px 6px 6px; }
+.rebbe-book-group-title { font-weight: 700; font-size: 0.98rem; color: var(--text-main); }
+.rebbe-book-group-meta { font-size: 0.78rem; color: var(--text-light); font-variant-numeric: tabular-nums; }
+.rebbe-book-group-items { display: flex; flex-direction: column; margin-inline-start: 10px; padding-inline-start: 12px; border-inline-start: 2px solid var(--border-strong); }
 .rebbe-book-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 6px; border: 0; border-radius: 0; border-block-start: 1px solid var(--border); background: transparent; color: var(--text-main); font-family: inherit; font-size: .94rem; font-weight: 560; line-height: 1.3; cursor: pointer; text-align: start; transition: background-color .14s ease,color .14s ease; }
-.rebbe-book-btn:first-child,.rebbe-book-btn:nth-child(2) { border-block-start: 0; }
+.rebbe-book-btn:first-child { border-block-start: 0; }
+.rebbe-book-links > .rebbe-book-group + .rebbe-book-btn { border-block-start: 1px solid var(--border-strong); }
 .rebbe-book-btn:hover,.rebbe-book-btn:focus-visible { background: var(--bg-surface-alt); color: var(--primary); }
 .rebbe-book-btn:hover .rebbe-book-name,.rebbe-book-btn:focus-visible .rebbe-book-name { text-decoration: underline; text-underline-offset: 3px; }
 .rebbe-book-meta { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -1229,10 +1237,9 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   .browse-filters-strip { inset-inline: 0 auto; }
   .at-home .browse-filters-strip { inset-inline: auto 0; }
   .step-grid:not(.compact-grid) { grid-template-columns: minmax(0,1fr); }
-  .step-card.rebbe-card { grid-template-columns: minmax(0,1fr); gap: 8px; padding: 14px 0; }
+  .rebbe-grid { columns: 1; }
+  .step-card.rebbe-card { margin-bottom: 8px; gap: 8px; padding: 14px 0 4px; }
   .rebbe-card-head .step-card-title { font-size: 1.2rem; }
-  .rebbe-book-links { grid-template-columns: minmax(0,1fr); }
-  .rebbe-book-btn:nth-child(2) { border-block-start: 1px solid var(--border); }
   .step-grid.category-index { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 16px; }
   .category-index .step-card { padding: 13px 0; }
   .category-index .step-card-title { font-size: 1.15rem; }

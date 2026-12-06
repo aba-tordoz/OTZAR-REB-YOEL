@@ -1803,6 +1803,37 @@
           ${mismatchCount ? `<button type="button" class="mini-pill contents-reset-filter-btn" id="tocShowAllLangsBtn" data-action="${resetMismatchAction}">${escHtml(resetMismatchLabel)}</button>` : ""}
         </div>`
       : "";
+    const renderBookBtnHtml = (bl) => `
+      <button type="button"
+              class="rebbe-book-btn ${bl.action === "jump-chazaros" ? "is-chazaros" : ""}"
+              data-step-action="${bl.action}"
+              ${bl.rebbe ? `data-step-rebbe="${escHtml(bl.rebbe)}"` : ""}
+              data-step-val="${escHtml(bl.val)}"
+              title="${escHtml(`${bl.cnt.toLocaleString("he-IL")} ${bl.action === "jump-chazaros" ? "הקלטות" : "שיעורים"}`)}">
+        <span class="rebbe-book-name">${escHtml(bl.label)}</span>
+        <span class="rebbe-book-meta">
+          <span class="rebbe-book-cnt">${bl.cnt.toLocaleString("he-IL")}</span>
+          <span class="rebbe-book-arrow" aria-hidden="true">←</span>
+        </span>
+      </button>`;
+    const renderBookLinksHtml = (entries, ariaLabel) => `
+      <div class="rebbe-book-links" role="group" aria-label="${escHtml(ariaLabel)}">
+        ${entries.map((entry) => entry.isGroup ? `
+          <div class="rebbe-book-group" role="group" aria-label="${escHtml(entry.title)}">
+            <div class="rebbe-book-group-head">
+              <span class="rebbe-book-group-title">${escHtml(entry.title)}</span>
+              <span class="rebbe-book-group-meta">${escHtml(`${entry.items.length} חלקים · ${entry.cnt.toLocaleString("he-IL")} שיעורים`)}</span>
+            </div>
+            <div class="rebbe-book-group-items">
+              ${entry.items.map(renderBookBtnHtml).join("")}
+            </div>
+          </div>
+        ` : renderBookBtnHtml(entry)).join("")}
+      </div>`;
+    if (opts.bookList) {
+      el.browseStageContent.innerHTML = `<div class="rebbe-stage3-list">${renderBookLinksHtml(cards, opts.ariaLabel || "ספרים")}</div>`;
+      return;
+    }
     const renderRebbeCard = (c) => `
       <div class="step-card rebbe-card">
         <button type="button" class="rebbe-card-head" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}">
@@ -1811,24 +1842,7 @@
             <span class="step-card-count">${escHtml(c.badge || "")}${c.foot ? `${c.badge ? " · " : ""}<span class="step-card-foot"><span>${escHtml(c.foot)}</span></span>` : ""}</span>
           </span>
         </button>
-        ${c.bookLinks?.length ? `
-          <div class="rebbe-book-links" role="group" aria-label="ספרי ${escHtml(c.title)}">
-            ${c.bookLinks.map((bl) => `
-              <button type="button"
-                      class="rebbe-book-btn ${bl.action === "jump-chazaros" ? "is-chazaros" : ""}"
-                      data-step-action="${bl.action}"
-                      ${bl.rebbe ? `data-step-rebbe="${escHtml(bl.rebbe)}"` : ""}
-                      data-step-val="${escHtml(bl.val)}"
-                      title="${escHtml(`${bl.cnt.toLocaleString("he-IL")} ${bl.action === "jump-chazaros" ? "הקלטות" : "שיעורים"}`)}">
-                <span class="rebbe-book-name">${escHtml(bl.label)}</span>
-                <span class="rebbe-book-meta">
-                  <span class="rebbe-book-cnt">${bl.cnt.toLocaleString("he-IL")}</span>
-                  <span class="rebbe-book-arrow" aria-hidden="true">←</span>
-                </span>
-              </button>
-            `).join("")}
-          </div>
-        ` : ""}
+        ${c.bookLinks?.length ? renderBookLinksHtml(c.bookLinks, `ספרי ${c.title}`) : ""}
       </div>`;
     const renderCardBtn = (c) => {
       if (opts.rebbe) return renderRebbeCard(c);
@@ -2036,6 +2050,31 @@
 
     const catPool = pool.filter((x) => x.cat === br.cat);
 
+    const buildRebbeBookEntries = (rb, finalBooks, bookStats, chzCnt) => {
+      const tanyaItems = [];
+      const otherItems = [];
+      finalBooks.forEach((bk) => {
+        const [bkLessons] = bookStats.get(bk) || [0, 0];
+        if (bk.startsWith("תניא")) {
+          const partName = bk.startsWith("תניא — ") ? bk.slice("תניא — ".length) : bk;
+          tanyaItems.push({ action: "pick-book", rebbe: rb, val: bk, label: partName, cnt: bkLessons });
+        } else {
+          otherItems.push({ action: "pick-book", rebbe: rb, val: bk, label: bk, cnt: bkLessons });
+        }
+      });
+      const entries = [];
+      if (tanyaItems.length > 0) {
+        const tanyaCnt = tanyaItems.reduce((acc, it) => acc + it.cnt, 0);
+        entries.push({ isGroup: true, title: "תניא", cnt: tanyaCnt, items: tanyaItems });
+      }
+      entries.push(...otherItems);
+      if (rb === 'כ"ק אדמו"ר' && chzCnt > 0) {
+        entries.push({ action: "jump-chazaros", rebbe: "", val: "chazaros", label: "חזרות על התוועדויות הרבי", cnt: chzCnt });
+      }
+      const logicalBookCount = (tanyaItems.length > 0 ? 1 : 0) + otherItems.length;
+      return { entries, logicalBookCount };
+    };
+
     // STAGE 2 in ספרים: Pick Rebbe
     if (br.cat === "ספרים" && !br.r) {
       el.browseStepKicker.textContent = "";
@@ -2044,24 +2083,14 @@
 
       const cards = REBBE_ORDER.map((rb) => {
         let count = 0;
-        let seriesCnt = 0;
         if (useRollup) {
-          [count, seriesCnt] = sumRollupStats((row) => row.cat === "ספרים" && row.r === rb, br.lang, br.fmt);
+          [count] = sumRollupStats((row) => row.cat === "ספרים" && row.r === rb, br.lang, br.fmt);
         } else {
-          const sub = catPool.filter((x) => x.r === rb);
-          count = countLogicalLessons(sub);
-          seriesCnt = new Set(sub.map((x) => x.gid)).size;
+          count = countLogicalLessons(catPool.filter((x) => x.r === rb));
         }
         const info = REBBE_INFO[rb] || {};
         const { finalBooks, bookStats, chzCnt } = getRebbeBooksSummary(rb, br.lang, br.fmt, useRollup ? null : catPool);
-        const bkCnt = finalBooks.length;
-        const bookLinks = finalBooks.map((bk) => {
-          const [bkLessons] = bookStats.get(bk) || [0, 0];
-          return { action: "pick-book", rebbe: rb, val: bk, label: bk, cnt: bkLessons };
-        });
-        if (rb === 'כ"ק אדמו"ר' && chzCnt > 0) {
-          bookLinks.push({ action: "jump-chazaros", rebbe: "", val: "chazaros", label: "חזרות על התוועדויות הרבי", cnt: chzCnt });
-        }
+        const { entries, logicalBookCount } = buildRebbeBookEntries(rb, finalBooks, bookStats, chzCnt);
         return {
           action: "pick-rebbe",
           val: rb,
@@ -2070,8 +2099,8 @@
           title: info.title || rb,
           sub: "",
           desc: "",
-          foot: `${bkCnt === 1 ? "ספר 1" : bkCnt + " ספרים"} • ${seriesCnt.toLocaleString("he-IL")} סדרות`,
-          bookLinks,
+          foot: logicalBookCount === 1 ? "ספר 1" : `${logicalBookCount} ספרים`,
+          bookLinks: entries,
         };
       }).filter((c) => !c.badge.startsWith("0 "));
       renderStepGrid(cards, { rebbe: true });
@@ -2086,6 +2115,11 @@
         el.browseStepSub.textContent = "בחר ספר לעבור לחלקים / פרקים ולסדרות השיעורים";
 
         const { finalBooks, bookStats, chzCnt } = getRebbeBooksSummary(br.r, br.lang, br.fmt, useRollup ? null : catPool);
+        if (finalBooks.some((bk) => bk.startsWith("תניא"))) {
+          const { entries } = buildRebbeBookEntries(br.r, finalBooks, bookStats, chzCnt);
+          renderStepGrid(entries, { bookList: true, ariaLabel: `ספרי ${br.r}` });
+          return;
+        }
         const cards = finalBooks.map((bk) => {
           const [cnt, serCnt] = bookStats.get(bk) || [0, 0];
           const info = BOOK_INFO[bk] || ["חלק", "מאמר", ""];
