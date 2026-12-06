@@ -159,17 +159,17 @@ PARSHIYOS = [
     ("ויחי", "ספר בראשית", ["ויחי", "vayechi"]),
     ("שמות", "ספר שמות", ["ואלה שמות", "פרשת שמות", "shemos", "shmos", "shimos"]),
     ("וארא", "ספר שמות", ["וארא", "vaeira", "vaera", "va'era"]),
-    ("בא", "ספר שמות", ["פרשת בא", "parshas bo", "bo --", "bo 57", "bo7"]),
+    ("בא", "ספר שמות", ["פרשת בא", "parshas bo", "bo --", "bo 57", "bo7", r"\bbo\b"]),
     ("בשלח", "ספר שמות", ["בשלח", "beshalach"]),
     ("יתרו", "ספר שמות", ["יתרו", "yisro", "yitro"]),
     ("משפטים", "ספר שמות", ["משפטים", "mishpatim", "mishpotim"]),
-    ("תרומה", "ספר שמות", ["תרומה", "terumah", "trumah", "trumoh"]),
+    ("תרומה", "ספר שמות", ["תרומה", "terumah", "teruma", "trumah", "trumoh"]),
     ("תצוה", "ספר שמות", ["תצוה", "תצווה", "tetzaveh", "tetsaveh"]),
     ("כי תשא", "ספר שמות", ["כי תשא", "ki sisa", "ki tisa", "kisisa"]),
     ("ויקהל", "ספר שמות", ["ויקהל", "vayakhel"]),
     ("פקודי", "ספר שמות", ["פקודי", "pekudei", "pikudei"]),
     ("ויקרא", "ספר ויקרא", ["פרשת ויקרא", "vayikra"]),
-    ("צו", "ספר ויקרא", ["פרשת צו", "parshas tzav", "tzav --", "tzav 57"]),
+    ("צו", "ספר ויקרא", ["פרשת צו", "parshas tzav", "tzav --", "tzav 57", r"\btzav\b"]),
     ("שמיני", "ספר ויקרא", ["שמיני", "shemini", "shmini"]),
     ("תזריע", "ספר ויקרא", ["תזריע", "tazria", "tazriah"]),
     ("מצורע", "ספר ויקרא", ["מצורע", "מצרע", "metzora"]),
@@ -194,7 +194,7 @@ PARSHIYOS = [
     ("ראה", "ספר דברים", ["פרשת ראה", "reeh", "reei", "re'eh"]),
     ("שופטים", "ספר דברים", ["שופטים", "shoftim"]),
     ("כי תצא", "ספר דברים", ["כי תצא", "ki seitzei", "ki seitze", "kiseitzei", "kiteitzei"]),
-    ("כי תבוא", "ספר דברים", ["כי תבוא", "כי תבא", "ki savo", "kisavo"]),
+    ("כי תבוא", "ספר דברים", ["כי תבוא", "כי תבא", "ki savo", "kisavo", r"\btavo\b"]),
     ("נצבים", "ספר דברים", ["נצבים", "ניצבים", "nitzavim", "nitavim"]),
     ("וילך", "ספר דברים", ["וילך", "vayeilech", "vaylach"]),
     ("האזינו", "ספר דברים", ["האזינו", "haazinu", "ha'azinu", "ha'ahzinu"]),
@@ -242,7 +242,10 @@ def detect_parsha_or_holiday(*texts):
     )
     for name, _, keys in PARSHIYOS:
         for k in keys:
-            if k in blob:
+            if k.startswith("\\b"):
+                if re.search(k, blob):
+                    return name
+            elif k in blob:
                 return name
     for name, _, keys in HOLIDAYS:
         for k in keys:
@@ -1228,15 +1231,16 @@ def build():
             langs.append("he")
         if "אידיש" in blob or "יידיש" in blob or not langs:
             langs.append("yi")
+        vc_tags_clean = re.sub(r'<[^>]+>', ' ', tags)
         vc_desc_head = desc.split("הרב יואל", 1)[0]
-        vc_sy_tail = (desc.split("הרב יואל", 1)[1] if "הרב יואל" in desc else "") + " " + title
+        vc_sy_tail = (desc.split("הרב יואל", 1)[1] if "הרב יואל" in desc else "") + " " + title + " " + vc_tags_clean
         m_vc_sy = re.search(r'שנת\s+(?:אידיש\s+)?(ת[רש][א-ת"\'״׳]{1,4})', vc_sy_tail)
         vc_sy_list, vc_syn, _ = extract_years(m_vc_sy.group(1) if m_vc_sy else "")
         vc_sy = vc_sy_list[0] if vc_sy_list else ""
         # Separate maamar year (before "הרב יואל") from shiur delivery year ("שנת ...")
         title_no_shnas = re.sub(r'שנת\s+(?:אידיש\s+)?ת[רש][א-ת"\'״׳]{1,4}', '', title)
-        years, yn, decs = extract_years(title_no_shnas, vc_desc_head)
-        parsha = detect_parsha_or_holiday(title, desc, tags)
+        years, yn, decs = extract_years(title_no_shnas, vc_desc_head, vc_tags_clean)
+        parsha = detect_parsha_or_holiday(title, desc, vc_tags_clean)
         stem = strip_part_for_series_stem(title)
         cat, r, b, vol, sec, ts = "", "", "", "כללי", stem, ""
 
@@ -1394,6 +1398,18 @@ def build():
             "au": mp3, "vi": ma.get("mp4", ""), "pd": ma.get("pdf", ""), "pg": ma["url"],
         })
 
+    yt_meta_path = os.path.join(CACHE_DIR, "yt_metadata_cache.json")
+    yt_meta_cache = {}
+    if os.path.exists(yt_meta_path):
+        try:
+            yt_meta_cache = json.load(open(yt_meta_path, encoding="utf-8"))
+        except Exception:
+            yt_meta_cache = {}
+
+    def clean_yt_desc(vid):
+        raw_d = (yt_meta_cache.get(vid) or {}).get("desc", "")
+        return re.sub(r'https?://\S+', ' ', raw_d)
+
     for idx, m in enumerate(list(monsey_by_file.values()) + monsey_other):
         mp3 = m.get("mp3", "").replace("http://www.merkazanash.com", "https://merkazanash.com").replace("http://merkazanash.com", "https://merkazanash.com")
         mp4 = m.get("mp4", "").replace("http://www.merkazanash.com", "https://merkazanash.com").replace("http://merkazanash.com", "https://merkazanash.com")
@@ -1403,10 +1419,11 @@ def build():
             continue
         title = m["title"]
         mekor = m.get("mekor") or ""
+        yt_desc = clean_yt_desc(m.get("youtube") or "")
         fmts = [k for k, cond in [("audio", mp3), ("video", mp4 or m.get("youtube")), ("pdf", pdf)] if cond] or ["audio"]
         langs = ["yi"]
-        years, yn, decs = extract_years(title, m.get("slug", ""))
-        parsha = detect_parsha_or_holiday(title, m.get("slug", ""))
+        years, yn, decs = extract_years(title, m.get("slug", ""), yt_desc)
+        parsha = detect_parsha_or_holiday(title, m.get("slug", ""), mekor, yt_desc)
         cat, r, b, vol, sec = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", "שונות", title
         norm_title = title.replace("״", '"').replace("”", '"').replace("׳", "'").replace("’", "'")
         norm_mekor = mekor.replace("״", '"').replace("”", '"').replace("׳", "'").replace("’", "'")
@@ -1495,10 +1512,17 @@ def build():
     for yt in yts:
         title = yt["title"]
         series = yt.get("series", "")
-        blob = f"{title} {series}"
+        yt_desc = clean_yt_desc(yt["videoId"])
+        blob = f"{title} {series} {yt_desc}"
         low_blob = blob.lower()
-        years, yn, decs = extract_years(title, series)
-        parsha = detect_parsha_or_holiday(title)
+        years, yn, decs = extract_years(title, series, yt_desc)
+        parsha = detect_parsha_or_holiday(title, yt_desc)
+        yt_sy = ""
+        yt_syn = 0
+        if years and any(k in blob for k in ("נאומי ר' יואל", "כינוס", "מלוה מלכה", "מלווה מלכה", "התוועדות", "התועדות", "ב770")):
+            cand_syn = max((extract_years(tok)[1] for tok in years), default=0)
+            if cand_syn >= 5730:
+                yt_sy, yt_syn = num_to_hebrew_year(cand_syn), cand_syn
         stem = strip_part_for_series_stem(title)
         gid_key = f"yt_{stem}"
         mlk_hit = next((m for m in YT_MELUKAT_MAAMARIM if m[0] in low_blob), None)
@@ -1525,7 +1549,7 @@ def build():
             cat, r, b, vol, sec, ts = "ענינא דיומא", "", HOLIDAY_TO_MONTH[parsha], parsha, stem, ""
         else:
             cat, r, b, vol, sec, ts = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", series or "וידאו", stem, ""
-        unified.append({
+        yt_rec = {
             "id": f"yt_{yt['videoId']}", "t": title,
             "cat": cat, "r": r, "b": b, "v": vol, "sec": sec,
             "ser": series or "יוטיוב / סינון 770", "ts": ts,
@@ -1533,7 +1557,20 @@ def build():
             "sub": series, "l": [yt.get("lang", "yi")], "f": ["video"],
             "y": years, "yn": yn, "decs": decs, "p": parsha, "d": 0, "src": "youtube",
             "vi": f"yt:{yt['videoId']}", "pg": yt.get("sinunUrl") or yt["url"],
-        })
+        }
+        if yt_sy:
+            yt_rec["sy"] = yt_sy
+            yt_rec["syn"] = yt_syn
+        for loc_lbl, loc_rx in [
+            ("ירושלים (בנייני האומה)", re.compile(r'בנייני\s+האומה', re.I)),
+            ("770", re.compile(r'(?:^|[\s(/\-\[ב])770(?:$|[\s)/\]\-])')),
+            ("כינוס השלוחים", re.compile(r'כינוס\s+השלוחים|מלוו?ה?\s*מלכה\s+לשלוחים|להשלוחים', re.I)),
+            ("התוועדות חסידים", re.compile(r'התוו?עדות|התוועדויות|farbre?ing|פארבריינגען', re.I)),
+        ]:
+            if loc_rx.search(blob):
+                yt_rec["loc"] = loc_lbl
+                break
+        unified.append(yt_rec)
 
     # --------------------------------------------------------------------------
     # 7. OTZER HACHASSIDUS (public items — up to 638+ via presenter & taxonomy scan)
@@ -2820,10 +2857,16 @@ def build():
         ("מונסי", re.compile(r'\bmonsey\b|מונסי|מאנסי', re.I)),
         ("לונדון", re.compile(r'\blondon\b|לונדון', re.I)),
         ("ירושלים (בנייני האומה)", re.compile(r'בנייני\s+האומה', re.I)),
-        ('כפר חב"ד', re.compile(r'כפר\s*חב["״]?ד|כפח', re.I)),
+        ("ירושלים", re.compile(r'(?:^|[\s(/\-\[])(?:ב|ל)?ירושלים(?:$|[\s)/\]\-,])|\byirush[ao]l[ae]y?im\b|\byerushal[ae]y?im\b|\bjerusalem\b', re.I)),
+        ('כפר חב"ד', re.compile(r'כפר\s*חב["״]?ד|כפח|\bkfar\s*chabad\b|\bkfarchabad\b', re.I)),
+        ("טורונטו", re.compile(r'טורונטו|\btoronto\b|\btornato\b', re.I)),
+        ("בני ברק", re.compile(r'בני\s*ברק|\bbnei\s*brak\b', re.I)),
+        ("תל אביב", re.compile(r'תל\s*אביב|\btel\s*aviv\b', re.I)),
+        ("מלבורן", re.compile(r'מלבורן|\bmelbourne\b', re.I)),
         ("בית רבקה", re.compile(r'בית\s+רבקה', re.I)),
-        ("770", re.compile(r'(?:^|[\s(/\-\[])770(?:$|[\s)/\]\-])')),
-        ("התוועדות חסידים", re.compile(r'התוועדות|התוועדויות|farbre?ing|פארבריינגען', re.I)),
+        ("770", re.compile(r'(?:^|[\s(/\-\[ב])770(?:$|[\s)/\]\-])')),
+        ("כינוס השלוחים", re.compile(r'כינוס\s+השלוחים|מלוו?ה?\s*מלכה\s+לשלוחים', re.I)),
+        ("התוועדות חסידים", re.compile(r'התוו?עדות|התוועדויות|farbre?ing|פארבריינגען', re.I)),
     ]
     for it in unified:
         # Never keep "en" on audio/video shiurim (user: אין לר' יואל שיעורים באנגלית)

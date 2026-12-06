@@ -17,7 +17,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_PATH = os.path.join(BASE_DIR, "raw_cache", "durations_cache.json")
+YT_META_PATH = os.path.join(BASE_DIR, "raw_cache", "yt_metadata_cache.json")
 os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
+ASF_FILE_PROP_GUID = bytes.fromhex("A1DCAB8C47A9CF118EE400C00C205365")
 
 CTX = ssl.create_default_context()
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
@@ -92,21 +94,98 @@ def fetch_range(url, byte_range, timeout=12):
         return r.status, ct, tot, r.read()
 
 
+def parse_asf_wma_dur(buf):
+    idx = buf.find(ASF_FILE_PROP_GUID)
+    if idx == -1 or idx + 88 > len(buf):
+        return 0
+    play_100ns = struct.unpack("<Q", buf[idx + 64 : idx + 72])[0]
+    preroll_ms = struct.unpack("<Q", buf[idx + 80 : idx + 88])[0]
+    sec = round(play_100ns / 1e7 - preroll_ms / 1000.0)
+    return max(0, sec)
+
+
+def parse_wav_dur(buf):
+    if buf[:4] != b"RIFF" or buf[8:12] != b"WAVE":
+        return 0
+    pos, byte_rate, data_sz = 12, 0, 0
+    while pos + 8 <= len(buf):
+        cid = buf[pos : pos + 4]
+        csz = struct.unpack("<I", buf[pos + 4 : pos + 8])[0]
+        if cid == b"fmt " and pos + 20 <= len(buf):
+            byte_rate = struct.unpack("<I", buf[pos + 16 : pos + 20])[0]
+        elif cid == b"data":
+            data_sz = csz
+            break
+        pos += 8 + csz + (csz & 1)
+    if byte_rate > 0 and data_sz > 0:
+        return round(data_sz / byte_rate)
+    return 0
+
+
+def walk_mp4_moov_dur(url, total_bytes):
+    pos = 0
+    for _ in range(16):
+        if total_bytes and pos >= total_bytes:
+            break
+        try:
+            _, _, tot, hdr = fetch_range(url, f"bytes={pos}-{pos + 31}")
+        except Exception:
+            break
+        if tot and not total_bytes:
+            total_bytes = tot
+        if len(hdr) < 8:
+            break
+        sz, btype = struct.unpack(">I4s", hdr[:8])
+        if sz == 1 and len(hdr) >= 16:
+            sz = struct.unpack(">Q", hdr[8:16])[0]
+        if sz < 8:
+            break
+        if btype == b"moov":
+            try:
+                _, _, _, mhead = fetch_range(url, f"bytes={pos + 8}-{pos + 4095}")
+                return parse_mp4_dur(mhead)
+            except Exception:
+                return 0
+        pos += sz
+    return 0
+
+
+def probe_youtube_meta(vid):
+    u = f"https://www.youtube.com/watch?v={urllib.parse.quote(vid)}"
+    req = urllib.request.Request(u, headers={"User-Agent": UA, "Accept-Language": "he,en;q=0.9"})
+    try:
+        with urllib.request.urlopen(req, context=CTX, timeout=14) as r:
+            html = r.read().decode("utf-8", "ignore")
+    except Exception:
+        return None
+    lm = re.search(r'"lengthSeconds":"(\d+)"', html)
+    dur = int(lm.group(1)) if lm else 0
+    dm = re.search(r'"shortDescription":"((?:[^"\\]|\\.)*)"', html)
+    desc = ""
+    if dm:
+        try:
+            desc = json.loads('"' + dm.group(1) + '"')
+        except Exception:
+            desc = ""
+    return {"d": dur, "desc": desc}
+
+
 def resolve_target_url(it):
     if it.get("au"):
         return it["au"], "audio"
     if it.get("dr"):
-        if "WMA" in (it.get("sub") or ""):
-            return None, None
         m = re.search(r"/file/d/([^/?]+)", it["dr"])
         if not m:
             return None, None
         fid = m.group(1)
         rk_m = re.search(r"resourcekey=([^&]+)", it["dr"] + "&" + (it.get("dl") or ""))
         rk = f"&resourcekey={rk_m.group(1)}" if rk_m else ""
-        return f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t{rk}", "audio"
+        kind = "wma" if ("WMA" in (it.get("sub") or "") or ".wma" in (it.get("t") or "").lower() or ".wmv" in (it.get("t") or "").lower()) else "audio"
+        return f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t{rk}", kind
     vi = it.get("vi") or ""
-    if vi and not vi.startswith("yt:") and vi.lower().endswith(".mp4"):
+    if vi.startswith("yt:"):
+        return vi[3:], "youtube"
+    if vi and vi.lower().endswith(".mp4"):
         return vi, "video"
     return None, None
 
@@ -114,6 +193,12 @@ def resolve_target_url(it):
 def probe_item(it):
     url, kind = resolve_target_url(it)
     if not url:
+        return None
+    if kind == "youtube":
+        yt_m = probe_youtube_meta(url)
+        if yt_m:
+            dur = yt_m["d"] if 5 <= (yt_m["d"] or 0) <= 36000 else 0
+            return {"d": dur, "yt_id": url, "yt_meta": yt_m}
         return None
     try:
         _, ct, tot, head = fetch_range(url, "bytes=0-16383")
@@ -124,8 +209,14 @@ def probe_item(it):
         return None
 
     dur = 0
-    if kind == "video" or "mp4" in ct or "audio/aac" in ct or head[4:8] == b"ftyp":
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        dur = parse_wav_dur(head)
+    elif kind == "wma" or head[:16] == bytes.fromhex("3026B2758E66CF11A6D900AA0062CE6C"):
+        dur = parse_asf_wma_dur(head)
+    elif kind == "video" or "mp4" in ct or "audio/aac" in ct or head[4:8] == b"ftyp":
         dur = parse_mp4_dur(head)
+        if dur <= 0:
+            dur = walk_mp4_moov_dur(url, tot)
         if dur <= 0:
             for tail_rng in ("bytes=-131072", "bytes=-524288"):
                 try:
@@ -143,7 +234,7 @@ def probe_item(it):
             off = 10 + tag_sz
             if off + 4096 > len(head):
                 try:
-                    _, _, _, buf = fetch_range(url, f"bytes={off}-{off + 16383}")
+                    _, _, _, buf = fetch_range(url, f"bytes={off}-{off + 32767}")
                 except Exception:
                     return None
             else:
@@ -151,7 +242,7 @@ def probe_item(it):
         dur = parse_mp3_dur(buf, off, tot)
 
     if 5 <= dur <= 36000:
-        return dur
+        return {"d": dur}
     return None
 
 
@@ -170,10 +261,20 @@ def main():
         except Exception:
             cache = {}
 
-    targets = [x for x in items if not (x.get("d") or 0) > 0 and x["id"] not in cache]
-    # Filter to probeable audio/video urls
+    yt_cache = {}
+    if os.path.exists(YT_META_PATH):
+        try:
+            yt_cache = json.load(open(YT_META_PATH, encoding="utf-8"))
+        except Exception:
+            yt_cache = {}
+
+    targets = [
+        x for x in items
+        if (not (x.get("d") or 0) > 0 and not (cache.get(x["id"], 0) > 0))
+        or ((x.get("vi") or "").startswith("yt:") and (x["vi"][3:] not in yt_cache))
+    ]
     probe_list = [x for x in targets if resolve_target_url(x)[0]]
-    print(f"Cached: {len(cache)} | Missing duration & probeable: {len(probe_list)}")
+    print(f"Cached durations (>0): {sum(1 for v in cache.values() if v > 0)} | Cached YT: {len(yt_cache)} | To probe: {len(probe_list)}")
     if not probe_list:
         return
 
@@ -182,23 +283,29 @@ def main():
     found = 0
     t0 = time.time()
 
-    with ThreadPoolExecutor(max_workers=24) as ex:
+    with ThreadPoolExecutor(max_workers=20) as ex:
         futs = {ex.submit(probe_item, it): it["id"] for it in probe_list}
         for fut in as_completed(futs):
             item_id = futs[fut]
-            dur = fut.result()
+            res = fut.result()
             with lock:
                 done += 1
-                if dur:
-                    cache[item_id] = dur
+                if res and res.get("yt_meta"):
+                    yt_cache[res["yt_id"]] = res["yt_meta"]
+                if res and res.get("d", 0) > 0:
+                    cache[item_id] = res["d"]
                     found += 1
-                else:
+                elif item_id not in cache:
                     cache[item_id] = 0
-                if done % 250 == 0 or done == len(probe_list):
+                if done % 100 == 0 or done == len(probe_list):
                     tmp = CACHE_PATH + ".tmp"
                     with open(tmp, "w", encoding="utf-8") as f:
                         json.dump(cache, f, separators=(",", ":"))
                     os.replace(tmp, CACHE_PATH)
+                    tmp_yt = YT_META_PATH + ".tmp"
+                    with open(tmp_yt, "w", encoding="utf-8") as f:
+                        json.dump(yt_cache, f, ensure_ascii=False, separators=(",", ":"))
+                    os.replace(tmp_yt, YT_META_PATH)
                     print(f"[{done}/{len(probe_list)}] found={found} ({time.time() - t0:.1f}s)")
 
 

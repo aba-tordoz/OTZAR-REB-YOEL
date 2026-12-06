@@ -715,10 +715,14 @@ try:
         assert not chz_kitesa or 'תש"א' not in (chz_kitesa.get("y") or [])
         sy_items = [x for x in audit_items if not x.get("dupOf") and x.get("sy")]
         loc_items = [x for x in audit_items if not x.get("dupOf") and x.get("loc")]
-        assert len(sy_items) >= 2400 and len(loc_items) >= 2300
+        assert len(sy_items) >= 2550 and len(loc_items) >= 2450, f"Unexpected meta: sy={len(sy_items)}, loc={len(loc_items)}"
         dur_items = [x for x in audit_items if (x.get("d") or 0) > 0]
         drive_dur_items = [x for x in dur_items if x.get("src") == "gdrive"]
-        assert len(dur_items) >= 8500 and len(drive_dur_items) >= 4000, f"Unexpected durations: total={len(dur_items)}, gdrive={len(drive_dur_items)}"
+        vc_dur_items = [x for x in dur_items if not x.get("dupOf") and x.get("src") == "video_chasidut"]
+        yt_dur_items = [x for x in dur_items if not x.get("dupOf") and x.get("src") == "youtube"]
+        assert len(dur_items) >= 9500 and len(drive_dur_items) >= 4800 and len(vc_dur_items) >= 350 and len(yt_dur_items) == 84, (
+            f"Unexpected durations: total={len(dur_items)}, gdrive={len(drive_dur_items)}, vc={len(vc_dur_items)}, yt={len(yt_dur_items)}"
+        )
 
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))
