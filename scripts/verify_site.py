@@ -514,6 +514,9 @@ try:
         origin_btn = page.locator("#browseStageContent .series-origin-link[data-action='open-origin-series']").first
         origin_btn.wait_for(timeout=8000)
         assert " — " not in origin_btn.inner_text()
+        heichal_prefix = page.locator("#browseStageContent .series-origin-row .origin-provider-static").filter(has_text="היכל מנחם").first
+        assert heichal_prefix.is_visible()
+        assert page.locator("#browseStageContent .series-card:has(.series-origin-row) .recording-provider").count() == 0
         origin_btn.click()
         page.locator("#browseStageContent .series-track-row").nth(1).wait_for(timeout=8000)
         assert "tm=cycle" in page.url and "ts=" in page.url

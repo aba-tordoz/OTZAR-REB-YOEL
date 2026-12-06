@@ -1416,6 +1416,12 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   font-weight: 500;
   color: var(--text-muted);
 }
+.origin-provider-static {
+  color: var(--text-muted);
+  font-weight: 600;
+  cursor: default;
+  text-decoration: none;
+}
 .series-origin-link {
   display: inline-flex;
   align-items: center;

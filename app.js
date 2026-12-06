@@ -5001,9 +5001,9 @@
       const providerBadge = srcShort && (!seriesName || (!seriesName.includes(srcShort) && !srcShort.includes(seriesName))) ? srcShort : "";
       return {
         title: "",
-        originLink: { seriesName, bookTag, posText, gid: origGid, itemId: f.id },
+        originLink: { seriesName, bookTag, posText, provider: providerBadge, gid: origGid, itemId: f.id },
         topic,
-        provider: providerBadge,
+        provider: "",
         hasOriginText: true,
       };
     }
@@ -5082,7 +5082,7 @@
         <div class="series-title-row">
           ${siteNumBadge}
           <h3 class="series-origin-row">
-            <span class="series-origin-prefix">מתוך</span>
+            <span class="series-origin-prefix">מתוך${ol.provider ? ` <span class="origin-provider-static">${escHtml(ol.provider)}</span>` : ""}</span>
             <button type="button" class="series-origin-link" data-action="open-origin-series" data-gid="${escHtml(ol.gid)}" data-id="${escHtml(ol.itemId)}" title="לעמוד הסדרה המלא באתר">
               <span class="origin-series-name">${escHtml(ol.seriesName)}</span>
               ${ol.bookTag ? `<span class="origin-sep" aria-hidden="true">·</span><span class="origin-book-tag">${escHtml(ol.bookTag)}</span>` : ""}
@@ -5090,7 +5090,6 @@
             </button>
             ${ol.posText ? `<span class="series-origin-pos">(${escHtml(ol.posText)})</span>` : ""}
           </h3>
-          ${srcShort ? `<span class="recording-provider">${escHtml(srcShort)}</span>` : ""}
           ${extraBadges}
         </div>`;
     }
