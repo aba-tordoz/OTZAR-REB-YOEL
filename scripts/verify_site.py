@@ -594,9 +594,13 @@ try:
         assert 'סימנים שפ"ד–שצ"ט' not in labels
         siman49 = json.dumps('סימן מ"ט', ensure_ascii=False)
         siman49_card = page.locator(f"[data-step-action=pick-vol][data-step-val={siman49}]")
-        assert "· 1 שיעור" in siman49_card.inner_text() and "2 בטווח" in siman49_card.inner_text()
+        assert "· 1 שיעור" in siman49_card.inner_text() and "1 בטווח" in siman49_card.inner_text()
         siman49_card.click()
-        assert page.locator("#browseStageContent .series-card.is-range-series").count() >= 1
+        assert page.locator("#browseStageContent .series-card.is-range-series").count() == 1
+        assert page.locator("#browseStageContent .series-card").count() == 2
+        extras = page.get_by_text("2 הקלטות נוספות בסדרה ללא שיוך לסימן", exact=True)
+        extras.click()
+        assert extras.locator("xpath=..").locator(".series-track-row").count() == 2
         assert "סדרה הכוללת סימן זה" in page.locator("#browseStageContent").inner_text()
         page.locator(".crumb-btn[data-crumb='book']").click()
         siman = json.dumps('סימן שצ"ט', ensure_ascii=False)
