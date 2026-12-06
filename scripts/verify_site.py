@@ -486,8 +486,8 @@ try:
                 collapsed_txt = page.locator("#browseStageContent").inner_text()
                 assert "לא ידוע" not in collapsed_txt
                 assert "שיעור בעברית" not in collapsed_txt and "שיעור באידיש" not in collapsed_txt
-                assert "#1" in collapsed_txt and "מתוך" in collapsed_txt
-                origin_links = page.locator("#browseStageContent .series-origin-link[data-action='open-origin-series']")
+                assert "#1" in collapsed_txt and page.locator("#browseStageContent .origin-path-chip").count() >= 1
+                origin_links = page.locator("#browseStageContent .origin-folder-btn[data-action='open-origin-series']")
                 if origin_links.count() > 0:
                     assert " — " not in origin_links.first.inner_text()
                 headings = page.locator("#browseStageContent .series-title, #browseStageContent .series-origin-row")
@@ -530,17 +530,31 @@ try:
         assert page.locator("#browseStepTitle").inner_text().strip() == "לפי פרקים"
         assert page.locator("#browseViewMenuPanel [data-bmode='toc']").get_attribute("aria-pressed") == "true"
 
-        # Clicking the "מתוך <סדרה>" pill navigates directly to that full series page in the site.
+        # Clicking the folder inside the joined "source / folder" bar navigates directly to that full series page in the site.
         page.goto(f"{url}?{urlencode(dict(tanya, v='דף השער והקדמה'))}", wait_until="domcontentloaded")
-        origin_btn = page.locator("#browseStageContent .series-origin-link[data-action='open-origin-series']").first
+        origin_btn = page.locator("#browseStageContent .origin-folder-btn[data-action='open-origin-series']").first
         origin_btn.wait_for(timeout=8000)
         assert " — " not in origin_btn.inner_text()
-        heichal_prefix = page.locator("#browseStageContent .series-origin-row .origin-provider-static").filter(has_text="היכל מנחם").first
+        heichal_prefix = page.locator("#browseStageContent .origin-path-chip .origin-root").filter(has_text="היכל מנחם").first
         assert heichal_prefix.is_visible()
+        assert heichal_prefix.evaluate("el => getComputedStyle(el).cursor") == "default"
         assert page.locator("#browseStageContent .series-card:has(.series-origin-row) .recording-provider").count() == 0
         origin_btn.click()
         page.locator("#browseStageContent .series-track-row").nth(1).wait_for(timeout=8000)
         assert "tm=cycle" in page.url and "ts=" in page.url
+
+        # Samech Vov cards expose real folder hierarchies under non-clickable היכל מנחם / Google Drive roots.
+        sv_toc = dict(cat="ספרים", r='כ"ק אדמו"ר הרש"ב', b='המשך תרס"ו', bm="toc")
+        page.goto(f"{url}?{urlencode(sv_toc)}", wait_until="domcontentloaded")
+        hach_btn = page.locator("#browseStageContent [data-step-action]").filter(has_text="החודש").first
+        hach_btn.wait_for(timeout=8000)
+        hach_btn.click()
+        page.locator("#browseStageContent .origin-path-chip").first.wait_for(timeout=8000)
+        chips_txt = " | ".join(page.locator("#browseStageContent .origin-path-chip").all_inner_texts())
+        assert "היכל מנחם" in chips_txt and "החודש הזה - כי עמך מקור חיים" in chips_txt
+        assert "Google Drive" in chips_txt and "019-Hachodesh" in chips_txt and "(2)" in chips_txt
+        assert "019-024 Hachodesh [3]" in chips_txt
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
         # Explicit simanim in Igeret Hakodesh share one canonical heading across sources.
         ig = dict(tanya, b="תניא — אגרת הקודש וקונטרס אחרון")
