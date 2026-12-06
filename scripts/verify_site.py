@@ -100,6 +100,9 @@ try:
         page.locator("[data-step-action='pick-cat'][data-step-val='ספרים']").click()
         page.wait_for_timeout(120)
         assert "cat=" in page.url and len([u for u in requested_urls if "/data/chunks/" in u]) == 0
+        rebbe_stage_txt = page.locator("#browseStageContent").inner_text()
+        assert "בעל התניא" not in rebbe_stage_txt and "בעל הדרך מצותיך" not in rebbe_stage_txt
+        assert page.locator("#browseStageContent .rebbe-book-btn[data-step-val='תורה אור']").is_visible()
 
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר']").click()
         page.wait_for_timeout(120)
@@ -155,6 +158,11 @@ try:
         assert page.locator("[data-step-action='pick-book']").count() == 0
         page.locator("#browseBackBtn").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הצמח צדק']").wait_for(timeout=5000)
+
+        # Direct book link inside Rebbe card jumps straight into the selected book in 1 click.
+        page.locator("#browseStageContent .rebbe-book-btn[data-step-action='pick-book'][data-step-val='תורה אור']").click()
+        page.locator("[data-step-action='pick-vol'][data-step-val='ספר בראשית']").wait_for(timeout=8000)
+        assert "תורה אור" in page.url or "b=" in page.url
 
         # Annual maamarim use the printed index while preserving source recordings.
         rayatz_toc = dict(cat="ספרים", r='כ"ק אדמו"ר מוהריי"צ', b="ספרי המאמרים וקונטרסים", bm="toc", v='ספר המאמרים תש"ח')

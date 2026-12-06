@@ -152,8 +152,19 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .mini-pill.active { color: var(--primary); background: var(--primary-soft); font-weight: 700; }
 #browseStageContent { margin-top: 18px; }
 .step-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.rebbe-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 12px; }
 .step-card { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; text-align: start; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 7px; padding: 17px 19px; min-width: 0; }
 .step-card:hover { background: var(--bg-surface-alt); border-color: var(--border-strong); }
+.step-card.rebbe-card { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 12px; padding: 16px 18px; }
+.step-card.rebbe-card:hover { background: var(--bg-surface); border-color: var(--border-strong); }
+.rebbe-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%; padding: 0; margin: 0; border: 0; background: transparent; font-family: inherit; text-align: start; cursor: pointer; }
+.rebbe-card-head:hover .step-card-title,.rebbe-card-head:focus-visible .step-card-title { color: var(--primary); }
+.rebbe-book-links { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+.rebbe-book-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; background: var(--bg-surface-alt); border: 1px solid var(--border-strong); color: var(--text-main); font-family: inherit; font-size: .84rem; font-weight: 550; line-height: 1.3; cursor: pointer; text-align: start; transition: background-color .14s ease,border-color .14s ease,color .14s ease; }
+.rebbe-book-btn:hover,.rebbe-book-btn:focus-visible { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+.rebbe-book-cnt { font-size: .75rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.rebbe-book-btn:hover .rebbe-book-cnt,.rebbe-book-btn:focus-visible .rebbe-book-cnt { color: var(--primary); }
+.rebbe-book-btn.is-chazaros { border-style: dashed; }
 .step-card-body { display: grid; gap: 4px; min-width: 0; }
 .step-card-title { color: var(--text-main); font-size: 1.06rem; font-weight: 650; overflow-wrap: anywhere; }
 .step-card-sub,.step-card-desc { color: var(--text-muted); font-size: .88rem; }

@@ -1791,7 +1791,34 @@
           ${mismatchCount ? `<button type="button" class="mini-pill contents-reset-filter-btn" id="tocShowAllLangsBtn" data-action="${resetMismatchAction}">${escHtml(resetMismatchLabel)}</button>` : ""}
         </div>`
       : "";
-    const renderCardBtn = (c) => `
+    const renderRebbeCard = (c) => `
+      <div class="step-card rebbe-card">
+        <button type="button" class="rebbe-card-head" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}">
+          <span class="step-card-body">
+            <span class="step-card-title">${escHtml(c.title)}</span>
+            <span class="step-card-count">${escHtml(c.badge || "")}${c.foot ? `${c.badge ? " · " : ""}<span class="step-card-foot"><span>${escHtml(c.foot)}</span></span>` : ""}</span>
+          </span>
+          <span class="step-card-arrow" aria-hidden="true">←</span>
+        </button>
+        ${c.bookLinks?.length ? `
+          <div class="rebbe-book-links" role="group" aria-label="ספרי ${escHtml(c.title)}">
+            ${c.bookLinks.map((bl) => `
+              <button type="button"
+                      class="rebbe-book-btn ${bl.action === "jump-chazaros" ? "is-chazaros" : ""}"
+                      data-step-action="${bl.action}"
+                      ${bl.rebbe ? `data-step-rebbe="${escHtml(bl.rebbe)}"` : ""}
+                      data-step-val="${escHtml(bl.val)}"
+                      title="${escHtml(`${bl.cnt.toLocaleString("he-IL")} ${bl.action === "jump-chazaros" ? "הקלטות" : "שיעורים"}`)}">
+                <span class="rebbe-book-name">${escHtml(bl.label)}</span>
+                <span class="rebbe-book-cnt">${bl.cnt.toLocaleString("he-IL")}</span>
+              </button>
+            `).join("")}
+          </div>
+        ` : ""}
+      </div>`;
+    const renderCardBtn = (c) => {
+      if (opts.rebbe) return renderRebbeCard(c);
+      return `
       <button type="button" class="step-card ${c.rangeOnly ? "is-range-only" : ""} ${c.unavailableReason === "mismatch" ? "is-mismatch-card" : ""}" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}"${c.disabled ? " disabled" : ""}>
         <span class="step-card-body">
           ${c.printedNumber ? `<span class="contents-numbered-title"><span class="contents-number">${escHtml(c.printedNumber)}.</span><span class="step-card-title">${escHtml(c.title)}</span></span>` : `<span class="step-card-title">${escHtml(c.title)}</span>`}
@@ -1803,7 +1830,8 @@
           ? `<span class="contents-unavailable-label ${c.unavailableReason === "mismatch" ? "is-mismatch" : ""}">${escHtml(c.unavailableLabel || "אין שיעור מקושר")}</span>`
           : '<span class="step-card-arrow" aria-hidden="true">←</span>'}
       </button>`;
-    el.browseStageContent.innerHTML = `${availabilityBar}<div ${opts.contents ? 'id="bookContentsGrid"' : ""} class="step-grid ${home ? "category-index" : ""} ${opts.compact ? "compact-grid" : ""} ${opts.contents ? "contents-grid" : ""} ${unavailable && !showUnavailableBookUnits ? "hide-unavailable" : ""}">${cards.map((c, i) => `
+    };
+    el.browseStageContent.innerHTML = `${availabilityBar}<div ${opts.contents ? 'id="bookContentsGrid"' : ""} class="step-grid ${home ? "category-index" : ""} ${opts.rebbe ? "rebbe-grid" : ""} ${opts.compact ? "compact-grid" : ""} ${opts.contents ? "contents-grid" : ""} ${unavailable && !showUnavailableBookUnits ? "hide-unavailable" : ""}">${cards.map((c, i) => `
       ${c.supplementary && !cards[i - 1]?.supplementary ? '<h3 class="contents-supplement">הקלטות נוספות בארכיון</h3>' : ""}
       ${c.disabled && c.unavailableReason === "mismatch"
         ? `<div class="contents-card-wrap is-mismatch">${renderCardBtn(c)}<button type="button" class="contents-mismatch-reset" data-action="${resetMismatchAction}">${languageOnly ? "הצג בכל השפות" : "איפוס מסננים"}</button></div>`
@@ -1979,7 +2007,7 @@
     if (br.cat === "ספרים" && !br.r) {
       el.browseStepKicker.textContent = "";
       el.browseStepTitle.textContent = "ספרי רבותינו נשיאינו";
-      el.browseStepSub.textContent = "עיון לפי מחבר";
+      el.browseStepSub.textContent = "בחר מחבר או עבור ישירות לספר הרצוי";
 
       const cards = REBBE_ORDER.map((rb) => {
         let count = 0;
@@ -1992,16 +2020,25 @@
           seriesCnt = new Set(sub.map((x) => x.gid)).size;
         }
         const info = REBBE_INFO[rb] || {};
-        const bkCnt = (BOOKS_BY_REBBE[rb] || []).length;
+        const { finalBooks, bookStats, chzCnt } = getRebbeBooksSummary(rb, br.lang, br.fmt, useRollup ? null : catPool);
+        const bkCnt = finalBooks.length;
+        const bookLinks = finalBooks.map((bk) => {
+          const [bkLessons] = bookStats.get(bk) || [0, 0];
+          return { action: "pick-book", rebbe: rb, val: bk, label: bk, cnt: bkLessons };
+        });
+        if (rb === 'כ"ק אדמו"ר' && chzCnt > 0) {
+          bookLinks.push({ action: "jump-chazaros", rebbe: "", val: "chazaros", label: "חזרות על התוועדויות הרבי", cnt: chzCnt });
+        }
         return {
           action: "pick-rebbe",
           val: rb,
           icon: "👑",
           badge: `${count.toLocaleString("he-IL")} שיעורים`,
           title: info.title || rb,
-          sub: info.sub || "",
-          desc: info.desc || "",
+          sub: "",
+          desc: "",
           foot: `${bkCnt === 1 ? "ספר 1" : bkCnt + " ספרים"} • ${seriesCnt.toLocaleString("he-IL")} סדרות`,
+          bookLinks,
         };
       }).filter((c) => !c.badge.startsWith("0 "));
       renderStepGrid(cards, { rebbe: true });
@@ -6994,7 +7031,12 @@
         if (act === "pick-cat") state.browse.cat = val;
         else if (act === "pick-rebbe") state.browse.r = val;
         else if (act === "pick-book") {
+          if (card.dataset.stepRebbe) state.browse.r = card.dataset.stepRebbe;
           state.browse.b = val;
+          state.browse.ts = null;
+          state.browse.ma = null;
+          state.browse.v = null;
+          state.browse.sec = null;
           state.browse.bookMode = "toc";
           state.browse.tanyaMode = "perek";
         }
