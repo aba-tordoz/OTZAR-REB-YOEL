@@ -279,9 +279,26 @@ try:
         assert missing_maamar.is_visible()
         assert missing_maamar.is_disabled() and "0 שיעורים" in missing_maamar.inner_text()
         assert "0 סדרות" in missing_maamar.inner_text()
-        assert "ללא שיעורים" in missing_maamar.inner_text()
+        assert "אין שיעור מקושר" in missing_maamar.inner_text()
         page.get_by_role("button", name="הסתר פריטים ללא שיעורים").click()
         assert not missing_maamar.is_visible()
+        # Filter mismatch in Samech Vov distinguishes Hebrew filter mismatch from unmapped entries
+        page.locator("#browseFiltersToggleBtn").click()
+        page.locator("#browseLangPills [data-blang='he']").click()
+        assert page.locator("[data-action='reset-browse-lang']").count() >= 1
+        page.get_by_role("button", name="הצג פריטים ללא שיעורים").click()
+        zeh_mismatch = page.locator("[data-step-action='pick-vol'][data-step-val='זה היום']")
+        assert zeh_mismatch.is_visible() and zeh_mismatch.is_disabled()
+        assert "אין שיעור בעברית" in zeh_mismatch.inner_text()
+        page.locator("[data-action='reset-browse-lang']").first.click()
+        assert page.locator("[data-step-action='pick-vol'][data-step-val='זה היום']").is_enabled()
+        page.get_by_role("button", name="הסתר פריטים ללא שיעורים").click()
+        # Flattened single lesson row for זה היום
+        page.locator("[data-step-action='pick-vol'][data-step-val='זה היום']").click()
+        zeh_card = page.locator("#browseStageContent .series-card.is-single-lesson").first
+        zeh_card.wait_for()
+        assert zeh_card.locator(".play-chip-btn").count() == 1
+        page.locator(".crumb-btn[data-crumb='book']").click()
         assert page.locator("[data-step-action='pick-vol'][data-step-val='החודש הזה']").is_enabled()
         torah_or_params = dict(cat="ספרים", r='כ"ק אדמו"ר הזקן', b="תורה אור", bm="toc")
         torah_or_url = f"{url}?{urlencode(torah_or_params)}"
@@ -310,6 +327,7 @@ try:
         ikra.click()
         torah_or.locator("#browseStageContent .series-card").first.wait_for()
         torah_or.close()
+        page.locator("#browseViewMenuBtn").click()
         page.locator("[data-bmode='vol']").click()
         sv_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert (
@@ -323,6 +341,7 @@ try:
             < sv_vols.index("קדש ישראל לה' - תרס\"ח")
             < sv_vols.index('היושבת בגנים - תרס"ז')
         )
+        page.locator("#browseViewMenuBtn").click()
         page.locator("[data-bmode='maamar']").click()
         page.wait_for_timeout(150)
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 25
@@ -352,9 +371,12 @@ try:
         assert "קונטרס כ״ה אדר שנת תנש״א" in printed_pekudei.inner_text()
         printed_pekudei.click()
         assert "קונטרס כ״ה אדר שנת תנש״א" in page.locator("#browseStepSub").inner_text()
+        paired_card = page.locator(".series-card").filter(has=page.locator('[data-action="play-series-modal"]'))
+        paired_card.locator('[data-action="toggle-series"]').click()
         assert page.locator('#browseStageContent [data-action="play-drive"]').count() >= 1
         assert page.locator('#browseStageContent [data-action="play-audio"]').count() >= 1
         page.locator(".crumb-btn[data-crumb='book']").click()
+        page.locator("#browseViewMenuBtn").click()
         page.locator("[data-bmode='maamar']").click()
         page.wait_for_timeout(150)
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 180 and "bm=maamar" in page.url
@@ -405,6 +427,7 @@ try:
         while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
             page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
         page.locator(recording).wait_for()
+        page.locator("#browseFiltersToggleBtn").click()
         page.locator("#browseOpenInCatalogBtn").click()
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
         assert parse_qs(urlsplit(page.url).query)["v"] == ["פרק ד"]
@@ -413,8 +436,10 @@ try:
         page.goto(f"{url}?{urlencode(dict(tanya, v='פרקים ד–ח'))}", wait_until="domcontentloaded")
         page.locator(recording).wait_for()
         assert page.locator("[data-bmode='vol']").get_attribute("aria-pressed") == "true"
+        page.locator("#browseViewMenuBtn").click()
         page.locator("[data-tmode='cycle']").click()
         assert page.locator("[data-step-action='pick-ts']").count() > 0
+        page.locator("#browseViewMenuBtn").click()
         page.locator("[data-bmode='toc']").click()
         vols.first.wait_for(state="attached")
 
@@ -438,9 +463,17 @@ try:
         assert labels.index("המשך בכתב, שלא נאמר") < labels.index('סימן מ"ט') < labels.index('סימן פ"ח')
         assert 'סימן שפ"ד' in labels and 'סימן שצ"ט' in labels
         assert 'סימנים שפ"ד–שצ"ט' not in labels
+        siman49 = json.dumps('סימן מ"ט', ensure_ascii=False)
+        siman49_card = page.locator(f"[data-step-action=pick-vol][data-step-val={siman49}]")
+        assert "· 1 שיעור" in siman49_card.inner_text() and "2 בטווח" in siman49_card.inner_text()
+        siman49_card.click()
+        assert page.locator("#browseStageContent .series-card.is-range-series").count() >= 1
+        assert "סדרה הכוללת סימן זה" in page.locator("#browseStageContent").inner_text()
+        page.locator(".crumb-btn[data-crumb='book']").click()
         siman = json.dumps('סימן שצ"ט', ensure_ascii=False)
         page.locator(f"[data-step-action=pick-vol][data-step-val={siman}]").click()
         assert 'סימנים שפ"ד–שצ"ט' in page.locator("#browseStageContent").inner_text()
+        assert "סדרה הכוללת סימן זה" in page.locator("#browseStageContent").inner_text()
 
         # Disjoint section coverage stays disjoint in Kuntres Inyana Shel Torat HaChasidut.
         kuntres = dict(cat="ספרים", r='כ"ק אדמו"ר', b="קונטרסים", bm="toc", v="קונטרס ענינה של תורת החסידות")
@@ -510,6 +543,13 @@ try:
         if page.locator("#playerCloseBtn").is_visible():
             page.locator("#playerCloseBtn").click()
         assert page.locator("#browseLangPills [data-blang='en']").count() == 0
+
+        page.locator("#globalSearchInput").fill("כי עמך מקור חיים")
+        page.locator("#globalSearchInput").press("Enter")
+        page.wait_for_selector("#viewCatalog.active", timeout=8000)
+        page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
+        assert page.locator("#catalogDirectMatches .direct-match-btn").count() >= 2
+        assert "החודש הזה - 1" not in page.locator("#resultsList").inner_text()
 
         page.locator("#globalSearchInput").fill("כי ישאלך")
         page.locator("#globalSearchInput").press("Enter")
