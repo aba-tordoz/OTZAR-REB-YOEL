@@ -827,6 +827,21 @@ try:
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))
 
+        # A cold exact reference loads its book first and leaves the full archive optional.
+        focused = browser.new_page(service_workers="block")
+        search_chunks = []
+        focused.on("request", lambda req: search_chunks.append(req.url) if "/data/chunks/" in req.url else None)
+        focused.goto(f"{url}?{urlencode(dict(view='catalog', q='תער״ב סימן מ״ט'))}", wait_until="domcontentloaded")
+        expand_search = focused.locator("#catalogExpandSearchBtn")
+        expand_search.wait_for(timeout=10000)
+        assert focused.locator(".direct-match-btn").count() == 1
+        assert len(search_chunks) == 1 and "/ayen_bet.js?" in search_chunks[0]
+        expand_search.click()
+        focused.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
+        assert len(search_chunks) > 1
+        assert 'סימן מ"ט' in focused.locator(".direct-match-btn").first.inner_text()
+        focused.close()
+
         # Search remains useful when one file fails, and retries without clearing the query.
         recovery = browser.new_page(service_workers="block")
         missing_chunk = "**/data/chunks/samech_vov.js*"

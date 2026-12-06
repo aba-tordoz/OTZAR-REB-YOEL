@@ -5806,32 +5806,78 @@
   // =========================================================================
   let _catalogStreamActive = false;
   let catalogLoadFailed = false;
+  let focusedSearchQuery = "";
+
+  function numberedSearchReference(query) {
+    return /^(.+?) (פרק#(\d+)#|(סימן|סעיף) ([א-ת]+|\d+))$/.exec(query);
+  }
+
+  function searchBookMatches(book, bookQuery) {
+    const normalized = catalogSearchText(book, true);
+    return bookQuery === normalized || bookQuery === normalized.replace(/^המשך /, "")
+      || (bookQuery === "תניא" && normalized.startsWith("תניא "));
+  }
+
+  function focusedSearchChunks(query) {
+    const reference = numberedSearchReference(catalogSearchText(query, true));
+    if (!reference) return [];
+    const chunks = new Set();
+    for (const row of STAGE_ROLLUPS) {
+      if (row.cat !== "ספרים" || !searchBookMatches(row.b, reference[1])) continue;
+      for (const cid of row.chunks || []) {
+        if (!_loadedChunks.has(cid)) chunks.add(cid);
+      }
+    }
+    return [...chunks];
+  }
+
+  function isFocusedSearch() {
+    return !!focusedSearchQuery && focusedSearchQuery === state.filters.q;
+  }
 
   function renderCatalogLoadStatus() {
     const complete = allDataChunksLoaded();
+    const focused = isFocusedSearch();
     const total = ALL_DATA_CHUNKS.length;
     const loaded = ALL_DATA_CHUNKS.filter(cid => _loadedChunks.has(cid)).length;
-    el.catalogLoadingBar.classList.toggle("hidden", complete);
+    el.catalogLoadingBar.classList.toggle("hidden", complete || focused);
     el.catalogLoadingBar.querySelector(".loading-spinner").classList.toggle("hidden", catalogLoadFailed);
-    $("catalogRetryBtn").classList.toggle("hidden", !catalogLoadFailed || complete);
+    $("catalogRetryBtn").classList.toggle("hidden", !catalogLoadFailed || complete || focused);
+    $("catalogExpandSearchBtn").classList.toggle("hidden", !focused || complete);
     el.catalogLoadingText.textContent = catalogLoadFailed
       ? `תוצאות חלקיות · נטענו ${loaded} מתוך ${total} חלקי המאגר`
       : `טוען את מאגר החיפוש (${loaded} מתוך ${total})...`;
   }
 
-  function startCatalogChunksStream() {
-    if (_catalogStreamActive || allDataChunksLoaded()) return;
+  async function startCatalogChunksStream(full = false) {
+    if (_catalogStreamActive || allDataChunksLoaded() || (!full && isFocusedSearch())) return;
     _catalogStreamActive = true;
     catalogLoadFailed = false;
+    focusedSearchQuery = "";
     renderCatalogLoadStatus();
     const refresh = () => {
       if (state.view === "catalog") applyCatalogFilters(false, "none");
     };
-    ensureAllChunks(refresh).finally(() => {
+    try {
+      const query = state.filters.q;
+      const chunks = full ? [] : focusedSearchChunks(query);
+      if (chunks.length) {
+        const loaded = await Promise.allSettled(chunks.map(loadChunk));
+        refresh();
+        if (query === state.filters.q && loaded.every(result => result.status === "fulfilled")
+            && state.directPrintedMatches?.length) {
+          focusedSearchQuery = query;
+          return;
+        }
+      }
+      await ensureAllChunks(refresh);
+    } catch (error) {
+      console.warn("Catalog loading failed", error);
+    } finally {
       _catalogStreamActive = false;
-      catalogLoadFailed = !allDataChunksLoaded();
+      catalogLoadFailed = !allDataChunksLoaded() && !isFocusedSearch();
       refresh();
-    });
+    }
   }
 
   let _printedSearchEntries = null;
@@ -5917,7 +5963,7 @@
   }
 
   function numberedPrintedSearchEntries(query, items) {
-    const match = /^(.+?) (פרק#(\d+)#|(סימן|סעיף) ([א-ת]+|\d+))$/.exec(query);
+    const match = numberedSearchReference(query);
     if (!match) return [];
     const [, bookQuery, , chapter, unit, number] = match;
     const unitNumber = chapter ? Number(chapter) : bookUnitNumber(number);
@@ -5926,9 +5972,7 @@
     const output = new Map();
     for (const item of items) {
       if (item.cat !== "ספרים") continue;
-      const book = catalogSearchText(item.b, true);
-      const alias = book.replace(/^המשך /, "");
-      if (!(bookQuery === book || bookQuery === alias || (bookQuery === "תניא" && book.startsWith("תניא ")))) continue;
+      if (!searchBookMatches(item.b, bookQuery)) continue;
       for (const volume of catalogExactVolumes(item)) {
         const section = unit === "סעיף" && bookSections(item, volume).includes(label) ? label : null;
         if (volume !== label && !section) continue;
@@ -6354,7 +6398,7 @@
     if (totalItems === 0) {
       const directCount = state.directPrintedMatches?.length || 0;
       const directSummary = directCount ? `${directCount.toLocaleString("he-IL")} ערכים בספרים`
-        : allDataChunksLoaded() ? "0 תוצאות" : catalogLoadFailed ? "אין תוצאות בחלק שנטען" : "טוען תוצאות חיפוש...";
+        : allDataChunksLoaded() ? "0 תוצאות" : (catalogLoadFailed || isFocusedSearch()) ? "אין תוצאות בחלק שנטען" : "טוען תוצאות חיפוש...";
       el.resultsSummary.textContent = directSummary;
       el.mobileResultsCount.textContent = directSummary;
       if (el.mobileDrawerDoneBtn) el.mobileDrawerDoneBtn.textContent = directCount ? `הצג ${directSummary}` : "אין תוצאות — חזרה ✕";
@@ -7070,7 +7114,8 @@
 
     // Global Search -> switches cleanly to Catalog (Grouped Series view!) and streams chunks
     let searchTimer = null;
-    $("catalogRetryBtn").addEventListener("click", startCatalogChunksStream);
+    $("catalogRetryBtn").addEventListener("click", () => startCatalogChunksStream(true));
+    $("catalogExpandSearchBtn").addEventListener("click", () => startCatalogChunksStream(true));
     el.searchInput.addEventListener("input", () => {
       const val = el.searchInput.value.trim();
       el.clearSearchBtn.classList.toggle("hidden", !val);
@@ -7103,7 +7148,10 @@
       el.searchInput.value = "";
       el.clearSearchBtn.classList.add("hidden");
       state.filters.q = "";
-      if (state.view === "catalog") applyCatalogFilters(true, "push");
+      if (state.view === "catalog") {
+        applyCatalogFilters(true, "push");
+        startCatalogChunksStream();
+      }
       el.searchInput.focus();
     });
     document.addEventListener("keydown", (e) => {
@@ -7345,6 +7393,7 @@
       else if (k === "showDuplicates") { state.filters.showDuplicates = false; if (el.showDuplicatesCheck) el.showDuplicatesCheck.checked = false; }
       else state.filters[k] = "all";
       applyCatalogFilters(true, "push");
+      if (k === "q") startCatalogChunksStream();
     });
 
     document.querySelectorAll(".vm-btn").forEach((btn) => btn.addEventListener("click", () => {
