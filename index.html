@@ -41,7 +41,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=00500071be" />
+  <link rel="stylesheet" href="styles.css?v=d4be55a2d9" />
   <!-- Vercel Web Analytics -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -305,7 +305,7 @@
             <div id="activeChipsBar" class="active-chips-bar hidden"></div>
 
             <div class="results-toolbar">
-              <div class="results-summary" id="resultsSummary">טוען שיעורים...</div>
+              <div class="results-summary" id="resultsSummary" tabindex="-1">טוען שיעורים...</div>
               <div class="toolbar-controls">
                 <div class="view-mode-switch" role="group" aria-label="תצוגת תוצאות">
                   <button type="button" class="vm-btn active" aria-pressed="true" data-mode="series">סדרות</button>
@@ -326,8 +326,9 @@
 
             <div id="catalogLoadingBar" class="chunk-loading-inline hidden">
               <span class="loading-spinner sm"></span>
-              <span id="catalogLoadingText" role="status">טוען שיעורים...</span>
+              <span id="catalogLoadingText">טוען שיעורים...</span>
             </div>
+            <div id="catalogAnnouncement" class="visually-hidden" role="status" aria-atomic="true"></div>
             <button type="button" id="catalogRetryBtn" class="btn-outline hidden">נסה שוב</button>
             <button type="button" id="catalogExpandSearchBtn" class="btn-outline hidden">חפש גם בכל המאגר</button>
             <div id="catalogDirectMatches" class="direct-matches-panel hidden" aria-label="ערכים מדויקים בספרים"></div>
@@ -512,9 +513,9 @@
 
   <div id="appToast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=00500071be"></script>
-  <script src="data/boot.js?v=00500071be"></script>
-  <script src="app.js?v=00500071be"></script>
+  <script src="config.js?v=d4be55a2d9"></script>
+  <script src="data/boot.js?v=d4be55a2d9"></script>
+  <script src="app.js?v=d4be55a2d9"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {

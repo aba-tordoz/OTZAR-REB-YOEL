@@ -5858,6 +5858,7 @@
     _catalogStreamActive = true;
     catalogLoadFailed = false;
     focusedSearchQuery = "";
+    $("catalogAnnouncement").textContent = "טוען תוצאות חיפוש";
     renderCatalogLoadStatus();
     const refresh = () => {
       if (state.view === "catalog") applyCatalogFilters(false, "none");
@@ -5881,6 +5882,12 @@
       _catalogStreamActive = false;
       catalogLoadFailed = !allDataChunksLoaded() && !isFocusedSearch();
       refresh();
+      if (state.view === "catalog") {
+        $("catalogAnnouncement").textContent = catalogLoadFailed
+          ? "תוצאות חלקיות. אפשר לנסות שוב."
+          : isFocusedSearch() ? "נמצאה התאמה בספר. אפשר להרחיב את החיפוש לכל המאגר."
+          : el.resultsSummary.textContent;
+      }
     }
   }
 
@@ -7118,8 +7125,12 @@
 
     // Global Search -> switches cleanly to Catalog (Grouped Series view!) and streams chunks
     let searchTimer = null;
-    $("catalogRetryBtn").addEventListener("click", () => startCatalogChunksStream(true));
-    $("catalogExpandSearchBtn").addEventListener("click", () => startCatalogChunksStream(true));
+    for (const id of ["catalogRetryBtn", "catalogExpandSearchBtn"]) {
+      $(id).addEventListener("click", () => {
+        el.resultsSummary.focus({ preventScroll: true });
+        startCatalogChunksStream(true);
+      });
+    }
     el.searchInput.addEventListener("input", () => {
       const val = el.searchInput.value.trim();
       el.clearSearchBtn.classList.toggle("hidden", !val);
@@ -7375,6 +7386,7 @@
       el.clearSearchBtn.classList.add("hidden");
       el.sortSelect.value = "default";
       applyCatalogFilters(true, "push");
+      startCatalogChunksStream();
     };
     el.clearAllFiltersBtn.addEventListener("click", resetCatalogAll);
     el.emptyResetBtn.addEventListener("click", resetCatalogAll);

@@ -847,6 +847,7 @@ try:
         assert focused.locator(".direct-match-btn").count() == 1
         assert len(search_chunks) == 1 and "/ayen_bet.js?" in search_chunks[0]
         expand_search.click()
+        assert focused.locator("#resultsSummary").evaluate("node => document.activeElement === node")
         focused.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
         assert len(search_chunks) > 1
         assert 'סימן מ"ט' in focused.locator(".direct-match-btn").first.inner_text()
@@ -861,6 +862,7 @@ try:
         retry.wait_for(timeout=20000)
         direct_matches = recovery.locator(".direct-match-btn")
         assert "תוצאות חלקיות" in recovery.locator("#catalogLoadingText").inner_text()
+        assert "אפשר לנסות שוב" in recovery.locator("#catalogAnnouncement").text_content()
         assert direct_matches.count() == 1
         recovery.unroute(missing_chunk)
         retry.click()
