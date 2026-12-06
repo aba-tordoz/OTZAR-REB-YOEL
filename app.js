@@ -4798,7 +4798,7 @@
         const entry = level.map.get(label);
         const exactLessons = entry?.lessonKeys.size || 0;
         const exactSeries = entry?.gids.size || 0;
-        const rangeSeries = entry?.rangeGids?.size || 0;
+        const rangeSeries = [...(entry?.rangeGids || [])].filter(gid => !entry.gids.has(gid)).length;
         const hasExact = exactLessons > 0;
         const hasRangeOnly = !hasExact && rangeSeries > 0;
         const isDisabled = !hasExact && !hasRangeOnly;
@@ -4813,7 +4813,7 @@
           foot = `${exactLessons} ${exactLessons === 1 ? "שיעור" : "שיעורים"}`;
         } else if (hasRangeOnly) {
           badge = `${rangeSeries} ${rangeSeries === 1 ? "סדרה בטווח" : "סדרות בטווח"}`;
-          foot = "סדרה הכוללת סימן זה";
+          foot = "ללא שיוך מדויק לסימן";
         }
         return {
           action: br.v ? "pick-sec" : "pick-vol",
@@ -4855,20 +4855,28 @@
     // Scope playback to the visible lessons while keeping each recording's original ID and order.
     const scope = JSON.stringify(["toc", br.b, br.v, br.sec]);
     const exactGroups = buildTracksSeriesGroups(exactTracks, scope);
+    const extraBySource = new Map();
     const rangeGroups = buildTracksSeriesGroups(rangeOnlyTracks, scope + ":range").map(g => ({
       ...g,
       rangeOnly: true,
       rangeLabel: g.first?.v || "",
     }));
-    const groups = [...exactGroups, ...rangeGroups];
+    const exactBySource = new Map(exactGroups.map(group => [group.origGid, group]));
+    const rangeOnlyGroups = rangeGroups.filter(group => {
+      const exactGroup = exactBySource.get(group.origGid);
+      if (!exactGroup) return true;
+      extraBySource.set(exactGroup.gid, group);
+      return false;
+    });
+    const groups = [...exactGroups, ...rangeOnlyGroups];
     el.browseStepTitle.textContent = selectedSection || br.v;
     const lessonTotal = countLogicalLessons(exactTracks);
     const seriesLabel = exactGroups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים";
     const tracksLabel = lessonTotal === 1 ? "שיעור" : "שיעורים";
-    if (exactGroups.length && rangeGroups.length) {
-      el.browseStepSub.textContent = `${exactGroups.length} ${seriesLabel} (${lessonTotal} ${tracksLabel}${exactTracks.length > lessonTotal ? `, ${exactTracks.length} הקלטות` : ""}) · + ${rangeGroups.length} ${rangeGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
-    } else if (!exactGroups.length && rangeGroups.length) {
-      el.browseStepSub.textContent = `${rangeGroups.length} ${rangeGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
+    if (exactGroups.length && rangeOnlyGroups.length) {
+      el.browseStepSub.textContent = `${exactGroups.length} ${seriesLabel} (${lessonTotal} ${tracksLabel}${exactTracks.length > lessonTotal ? `, ${exactTracks.length} הקלטות` : ""}) · + ${rangeOnlyGroups.length} ${rangeOnlyGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
+    } else if (!exactGroups.length && rangeOnlyGroups.length) {
+      el.browseStepSub.textContent = `${rangeOnlyGroups.length} ${rangeOnlyGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
     } else {
       el.browseStepSub.textContent = `${exactGroups.length} ${seriesLabel} (${lessonTotal} ${tracksLabel}${exactTracks.length > lessonTotal ? `, ${exactTracks.length} הקלטות` : ""})`;
     }
@@ -4883,7 +4891,7 @@
         </div>`;
       return;
     }
-    renderSeriesList(el.browseStageContent, groups, { openAll: isTanya || exactGroups.length <= 12, hidePath: true, showRange: br.b === HEMSHECH_AYEN_BEIS });
+    renderSeriesList(el.browseStageContent, groups, { openAll: isTanya || exactGroups.length <= 12, hidePath: true, showRange: br.b === HEMSHECH_AYEN_BEIS, extraBySource });
   }
 
   function renderBookModeTools(showFilter, placeholder) {
@@ -5280,7 +5288,8 @@
       const hasPairs = units.length < tracks.length;
       const isMulti = units.length >= 2;
       const singlePair = units.length === 1 && units[0].type === "pair";
-      const isSingleFlat = !grp.rangeOnly && units.length === 1 && units[0].type === "single";
+      const extra = opts.extraBySource?.get(grp.gid);
+      const isSingleFlat = !extra && !grp.rangeOnly && units.length === 1 && units[0].type === "single";
       const isRangeOnly = !!grp.rangeOnly;
 
       const rawSeriesTitle = grp.customTitle || (isMulti ? (f.ser || f.sec || f.t) : (units[0]?.title || f.t));
@@ -5393,9 +5402,9 @@
       let playAllBtn = "";
       if (isRangeOnly) {
         if (hasValidAu) {
-          playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה (${units.length})</button>`;
+          playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ פתח הקלטות (${tracks.length})</button>`;
         } else if (hasDr || hasVi) {
-          playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה (${units.length})</button>`;
+          playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח הקלטות (${tracks.length})</button>`;
         }
       } else if (isMulti) {
         if (hasValidAu) {
@@ -5473,6 +5482,18 @@
         </div>
       ` : "";
 
+      let extraPanel = "";
+      if (extra) {
+        GROUPS_MAP.set(extra.gid, extra.tracks);
+        const extraUnits = groupTracksIntoLessons(extra.tracks);
+        extraPanel = `<details class="series-details-panel">
+          <summary>${extra.tracks.length} הקלטות נוספות בסדרה ללא שיוך לסימן</summary>
+          <div class="series-tracks-list">
+            ${extraUnits.map((unit, index) => renderLessonUnitRow(unit, index + 1, extra.gid)).join("")}
+          </div>
+        </details>`;
+      }
+
       return `
         <article class="series-card ${collapsibleCard ? "is-collapsible" : ""} ${isRangeOnly ? "is-range-series" : ""} ${isCardOpen ? "is-expanded" : "is-collapsed"}" data-gid="${escHtml(grp.gid)}" data-lesson-count="${isRangeOnly ? 0 : units.length}"${isRangeOnly ? ' data-range-only="true"' : ""}>
           <div class="series-card-head">
@@ -5489,6 +5510,7 @@
           </div>
 
           ${detailsPanel}
+          ${extraPanel}
 
           ${isCardOpen ? `
             <div class="series-tracks-list">
