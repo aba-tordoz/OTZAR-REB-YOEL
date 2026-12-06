@@ -432,6 +432,7 @@ try:
                 # Collapsed Browse cards normalize headlines to Source + #N (no chapter-title repetition or "לא ידוע" noise)
                 collapsed_txt = page.locator("#browseStageContent").inner_text()
                 assert "לא ידוע" not in collapsed_txt
+                assert "מתוך סדרת שיעורים" in collapsed_txt
                 assert not page.locator("#browseStageContent .series-title").first.inner_text().startswith("פרק ")
                 assert sum(int(x) for x in series_cards.evaluate_all("els => els.map(e => e.dataset.lessonCount || '0')")) == track_count
                 while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:

@@ -1345,7 +1345,7 @@
     const groups = [];
     map.forEach((tracks, gid) => {
       tracks.sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.t.localeCompare(b.t, "he"));
-      groups.push({ gid: scope ? `${scope}:${gid}` : gid, first: tracks[0], tracks, scoped: !!scope });
+      groups.push({ gid: scope ? `${scope}:${gid}` : gid, origGid: gid, first: tracks[0], tracks, scoped: !!scope });
     });
     return groups;
   }
@@ -4902,6 +4902,36 @@
     return { lessonNum, totalLessons: units.length || tracks.length, sideHeb, nextIsSideB, prevIsSideA };
   }
 
+  function getSeriesOriginNote(it, shownLessonCount = 1, origGid = "", shownSeriesGid = "") {
+    if (!it) return "";
+    const gid = origGid || it.gid || it.id;
+    const fullTracks = (GROUPS_MAP.get(gid) || []).filter((t) => !t.dupOf);
+    const fullUnits = groupTracksIntoLessons(fullTracks);
+    const serClean = (it.ser || "")
+      .replace(/\s*\(היכל מנחם\)\s*$/g, "")
+      .replace(/^Google\s+Drive:\s*/i, "Drive: ")
+      .trim();
+    const srcName = SOURCES[it.src]?.name || "";
+    const meaningfulSer = (it.ts && it.ts !== it.b && it.ts)
+      || (serClean && serClean !== srcName && !/^אוצר החסידות(?:\s*—\s*הקלטה [א-ת]['׳]?)?$/.test(serClean) && serClean !== "היכל מנחם" && serClean !== "Google Drive" ? serClean : "");
+
+    if (fullUnits.length > shownLessonCount && fullUnits.length >= 2) {
+      if (shownLessonCount === 1) {
+        const idx = fullTracks.findIndex((t) => t.id === it.id);
+        const pos = idx >= 0 ? describeQueuePosition(fullTracks, idx) : null;
+        const posText = pos ? `שיעור ${pos.lessonNum} מתוך ${fullUnits.length}` : `${fullUnits.length} שיעורים`;
+        return meaningfulSer ? `מתוך סדרת שיעורים: ${meaningfulSer} (${posText})` : `מתוך סדרת שיעורים (${posText})`;
+      }
+      return meaningfulSer
+        ? `מתוך סדרת שיעורים: ${meaningfulSer} (${fullUnits.length} שיעורים בסדרה המלאה)`
+        : `מתוך סדרת שיעורים (${fullUnits.length} שיעורים בסדרה המלאה)`;
+    }
+    if (it.ts && it.ts !== it.b && !String(shownSeriesGid || "").startsWith("ts_")) {
+      return `מתוך סדרת שיעורים: ${it.ts}`;
+    }
+    return "";
+  }
+
   function renderSeriesList(container, groups, opts = {}) {
     if (!groups.length) {
       container.innerHTML = `<div class="empty-state"><h3>לא נמצאו שיעורים תואמים</h3></div>`;
@@ -4949,6 +4979,11 @@
       const missingSyBadge = !f.sy ? `<span class="badge badge-unknown" title="שנת אמירת השיעור אינה מצוינת במקור">שנת שיעור: לא ידוע</span>` : "";
       const missingLocBadge = !f.loc ? `<span class="badge badge-unknown" title="ציבור או מקום אמירה אינם מצוינים במקור">ציבור/מקום: לא ידוע</span>` : "";
 
+      const seriesOriginNote = getSeriesOriginNote(f, units.length, grp.origGid || f.gid, grp.gid);
+      const fromSeriesBadge = seriesOriginNote
+        ? `<span class="badge badge-series badge-from-series" title="שיעור זה הוא חלק מסדרת שיעורים מלאה">${escHtml(seriesOriginNote)}</span>`
+        : "";
+
       // Flattened single non-paired lesson: ONE row, ONE Play action, ONE Share (inside details)
       if (isSingleFlat) {
         const it = units[0].item;
@@ -4992,6 +5027,7 @@
                     ${yrBadge}
                     ${syBadge}
                     ${locBadge}
+                    ${fromSeriesBadge}
                     ${it.d > 0 ? `<span class="badge">${formatTime(it.d)}</span>` : ""}
                     ${resumeHint ? `<span class="badge badge-resume">${escHtml(resumeHint)}</span>` : ""}
                   </div>
@@ -5064,6 +5100,7 @@
         ${yrBadge}
         ${syBadge}
         ${locBadge}
+        ${fromSeriesBadge}
         ${totalDur > 0 ? `<span class="badge">${partialDur ? "לפחות " : ""}${formatTime(totalDur)}</span>` : ""}
       ` : `
         ${getLangBadges(f)}
@@ -5071,7 +5108,8 @@
         ${yrBadge}
         ${syBadge}
         ${locBadge}
-        ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== seriesTitle ? `<span class="badge badge-series">${escHtml(f.ser)}</span>` : ""}
+        ${fromSeriesBadge}
+        ${!fromSeriesBadge && !isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== seriesTitle ? `<span class="badge badge-series">${escHtml(f.ser)}</span>` : ""}
         ${cardSrcUrl
           ? `<a class="badge badge-link ${f.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="עבור לדף המקור של השיעור">מקור: ${escHtml(srcName)} ↗</a>`
           : `<span class="badge ${f.src === "gdrive" ? "badge-gdrive" : ""}">${escHtml(srcName)}</span>`}
@@ -5367,6 +5405,7 @@
 
       const flatHeadline = formatCatalogHeadline(it);
       const flatRawNote = flatHeadline !== it.t ? `<div class="raw-filename-note">${escHtml(it.t)}</div>` : "";
+      const flatSeriesNote = getSeriesOriginNote(it, 1);
       return `
         <article class="track-flat-card ${it.dupOf ? "is-duplicate-row" : ""}">
           <div>
@@ -5378,6 +5417,7 @@
             <p class="flat-card-sub">${escHtml([it.r, it.b, it.v, it.sec].filter(Boolean).join(" › "))}</p>
             <div class="series-badges" style="margin-top:8px;">
               ${dupBadge} ${getFormatBadges(it)} ${getLangBadges(it)}
+              ${flatSeriesNote ? `<span class="badge badge-series badge-from-series">${escHtml(flatSeriesNote)}</span>` : ""}
               ${resSec > 0 ? `<span class="badge badge-resume">המשך מ־${formatTime(resSec)}</span>` : ""}
               ${it.y?.length ? `<span class="badge badge-year">תוכן: ${escHtml(it.y[0])}</span>` : ""}
               ${it.sy ? `<span class="badge">שנת השיעור: ${escHtml(it.sy)}</span>` : ""}
@@ -6128,9 +6168,10 @@
     const playerHeadTitle = formatCatalogHeadline(it);
     el.playerTitle.textContent = (it.dupOf || it._isDup ? "[כפילות] " : "") + playerHeadTitle;
     const qPos = describeQueuePosition(tracks, idx);
+    const singleSeriesNote = tracks.length <= 1 ? getSeriesOriginNote(it, 1) : "";
     const qNote = tracks.length > 1
       ? ` • שיעור ${qPos.lessonNum} מתוך ${qPos.totalLessons}${qPos.sideHeb ? ` · ${qPos.sideHeb}` : ""}${seriesLabel ? ` (${seriesLabel})` : ""}`
-      : (qPos.sideHeb ? ` • ${qPos.sideHeb}` : "");
+      : [qPos.sideHeb, singleSeriesNote].filter(Boolean).map((s) => ` • ${s}`).join("");
     el.playerSub.textContent = (it.dupOf || it._isDup ? "כפילות • " : "") + (SOURCES[it.src]?.name || it.src) + qNote;
     if (el.playerNextBtn) {
       el.playerNextBtn.textContent = qPos.nextIsSideB ? "המשך לצד ב׳" : "⏭";
