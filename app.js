@@ -1074,7 +1074,11 @@
     const clean = (paramStr || "").replace(/^[?#]+/, "");
     const base = window.location.href.split("#")[0].split("?")[0];
     if (!clean) return base;
-    return IS_FILE_PROTOCOL ? `${base}#${clean}` : `${base}?${clean}`;
+    if (IS_FILE_PROTOCOL) return `${base}#${clean}`;
+    if (window.location.protocol === "https:" && new URLSearchParams(clean).has("shiur")) {
+      return `${window.location.origin}/share?${clean}`;
+    }
+    return `${base}?${clean}`;
   }
 
   async function shareLink({ title, text, hash }) {
