@@ -5775,31 +5775,32 @@
   // VIEW 2: Search & Faceted Catalog (with Series Grouping)
   // =========================================================================
   let _catalogStreamActive = false;
-  function startCatalogChunksStream() {
-    if (allDataChunksLoaded()) {
-      el.catalogLoadingBar?.classList.add("hidden");
-      return;
-    }
-    if (_catalogStreamActive) return;
-    _catalogStreamActive = true;
+  let catalogLoadFailed = false;
+
+  function renderCatalogLoadStatus() {
+    const complete = allDataChunksLoaded();
     const total = ALL_DATA_CHUNKS.length;
-    const loadedNow = ALL_DATA_CHUNKS.filter((c) => _loadedChunks.has(c)).length;
-    el.catalogLoadingBar?.classList.remove("hidden");
-    if (el.catalogLoadingText) {
-      el.catalogLoadingText.textContent = `טוען את כל מאגר החיפוש (${loadedNow} מתוך ${total})...`;
-    }
-    ensureAllChunks((done, tot) => {
-      if (el.catalogLoadingText) {
-        el.catalogLoadingText.textContent = `טוען את כל מאגר החיפוש (${done} מתוך ${tot})...`;
-      }
+    const loaded = ALL_DATA_CHUNKS.filter(cid => _loadedChunks.has(cid)).length;
+    el.catalogLoadingBar.classList.toggle("hidden", complete);
+    el.catalogLoadingBar.querySelector(".loading-spinner").classList.toggle("hidden", catalogLoadFailed);
+    $("catalogRetryBtn").classList.toggle("hidden", !catalogLoadFailed || complete);
+    el.catalogLoadingText.textContent = catalogLoadFailed
+      ? `תוצאות חלקיות · נטענו ${loaded} מתוך ${total} חלקי המאגר`
+      : `טוען את מאגר החיפוש (${loaded} מתוך ${total})...`;
+  }
+
+  function startCatalogChunksStream() {
+    if (_catalogStreamActive || allDataChunksLoaded()) return;
+    _catalogStreamActive = true;
+    catalogLoadFailed = false;
+    renderCatalogLoadStatus();
+    const refresh = () => {
       if (state.view === "catalog") applyCatalogFilters(false, "none");
-    }).then(() => {
+    };
+    ensureAllChunks(refresh).finally(() => {
       _catalogStreamActive = false;
-      el.catalogLoadingBar?.classList.add("hidden");
-      if (state.view === "catalog") applyCatalogFilters(false, "none");
-    }).catch(() => {
-      _catalogStreamActive = false;
-      el.catalogLoadingBar?.classList.add("hidden");
+      catalogLoadFailed = !allDataChunksLoaded();
+      refresh();
     });
   }
 
@@ -5885,11 +5886,37 @@
     return out;
   }
 
+  function numberedPrintedSearchEntries(query, items) {
+    const match = /^(.+?) (פרק#(\d+)#|(סימן|סעיף) ([א-ת]+|\d+))$/.exec(query);
+    if (!match) return [];
+    const [, bookQuery, , chapter, unit, number] = match;
+    const unitNumber = chapter ? Number(chapter) : bookUnitNumber(number);
+    if (!unitNumber || unitNumber > 999) return [];
+    const label = `${unit || "פרק"} ${bookNumberLabel(unitNumber)}`;
+    const output = new Map();
+    for (const item of items) {
+      if (item.cat !== "ספרים") continue;
+      const book = catalogSearchText(item.b, true);
+      const alias = book.replace(/^המשך /, "");
+      if (!(bookQuery === book || bookQuery === alias || (bookQuery === "תניא" && book.startsWith("תניא ")))) continue;
+      for (const volume of catalogExactVolumes(item)) {
+        const section = unit === "סעיף" && bookSections(item, volume).includes(label) ? label : null;
+        if (volume !== label && !section) continue;
+        const key = JSON.stringify([item.b, item.r, volume, section]);
+        if (!output.has(key)) output.set(key, {
+          book: item.b, r: item.r, v: volume, sec: section, displayTitle: label, normTitle: query,
+        });
+      }
+    }
+    return [...output.values()];
+  }
+
   function findExactPrintedMatches(qNorm, f, facetItems) {
     if (!qNorm || qNorm.length < 3) return [];
     const candidates = getPrintedSearchEntries().filter(
       (e) => e.normClean === qNorm || e.normTitle === qNorm
     );
+    candidates.push(...numberedPrintedSearchEntries(qNorm, facetItems));
     if (!candidates.length) return [];
     const results = [];
     const seenKeys = new Set();
@@ -5916,7 +5943,10 @@
         });
       }
     }
+    const tanyaReference = qNorm.startsWith("תניא פרק#");
+    const isLikuteiAmarim = match => match.book === "תניא — לקוטי אמרים";
     return results.sort((a, b) => Number(b.normTitle === qNorm) - Number(a.normTitle === qNorm)
+      || (tanyaReference ? Number(isLikuteiAmarim(b)) - Number(isLikuteiAmarim(a)) : 0)
       || b.lessonCount - a.lessonCount || a.book.localeCompare(b.book, "he"));
   }
 
@@ -5937,9 +5967,10 @@
       <div class="direct-matches-list">
         ${matches.map((m, idx) => {
           const metaParts = [m.r, m.book, m.sec ? m.v : "", m.year && !(m.v || "").includes(m.year) ? m.year : "", m.page].filter(Boolean);
+          const lessonLabel = m.lessonCount === 1 ? "1 שיעור" : `${m.lessonCount.toLocaleString("he-IL")} שיעורים`;
           const countLbl = m.recordingCount > m.lessonCount
-            ? `${m.lessonCount.toLocaleString("he-IL")} שיעורים (${m.recordingCount.toLocaleString("he-IL")} הקלטות)`
-            : `${m.lessonCount.toLocaleString("he-IL")} שיעורים`;
+            ? `${lessonLabel} (${m.recordingCount.toLocaleString("he-IL")} הקלטות)`
+            : lessonLabel;
           return `
             <button type="button" class="direct-match-btn" data-direct-route="${idx}">
               <span class="direct-match-main">
@@ -6277,17 +6308,7 @@
     renderSidebarFacets();
     renderActiveChips();
 
-    if (!allDataChunksLoaded()) {
-      el.catalogLoadingBar?.classList.remove("hidden");
-      el.emptyState.classList.add("hidden");
-      el.catalogDirectMatches?.classList.add("hidden");
-      el.resultsList.innerHTML = "";
-      el.paginationBar.innerHTML = "";
-      el.resultsSummary.textContent = "טוען תוצאות חיפוש...";
-      el.mobileResultsCount.textContent = "טוען...";
-      if (el.mobileDrawerDoneBtn) el.mobileDrawerDoneBtn.textContent = "טוען תוצאות...";
-      return;
-    }
+    renderCatalogLoadStatus();
 
     const listSource = state.catalogMode === "series" ? state.groupedSeries : state.filtered;
     const totalItems = state.filtered.length;
@@ -6302,12 +6323,13 @@
 
     if (totalItems === 0) {
       const directCount = state.directPrintedMatches?.length || 0;
-      const directSummary = directCount ? `${directCount.toLocaleString("he-IL")} ערכים בספרים` : "0 תוצאות";
+      const directSummary = directCount ? `${directCount.toLocaleString("he-IL")} ערכים בספרים`
+        : allDataChunksLoaded() ? "0 תוצאות" : catalogLoadFailed ? "אין תוצאות בחלק שנטען" : "טוען תוצאות חיפוש...";
       el.resultsSummary.textContent = directSummary;
       el.mobileResultsCount.textContent = directSummary;
       if (el.mobileDrawerDoneBtn) el.mobileDrawerDoneBtn.textContent = directCount ? `הצג ${directSummary}` : "אין תוצאות — חזרה ✕";
       el.resultsList.innerHTML = "";
-      el.emptyState.classList.toggle("hidden", directCount > 0);
+      el.emptyState.classList.toggle("hidden", directCount > 0 || !allDataChunksLoaded());
       el.paginationBar.innerHTML = "";
       return;
     }
@@ -7019,6 +7041,7 @@
 
     // Global Search -> switches cleanly to Catalog (Grouped Series view!) and streams chunks
     let searchTimer = null;
+    $("catalogRetryBtn").addEventListener("click", startCatalogChunksStream);
     el.searchInput.addEventListener("input", () => {
       const val = el.searchInput.value.trim();
       el.clearSearchBtn.classList.toggle("hidden", !val);
