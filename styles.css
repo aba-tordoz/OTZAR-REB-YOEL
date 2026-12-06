@@ -151,6 +151,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .mini-pill { background: var(--bg-surface-alt); }
 .mini-pill.active { color: var(--primary); background: var(--primary-soft); font-weight: 700; }
 #browseStageContent { margin-top: 18px; }
+body.at-home #browseStageContent { margin-top: 0; }
 .step-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
 .rebbe-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 12px; }
 .step-card { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; text-align: start; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 7px; padding: 17px 19px; min-width: 0; }

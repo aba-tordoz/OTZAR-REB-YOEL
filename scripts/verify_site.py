@@ -95,10 +95,13 @@ try:
 
         cat_cards = page.locator("#browseStageContent .step-card").count()
         assert cat_cards >= 6
+        assert not page.locator("#browseStepHeader").is_visible()
+        assert not page.locator("#browseTopbar").is_visible()
 
         # Step 1 -> 2 -> 3 -> 4 (Likutei Sichos lazy chunk)
         page.locator("[data-step-action='pick-cat'][data-step-val='ספרים']").click()
         page.wait_for_timeout(120)
+        assert page.locator("#browseStepHeader").is_visible() and page.locator("#browseTopbar").is_visible()
         assert "cat=" in page.url and len([u for u in requested_urls if "/data/chunks/" in u]) == 0
         rebbe_stage_txt = page.locator("#browseStageContent").inner_text()
         assert "בעל התניא" not in rebbe_stage_txt and "בעל הדרך מצותיך" not in rebbe_stage_txt

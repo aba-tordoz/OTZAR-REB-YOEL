@@ -964,6 +964,7 @@
     browseAdvancedRow: $("browseAdvancedRow"),
     browseOpenInCatalogBtn: $("browseOpenInCatalogBtn"),
     browseHeroDock: $("browseHeroDock"),
+    browseStepHeader: $("browseStepHeader"),
     breadcrumbBar: $("breadcrumbBar"),
     browseBreadcrumbs: $("browseBreadcrumbs"),
     browseBackBtn: $("browseBackBtn"),
@@ -1918,7 +1919,10 @@
         br.tanyaMode = "perek";
       }
     }
-    el.browseHeroDock.classList.toggle("hidden", !!state.browse.cat);
+    const atHome = !br.cat;
+    el.browseHeroDock.classList.toggle("hidden", !atHome);
+    el.browseStepHeader?.classList.toggle("hidden", atHome);
+    el.browseTopbar?.classList.toggle("hidden", atHome);
     renderBrowseBreadcrumbs();
     el.browseStepTools.innerHTML = "";
     _stageFilterNeeded = false;
