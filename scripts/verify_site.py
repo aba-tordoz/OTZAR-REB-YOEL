@@ -823,6 +823,30 @@ try:
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))
 
+        # Search remains useful when one file fails, and retries without clearing the query.
+        recovery = browser.new_page(service_workers="block")
+        missing_chunk = "**/data/chunks/samech_vov.js*"
+        recovery.route(missing_chunk, lambda route: route.abort())
+        recovery.goto(f"{url}?{urlencode(dict(view='catalog', q='כי עמך מקור חיים'))}", wait_until="domcontentloaded")
+        retry = recovery.locator("#catalogRetryBtn")
+        retry.wait_for(timeout=20000)
+        direct_matches = recovery.locator(".direct-match-btn")
+        assert "תוצאות חלקיות" in recovery.locator("#catalogLoadingText").inner_text()
+        assert direct_matches.count() == 1
+        recovery.unroute(missing_chunk)
+        retry.click()
+        recovery.locator("#catalogLoadingBar").wait_for(state="hidden")
+        assert direct_matches.count() == 2
+        search = recovery.locator("#globalSearchInput")
+        for query in ('תער"ב סימן מ"ט', 'המשך תער״ב סימן מ״ט'):
+            search.fill(query)
+            search.press("Enter")
+            assert 'סימן מ"ט' in direct_matches.first.inner_text()
+            assert "1 שיעור (2 הקלטות)" in direct_matches.first.inner_text()
+        direct_matches.first.click()
+        assert parse_qs(urlsplit(recovery.url).query)["v"] == ['סימן מ"ט']
+        recovery.close()
+
         browser.close()
 finally:
     server.shutdown()
