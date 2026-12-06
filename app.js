@@ -370,7 +370,7 @@
 
   const LANG_META = {
     yi: { label: "אידיש", cls: "badge-yi" },
-    he: { label: 'עברית / לשו"ק', cls: "badge-he" },
+    he: { label: "עברית", cls: "badge-he" },
   };
   const SHORT_SOURCES = {
     heichal: "היכל מנחם",

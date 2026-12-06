@@ -1219,7 +1219,7 @@ def build():
         seen_vc_sig.add(vc_sig)
         blob = f"{title} {desc} {tags}"
         langs = []
-        if "לשון הקודש" in blob or "עברית" in blob:
+        if "לשון הקודש" in blob or 'לה"ק' in blob or "עברית" in blob:
             langs.append("he")
         if "אידיש" in blob or "יידיש" in blob or not langs:
             langs.append("yi")
@@ -1575,7 +1575,7 @@ def build():
             list(v.values())[0] if isinstance(v, dict) else str(v)
             for v in (o.get("oz_lang") or {}).values()
         )
-        if "לשון הקודש" in lang_vals or "עברית" in lang_vals:
+        if "לשון הקודש" in lang_vals or 'לה"ק' in lang_vals or "עברית" in lang_vals:
             langs.append("he")
         if "אידיש" in lang_vals or not langs:
             langs.append("yi")

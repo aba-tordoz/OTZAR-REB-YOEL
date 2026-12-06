@@ -338,6 +338,8 @@ try:
         assert not missing_maamar.is_visible()
         # Filter mismatch in Samech Vov distinguishes Hebrew filter mismatch from unmapped entries
         page.locator("#browseFiltersToggleBtn").click()
+        assert page.locator("#browseLangPills [data-blang='he']").inner_text().strip() == "עברית"
+        assert "לשו\"ק" not in page.locator("#browseFilters").inner_text()
         page.locator("#browseLangPills [data-blang='he']").click()
         assert page.locator("[data-action='reset-browse-lang']").count() >= 1
         page.get_by_role("button", name="הצג פריטים ללא שיעורים").click()
