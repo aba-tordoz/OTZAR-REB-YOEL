@@ -8,7 +8,7 @@ import json
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from urllib.parse import parse_qs, urlencode, urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -443,7 +443,7 @@ try:
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר']").click()
         page.locator("[data-step-action='pick-book'][data-step-val='ספר המאמרים מלוקט']").click()
-        page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
+        expect(page.locator("#bookContentsGrid [data-step-action='pick-vol']")).to_have_count(6, timeout=15000)
         mlk_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert mlk_vols == [f"מלוקט {letter}׳" for letter in "אבגדהו"]
         page.get_by_role("button", name="מלוקט א׳", exact=False).click()
@@ -852,6 +852,18 @@ try:
         assert len(search_chunks) > 1
         assert 'סימן מ"ט' in focused.locator(".direct-match-btn").first.inner_text()
         focused.close()
+
+        # A cold exact title offers every indexed edition before loading the rest of the archive.
+        title_search = browser.new_page(service_workers="block")
+        title_chunks = []
+        title_search.on("request", lambda req: title_chunks.append(req.url) if "/data/chunks/" in req.url else None)
+        title_search.goto(f"{url}?{urlencode(dict(view='catalog', q='כי עמך מקור חיים'))}", wait_until="domcontentloaded")
+        title_search.locator("#catalogExpandSearchBtn").wait_for(timeout=10000)
+        assert title_search.locator(".direct-match-btn").count() == 2
+        assert 2 <= len(title_chunks) < 6
+        assert any("/samech_vov.js?" in chunk for chunk in title_chunks)
+        assert any("/rayatz.js?" in chunk for chunk in title_chunks)
+        title_search.close()
 
         # Search remains useful when one file fails, and retries without clearing the query.
         recovery = browser.new_page(service_workers="block")
