@@ -34,27 +34,141 @@
     chapterNumbers.set((" קרש"[Math.floor(n / 100)] + suffix).trim(), n);
   }
 
-  function normSearchText(str) {
-    return (str || "")
+  const HEB_YEAR_TO_NUM = new Map([["תרעו",676],["תערב",672],["תרעב",672],["תרסו",666],["עטרת",679],["תנשא",751],["תשנא",751]]);
+  const HEB_NUM_TO_STR = new Map();
+  for (const [heb, num] of chapterNumbers) HEB_NUM_TO_STR.set(num, heb);
+
+  const SEARCH_TRANSLIT_PAIRS = [
+    [/\btanya\b/g, "תניא"],
+    [/\bchazar(?:a|ah|os)\b|\bchzoroh\b/g, "חזרה|חזרות"],
+    [/\bchass?id(?:us|ut)\b/g, "חסידות"],
+    [/\bmaamar(?:im)?\b/g, "מאמר|מאמרים"],
+    [/\bsich(?:a|os|ot|ois)\b/g, "שיחה|שיחות"],
+    [/\bfarbrengen\b|\bfabrengen\b/g, "התוועדות|התוועדויות"],
+    [/\blikk?utei\b/g, "לקוטי"],
+    [/\bsamech\s*vov\b|\bsamach\s*vav\b/g, "תרסו|סו"],
+    [/\bay[ei]n\s*b(?:ei[st]|et)\b/g, "תערב"],
+    [/\bmeluk(?:at|ot)\b/g, "מלוקט"],
+    [/\btorah\s*o[iy]r\b/g, "תורה אור"],
+    [/\bderech\s*mitzv(?:os|ot|osecha)\b/g, "דרך מצותיך"],
+    [/\bba?asi\s*legani\b/g, "באתי לגני"],
+    [/\bhachodesh\b/g, "החודש"],
+    [/\bnig(?:un|unim)\b/g, "ניגון|ניגונים"],
+    [/\bparsh(?:as|at|a)\b/g, "פרשת|פרשה"],
+    [/\bvei?yadata\b/g, "וידעת"],
+    [/\bveata\b/g, "ועתה"],
+    [/\bshema\b/g, "שמע"],
+    [/\byom\s*tov\b|\byomtov\b/g, "יום טוב"],
+    [/\brosh\s*hashan(?:a|ah)\b/g, "ראש השנה"],
+    [/\byom\s*kippur\b|\bkippur\b/g, "יום כיפור|כיפורים"],
+    [/\bsukk?(?:os|ot)\b/g, "סוכות"],
+    [/\bsimchas\s*torah\b/g, "שמחת תורה"],
+    [/\bchanuk(?:ah|a)\b/g, "חנוכה"],
+    [/\bpurim\b/g, "פורים"],
+    [/\bpesach\b/g, "פסח"],
+    [/\bshavu(?:os|ot)\b/g, "שבועות"],
+    [/\bbere?ishi[st]\b/g, "בראשית"], [/\bnoach\b/g, "נח"], [/\blech\b/g, "לך"],
+    [/\bvaye?ira\b/g, "וירא"], [/\bchayei\b/g, "חיי שרה"], [/\btoldo[st]\b/g, "תולדות"],
+    [/\bvayetzei\b/g, "ויצא"], [/\bvayishlach\b/g, "וישלח"], [/\bvayeshev\b/g, "וישב"],
+    [/\bmiketz\b/g, "מקץ"], [/\bvayigash\b/g, "ויגש"], [/\bvayechi\b/g, "ויחי"],
+    [/\bshemo[st]\b/g, "שמות"], [/\bvaera\b/g, "וארא"], [/\bbesh?alach\b/g, "בשלח"],
+    [/\byi[st]ro\b/g, "יתרו"], [/\bmishpatim\b/g, "משפטים"], [/\bterum(?:ah|a)\b/g, "תרומה"],
+    [/\btetzaveh\b/g, "תצוה"], [/\bki\s*[st]isa\b|\btisa\b/g, "תשא"], [/\bvayakhel\b/g, "ויקהל"],
+    [/\bpekudei\b/g, "פקודי"], [/\bvayikra\b/g, "ויקרא"], [/\btzav\b/g, "צו"],
+    [/\bsh(?:e)?mini\b/g, "שמיני"], [/\btazria\b/g, "תזריע"], [/\bmetzora\b/g, "מצורע"],
+    [/\bacharei\b/g, "אחרי"], [/\bkedoshim\b/g, "קדושים"], [/\bemor\b/g, "אמור"],
+    [/\bbehar\b/g, "בהר"], [/\bbechuko[st]ai\b/g, "בחוקותי"], [/\bbamidbar\b/g, "במדבר"],
+    [/\bnaso\b/g, "נשא"], [/\bbehaalo[st]echa\b|\bbehaloscha\b/g, "בהעלותך"], [/\bshelach\b|\bshlach\b/g, "שלח"],
+    [/\bkorach\b/g, "קרח"], [/\bchuka[st]\b/g, "חוקת"], [/\bbalak\b/g, "בלק"],
+    [/\bpinchas\b/g, "פנחס"], [/\bmato[st]\b/g, "מטות"], [/\bmasei\b/g, "מסעי"],
+    [/\bdevarim\b/g, "דברים"], [/\bvae[st]chanan\b/g, "ואתחנן"], [/\be?ikev\b/g, "עקב"],
+    [/\breeh\b/g, "ראה"], [/\bshoftim\b/g, "שופטים"], [/\bte[ti]zei\b/g, "תצא"],
+    [/\btavo\b/g, "תבוא"], [/\bnitzavim\b/g, "נצבים"], [/\bvayeilech\b/g, "וילך"],
+    [/\bhaazinu\b/g, "האזינו"], [/\bvezo[st]\b/g, "וזאת"],
+  ];
+
+  const SPECIAL_YEAR_ALIASES = new Map([
+    [672, "5672 תרעב תערב"],
+    [666, "5666 תרסו"],
+    [679, "5679 תרעט עטרת"],
+    [751, "5751 תשנא תנשא"],
+  ]);
+
+  function expandYearSearchTokens(text) {
+    return text.replace(/(^| )(?:(5[67]\d\d)|((?:ה)?ת(?:ר|ש)[א-ת]{1,3}|תערב|עטרת|תנשא))(?= |$)/g, (m, sp, engYr, hebYr) => {
+      if (engYr) {
+        const n = Number(engYr) - 5000;
+        if (SPECIAL_YEAR_ALIASES.has(n)) return `${sp}${SPECIAL_YEAR_ALIASES.get(n)}`;
+        const hund = Math.floor(n / 100);
+        const low = HEB_NUM_TO_STR.get(n % 100) || "";
+        const prefix = hund === 6 ? "תר" : (hund === 7 ? "תש" : "");
+        if (prefix && (n % 100 === 0 || low)) {
+          return `${sp}${engYr} ${prefix}${n % 100 === 0 ? "" : low}`;
+        }
+      } else if (hebYr) {
+        const clean = hebYr.replace(/^ה/, "");
+        const mapped = HEB_YEAR_TO_NUM.get(clean);
+        if (mapped) return SPECIAL_YEAR_ALIASES.has(mapped) ? `${sp}${SPECIAL_YEAR_ALIASES.get(mapped)} ${hebYr}` : `${sp}${hebYr} ${5000 + mapped}`;
+        const cent = clean.startsWith("תר") ? 600 : (clean.startsWith("תש") ? 700 : 0);
+        const tail = clean.slice(2);
+        const low = tail === "" ? 0 : chapterNumbers.get(tail);
+        if (cent && (tail === "" || low)) {
+          const full = cent + low;
+          return SPECIAL_YEAR_ALIASES.has(full) ? `${sp}${SPECIAL_YEAR_ALIASES.get(full)} ${hebYr}` : `${sp}${hebYr} ${5000 + full}`;
+        }
+      }
+      return m;
+    });
+  }
+
+  function normSearchText(str, skipTranslit = false) {
+    let s = (str || "")
       .toLowerCase()
       .replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, "")
       .replace(/([א-ת])["'״׳“”‘’`]+(?=[א-ת])/g, "$1")
-      .replace(/\btanya\b/g, "תניא")
+      .replace(/ליקוטי/g, "לקוטי")
+      .replace(/יידיש/g, "אידיש")
+      .replace(/מצוותיך/g, "מצותיך")
       .replace(/־/g, " ")
       .replace(/["'״׳”’`\-–_.,:/\\()\[\]]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
+    if (!s || skipTranslit) return s;
+    for (let i = 0; i < SEARCH_TRANSLIT_PAIRS.length; i++) {
+      const [pat, heb] = SEARCH_TRANSLIT_PAIRS[i];
+      if (pat.test(s)) s += " " + heb.replace(/\|/g, " ");
+    }
+    return s;
   }
 
   function chapterNumber(word) {
     return /^\d+$/.test(word) ? Number(word) : chapterNumbers.get(word);
   }
 
-  function catalogSearchText(str) {
-    return normSearchText(str).replace(/(^| )פרק ([א-ת]+|\d+)(?= |$)/g, (match, space, word) => {
+  function catalogSearchText(str, skipExpand = false) {
+    const base = normSearchText(str, skipExpand).replace(/(^| )פרק ([א-ת]+|\d+)(?= |$)/g, (match, space, word) => {
       const n = chapterNumber(word);
       return n ? space + "פרק#" + n + "#" : match;
     });
+    return skipExpand ? base : expandYearSearchTokens(base);
+  }
+
+  function buildQueryTerms(rawQuery) {
+    let s = catalogSearchText(rawQuery, true);
+    if (!s) return [];
+    const terms = [];
+    for (let i = 0; i < SEARCH_TRANSLIT_PAIRS.length; i++) {
+      const [pat, heb] = SEARCH_TRANSLIT_PAIRS[i];
+      s = s.replace(pat, (matched) => {
+        const alts = [...new Set([...heb.split("|"), matched.trim()].filter(Boolean))];
+        terms.push(alts.length > 1 ? alts : alts[0]);
+        return " ";
+      });
+    }
+    for (const tok of s.split(" ")) {
+      if (tok) terms.push(tok);
+    }
+    return terms;
   }
 
   // The structured volume field also identifies recordings spanning several chapters.
@@ -67,8 +181,12 @@
     return Array.from({ length: last - first + 1 }, (_, i) => "פרק#" + (first + i) + "#").join(" ");
   }
 
+  function termMatchesText(haystack, term) {
+    return Array.isArray(term) ? term.some(t => haystack.includes(t)) : haystack.includes(term);
+  }
+
   function matchesCatalog(entry, terms) {
-    return terms.every(term => entry.text.includes(term));
+    return terms.every(term => termMatchesText(entry.text, term));
   }
 
   function hydrateAndIndexItems(rawItems) {
@@ -242,6 +360,8 @@
     progress: "reb_yoel_progress_v1",
     listeningSession: "reb_yoel_listening_session_v1",
     speed: "reb_yoel_speed_v1",
+    speedVal: "reb_yoel_speed_val_v1",
+    audioBoost: "reb_yoel_audio_boost_v1",
     autoNext: "reb_yoel_autonext_v1",
     submittedArchives: "reb_yoel_submitted_archives_v1",
     submittedFeedback: "reb_yoel_submitted_feedback_v1",
@@ -794,8 +914,18 @@
     currentTrackId: null,
     activeModalShiurId: null,
     urlShiurId: null,
-    speeds: [1, 1.25, 1.5, 1.75, 2],
-    speedIdx: Math.min(4, Math.max(0, Number(loadJSON(LS_KEYS.speed, 0)) || 0)),
+    speeds: [0.85, 1, 1.15, 1.25, 1.5, 1.75, 2],
+    speedIdx: (() => {
+      const savedVal = Number(loadJSON(LS_KEYS.speedVal, 0));
+      const allSpeeds = [0.85, 1, 1.15, 1.25, 1.5, 1.75, 2];
+      if (savedVal > 0 && allSpeeds.includes(savedVal)) return allSpeeds.indexOf(savedVal);
+      const oldLegacySpeeds = [1, 1.25, 1.5, 1.75, 2];
+      const legacyIdx = Number(loadJSON(LS_KEYS.speed, 0)) || 0;
+      const targetVal = oldLegacySpeeds[Math.min(4, Math.max(0, legacyIdx))] || 1;
+      return allSpeeds.indexOf(targetVal);
+    })(),
+    audioBoost: !!loadJSON(LS_KEYS.audioBoost, false),
+    sleepMode: 0, // 0=off | -1=end-of-track | >0 timestamp ms when to pause
   };
 
   // DOM Cache
@@ -902,6 +1032,9 @@
     playerCurrentTime: $("playerCurrentTime"),
     playerDuration: $("playerDuration"),
     playerSpeedBtn: $("playerSpeedBtn"),
+    playerBoostBtn: $("playerBoostBtn"),
+    playerSleepBtn: $("playerSleepBtn"),
+    playerOptionsMenu: $("playerOptionsMenu"),
     playerAutoNext: $("playerAutoNext"),
     playerDownloadLink: $("playerDownloadLink"),
     playerCloseBtn: $("playerCloseBtn"),
@@ -997,10 +1130,36 @@
   }
   const _failedAudioIds = new Set();
 
+  const CAN_PROXY_HTTP = window.location.protocol === "https:" || window.location.protocol === "http:";
+  const PROXY_STREAM_BASE = (window.location.origin === "https://otzar-reb-yoel.vercel.app" ||
+    window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")
+    ? "/api/stream"
+    : "https://otzar-reb-yoel.vercel.app/api/stream";
+
+  function getDriveIdAndRk(it) {
+    const srcStr = `${it?.dr || ""}&${it?.dl || ""}`;
+    const fidM = /\/file\/d\/([^/?]+)/.exec(srcStr) || /[?&]id=([^&]+)/.exec(srcStr);
+    if (!fidM) return null;
+    const rkM = /resourcekey=([^&]+)/.exec(srcStr);
+    return { id: fidM[1], rk: rkM ? rkM[1] : "" };
+  }
+
+  function isLegacyWma(it) {
+    return /WMA/i.test(it?.sub || "") || /\.wma(?:$|\?)/i.test(it?.dl || it?.au || "");
+  }
+
+  let _audioCtx = null;
+  let _audioSourceAttached = false;
+  let _boostHighPass = null;
+  let _boostPresence = null;
+  let _boostGain = null;
+
   function validateMediaUrl(raw, kind = "audio") {
     if (!raw || typeof raw !== "string") return "";
     const trimmed = raw.trim();
-    if (!trimmed || trimmed === "#" || !/^https?:\/\//i.test(trimmed)) return "";
+    if (!trimmed || trimmed === "#") return "";
+    if (trimmed.startsWith("/api/stream?") || trimmed.startsWith(PROXY_STREAM_BASE + "?")) return trimmed;
+    if (!/^https?:\/\//i.test(trimmed)) return "";
     let parsed;
     try {
       parsed = new URL(trimmed);
@@ -1019,14 +1178,28 @@
   }
 
   function getValidatedAudioUrl(it, opts = {}) {
-    if (!it || !it.au) return "";
+    if (!it || isLegacyWma(it)) return "";
     if (!opts.ignoreFailed && _failedAudioIds.has(it.id)) return "";
-    return validateMediaUrl(it.au, "audio");
+    if (it.au) {
+      const validAu = validateMediaUrl(it.au, "audio");
+      if (!validAu) return "";
+      if ((state.audioBoost || _audioSourceAttached) && CAN_PROXY_HTTP) {
+        return `${PROXY_STREAM_BASE}?url=${encodeURIComponent(validAu)}`;
+      }
+      return validAu;
+    }
+    if (it.dr && CAN_PROXY_HTTP) {
+      const drv = getDriveIdAndRk(it);
+      if (drv) {
+        return `${PROXY_STREAM_BASE}?dr=${encodeURIComponent(drv.id)}${drv.rk ? `&rk=${encodeURIComponent(drv.rk)}` : ""}`;
+      }
+    }
+    return "";
   }
 
   function getDirectDownloadUrl(it) {
     if (!it) return "";
-    const validAu = getValidatedAudioUrl(it);
+    const validAu = it.au ? validateMediaUrl(it.au, "audio") : "";
     if (validAu) return validAu;
     const validDl = validateMediaUrl(it.dl, "download");
     if (validDl) return validDl;
@@ -1050,6 +1223,94 @@
       || "";
   }
 
+  function getPlayableAudioUrl(it) {
+    return getValidatedAudioUrl(it);
+  }
+
+  function getPlayableVideoUrl(it) {
+    if (!it?.vi || it.vi.startsWith("yt:")) return it?.vi || "";
+    if (it.vi.startsWith("http://") && CAN_PROXY_HTTP) {
+      return `${PROXY_STREAM_BASE}?url=${encodeURIComponent(it.vi)}`;
+    }
+    return it.vi;
+  }
+
+  function formatCatalogHeadline(it) {
+    const raw = (it?.t || "").trim();
+    if (!raw || /[\u0590-\u05FF]/.test(raw)) return raw;
+    const parts = [];
+    if (it.ma && /[\u0590-\u05FF]/.test(it.ma)) parts.push(it.ma);
+    else if (it.sec && /[\u0590-\u05FF]/.test(it.sec) && it.sec !== it.v) parts.push(it.sec);
+    if (it.p && /[\u0590-\u05FF]/.test(it.p) && !parts.some((p) => p.includes(it.p))) parts.push(it.p);
+    if (it.v && /[\u0590-\u05FF]/.test(it.v) && !parts.some((p) => p.includes(it.v))) parts.push(it.v);
+    if (it.b && /[\u0590-\u05FF]/.test(it.b) && !parts.some((p) => p.includes(it.b))) parts.unshift(it.b);
+    const side = it.sd === "A" ? " (צד א')" : (it.sd === "B" ? " (צד ב')" : "");
+    return parts.length ? `${parts.slice(0, 3).join(" · ")}${side}` : raw;
+  }
+
+  function ensureAudioBoostGraph(url) {
+    if (!CAN_PROXY_HTTP || !el.nativeAudio) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const isProxiedOrLocal = url && (url.startsWith("/") || url.startsWith(PROXY_STREAM_BASE));
+    if (state.audioBoost && isProxiedOrLocal && !_audioSourceAttached) {
+      try {
+        _audioCtx = new AC();
+        const srcNode = _audioCtx.createMediaElementSource(el.nativeAudio);
+        _boostHighPass = _audioCtx.createBiquadFilter();
+        _boostHighPass.type = "highpass";
+        _boostHighPass.frequency.value = 130;
+        _boostPresence = _audioCtx.createBiquadFilter();
+        _boostPresence.type = "peaking";
+        _boostPresence.frequency.value = 2200;
+        _boostPresence.Q.value = 1.0;
+        _boostPresence.gain.value = 4.5;
+        const comp = _audioCtx.createDynamicsCompressor();
+        comp.threshold.value = -24;
+        comp.ratio.value = 3.5;
+        _boostGain = _audioCtx.createGain();
+        _boostGain.gain.value = 1.7;
+        srcNode.connect(_boostHighPass);
+        _boostHighPass.connect(_boostPresence);
+        _boostPresence.connect(comp);
+        comp.connect(_boostGain);
+        _boostGain.connect(_audioCtx.destination);
+        _audioSourceAttached = true;
+      } catch {}
+    }
+    if (_audioCtx && _audioCtx.state === "suspended" && state.audioBoost) {
+      _audioCtx.resume().catch(() => {});
+    }
+    if (_audioSourceAttached && _boostHighPass && _boostPresence && _boostGain) {
+      _boostHighPass.frequency.value = state.audioBoost ? 130 : 10;
+      _boostPresence.gain.value = state.audioBoost ? 4.5 : 0;
+      _boostGain.gain.value = state.audioBoost ? 1.7 : 1.0;
+    }
+  }
+
+  function syncPlayerEnhancementUI() {
+    if (el.playerBoostBtn) {
+      el.playerBoostBtn.classList.toggle("active", !!state.audioBoost);
+      el.playerBoostBtn.setAttribute("aria-pressed", String(!!state.audioBoost));
+      el.playerBoostBtn.textContent = state.audioBoost ? "שמע צלול והגברה ✓" : "שמע צלול והגברה";
+    }
+    if (el.playerSleepBtn) {
+      let lbl = "טיימר: כבוי";
+      if (state.sleepMode === -1) lbl = "טיימר: סוף השיעור";
+      else if (state.sleepMode > Date.now()) {
+        const remSecs = Math.max(1, Math.ceil((state.sleepMode - Date.now()) / 1000));
+        lbl = `טיימר: ${formatTime(remSecs)}`;
+      } else if (state.sleepMode > 0) {
+        state.sleepMode = 0;
+      }
+      el.playerSleepBtn.textContent = lbl;
+      el.playerSleepBtn.classList.toggle("active", state.sleepMode !== 0);
+      el.playerSleepBtn.setAttribute("aria-pressed", String(state.sleepMode !== 0));
+    }
+    if (el.playerOptionsMenu) {
+      el.playerOptionsMenu.classList.toggle("has-active", !!state.audioBoost || state.sleepMode !== 0);
+    }
+  }
   function showAudioError(it, customMsg = "") {
     if (!it || !el.playerErrorBanner) return;
     _failedAudioIds.add(it.id);
@@ -4564,7 +4825,7 @@
     }
 
     const col = extractCollectionIdentity(f);
-    const hasAu = tracks.some((t) => !!t.au);
+    const hasAu = tracks.some((t) => !!(t.au || (t.dr && !isLegacyWma(t) && CAN_PROXY_HTTP)));
     const hasVi = tracks.some((t) => !!t.vi);
     const hasPd = tracks.some((t) => !!t.pd);
     const langs = f.l || [];
@@ -4662,14 +4923,19 @@
       const isRangeOnly = !!grp.rangeOnly;
 
       const rawSeriesTitle = grp.customTitle || (isMulti ? (f.ser || f.sec || f.t) : (units[0]?.title || f.t));
-      const { title: seriesTitle, topic, provider: srcShort } = buildStableRecordingTitle(grp, contextualBrowse, units, rawSeriesTitle);
+      const rawStable = buildStableRecordingTitle(grp, contextualBrowse, units, rawSeriesTitle);
+      const seriesTitle = (!contextualBrowse && !/[\u0590-\u05FF]/.test(rawStable.title))
+        ? formatCatalogHeadline(f)
+        : rawStable.title;
+      const topic = rawStable.topic;
+      const srcShort = rawStable.provider;
       const srcName = SOURCES[f.src]?.name || f.src;
       const cardSrcUrl = getSourceUrl(f);
       const pathParts = [f.cat, f.r, f.b, f.v, (f.sec && f.sec !== f.v ? f.sec : "")].filter(Boolean);
       const totalDur = tracks.reduce((acc, t) => acc + (t.d || 0), 0);
       const partialDur = tracks.some(t => !(t.d > 0));
       const hasValidAu = tracks.some((t) => !!getValidatedAudioUrl(t));
-      const hasRawAu = tracks.some((t) => !!t.au);
+      const hasRawAu = tracks.some((t) => !!getValidatedAudioUrl(t, { ignoreFailed: true }) || !!t.au);
       const hasDr = tracks.some((t) => !!t.dr);
       const hasVi = tracks.some((t) => !!t.vi);
       const hasPd = tracks.some((t) => !!t.pd);
@@ -4893,8 +5159,9 @@
         ? (resSec > 0 ? `▶ ${sideLabel} · המשך מ־${formatTime(resSec)}` : `▶ ${sideLabel}`)
         : (resSec > 0 ? `▶ המשך מ־${formatTime(resSec)}` : "▶ האזן");
       btns.push(`<button type="button" class="play-chip-btn" data-action="play-audio" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${escHtml(lbl)}</button>`);
+    } else if (it.dr) {
+      btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${sideLabel ? `Drive ${sideLabel}` : "▶ האזן (Drive)"}</button>`);
     }
-    if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${sideLabel ? `Drive ${sideLabel}` : "▶ האזן (Drive)"}</button>`);
     if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">וידאו${suffix}</button>`);
     if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">PDF${suffix ? suffix : " / מסמך"}</button>`);
     if (!btns.length && it.au) {
@@ -4942,7 +5209,7 @@
       const isSaved = state.bookmarks.has(d.id);
       const acts = [];
       if (validAu) acts.push(`<button type="button" class="play-chip-btn" data-action="play-dup" data-dup-id="${escHtml(d.id)}">▶ האזן לכפילות</button>`);
-      if (d.dr) acts.push(`<button type="button" class="play-chip-btn" data-action="modal-dup" data-mode="drive" data-dup-id="${escHtml(d.id)}">Drive</button>`);
+      else if (d.dr) acts.push(`<button type="button" class="play-chip-btn" data-action="modal-dup" data-mode="drive" data-dup-id="${escHtml(d.id)}">Drive</button>`);
       if (d.vi) acts.push(`<button type="button" class="play-chip-btn gold" data-action="modal-dup" data-mode="video" data-dup-id="${escHtml(d.id)}">וידאו</button>`);
       if (!acts.length && srcUrl) acts.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`);
       else if (srcUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
@@ -5042,13 +5309,16 @@
     btns.push(trackLinks(links));
     btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
 
-    return `
+      const displayTitle = formatCatalogHeadline(it);
+      const rawNote = displayTitle !== it.t ? `<div class="raw-filename-note">${escHtml(it.t)}</div>` : "";
+      return `
       <div class="series-track-row ${isPlaying ? "playing-now" : ""} ${it.dupOf ? "is-duplicate-row" : ""}">
         <div class="track-main-info">
           <span class="track-num-badge">${num}</span>
           <div class="track-title-col">
-            <div class="track-title">${escHtml(it.t)}</div>
-            ${topic && !it.t.includes(topic) ? `<div class="track-topic-note">${escHtml(topic)}</div>` : ""}
+            <div class="track-title">${escHtml(displayTitle)}</div>
+            ${rawNote}
+            ${topic && !displayTitle.includes(topic) ? `<div class="track-topic-note">${escHtml(topic)}</div>` : ""}
             <div class="track-sub-meta">
               ${dupBadge}
               ${it.d > 0 ? `<span>${formatTime(it.d)}</span>` : ""}
@@ -5082,7 +5352,7 @@
       const dupBadge = renderDuplicateBadge(it);
       const btns = [];
       if (validAu) btns.push(`<button type="button" class="play-chip-btn" data-action="play-audio" data-id="${escHtml(it.id)}">${resSec > 0 ? `▶ המשך מ־${formatTime(resSec)}` : "▶ האזן"}</button>`);
-      if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}">▶ האזן (Drive)</button>`);
+      else if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}">▶ האזן (Drive)</button>`);
       if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}">וידאו</button>`);
       if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">פתיחת הספר</button>`);
       if (!btns.length && it.au && srcUrl) {
@@ -5095,13 +5365,16 @@
       links.push(reportLink(it));
       btns.push(trackLinks(links));
 
+      const flatHeadline = formatCatalogHeadline(it);
+      const flatRawNote = flatHeadline !== it.t ? `<div class="raw-filename-note">${escHtml(it.t)}</div>` : "";
       return `
         <article class="track-flat-card ${it.dupOf ? "is-duplicate-row" : ""}">
           <div>
             <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
-              <h3 class="flat-card-title">${escHtml(it.t)}</h3>
+              <h3 class="flat-card-title">${escHtml(flatHeadline)}</h3>
               <button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>
             </div>
+            ${flatRawNote}
             <p class="flat-card-sub">${escHtml([it.r, it.b, it.v, it.sec].filter(Boolean).join(" › "))}</p>
             <div class="series-badges" style="margin-top:8px;">
               ${dupBadge} ${getFormatBadges(it)} ${getLangBadges(it)}
@@ -5313,15 +5586,15 @@
       || (!ownMaList.length && (secNorm === qNorm || volNorm === qNorm));
     const directOwn = exactOwn
       || titleNorm.includes(qNorm)
-      || terms.every((term) => titleNorm.includes(term))
-      || ownMaList.some((m) => m.includes(qNorm) || terms.every((term) => m.includes(term)))
-      || (!ownMaList.length && ((secNorm && (secNorm.includes(qNorm) || terms.every((term) => secNorm.includes(term))))
-        || (volNorm && (volNorm.includes(qNorm) || terms.every((term) => volNorm.includes(term))))))
+      || terms.every((term) => termMatchesText(titleNorm, term))
+      || ownMaList.some((m) => m.includes(qNorm) || terms.every((term) => termMatchesText(m, term)))
+      || (!ownMaList.length && ((secNorm && (secNorm.includes(qNorm) || terms.every((term) => termMatchesText(secNorm, term))))
+        || (volNorm && (volNorm.includes(qNorm) || terms.every((term) => termMatchesText(volNorm, term))))))
       || !!(chapter && (entry.volume === chapter || entry.chapters.includes(chapter)));
 
     const tier = exactOwn ? 3 : (directOwn ? 2 : 1);
     let score = tier * 100;
-    score += terms.filter((term) => entry.book.includes(term)).length * 2;
+    score += terms.filter((term) => termMatchesText(entry.book, term)).length * 2;
     if (titleNorm.includes(qNorm)) score += 12;
     if (ownMaList.some((m) => m === qNorm)) score += 20;
     else if (ownMaList.some((m) => m.includes(qNorm))) score += 10;
@@ -5334,9 +5607,9 @@
 
   function applyCatalogFilters(resetPage = true, urlMode = "push") {
     const f = state.filters;
-    const qNorm = catalogSearchText(f.q);
-    const terms = qNorm ? qNorm.split(" ").filter(Boolean) : [];
-    const chapter = terms.find(term => term.startsWith("פרק#"));
+    const qNorm = catalogSearchText(f.q, true);
+    const terms = buildQueryTerms(f.q);
+    const chapter = terms.find(term => typeof term === "string" && term.startsWith("פרק#"));
     const relevance = new Map();
     const matchTiers = new Map();
     const facetItems = [];
@@ -5446,7 +5719,7 @@
 
   function renderSidebarFacets() {
     const f = state.filters;
-    const terms = catalogSearchText(f.q).split(" ").filter(Boolean);
+    const terms = buildQueryTerms(f.q);
     const baseFor = (excludeKey) => ITEMS.filter((it, idx) => {
       if (!f.showDuplicates && it.dupOf) return false;
       if (excludeKey !== "lang" && f.lang !== "all" && !(it.l || []).includes(f.lang)) return false;
@@ -5717,7 +5990,7 @@
       }
       return;
     }
-    const terms = catalogSearchText($("pdfSearchInput").value).split(" ").filter(Boolean);
+    const terms = buildQueryTerms($("pdfSearchInput").value);
     const pdfs = ITEMS.filter((it, idx) => !it.dupOf && (it.f || []).includes("pdf") && (state.pdfLang === "all" || (it.pl || []).includes(state.pdfLang) || (it.l || []).includes(state.pdfLang)) && matchesCatalog(SEARCH_INDEX[idx], terms));
     renderFlatCards(el.seforimPdfGrid, pdfs);
   }
@@ -5760,25 +6033,26 @@
       return;
     }
     const last = ITEMS_BY_ID.get(lastId);
-    const time = last.au ? resumePosition(last.id) : 0;
+    const canAudioLast = !!getPlayableAudioUrl(last);
+    const time = canAudioLast ? resumePosition(last.id) : 0;
     el.resumeBanner.classList.remove("hidden");
     el.resumeBanner.innerHTML = `
       <div>
         <strong>${time ? "להמשך ההאזנה" : "נפתח לאחרונה"}</strong>
-        <span>${escHtml(last.t)}${time ? " · " + formatTime(time) : ""}</span>
+        <span>${escHtml(formatCatalogHeadline(last))}${time ? " · " + formatTime(time) : ""}</span>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button type="button" class="btn-primary btn-sm" id="resumePlayBtn">${time ? `המשך מ־${formatTime(time)}` : "פתח שוב"}</button>
         <button type="button" class="btn-ghost btn-sm" id="dismissResumeBtn">סגור</button>
       </div>`;
     $("resumePlayBtn")?.addEventListener("click", async () => {
-      if (!last.au) {
+      if (!canAudioLast) {
         openMediaModal(last, last.dr ? "drive" : last.vi ? "video" : "pdf");
         return;
       }
       if (session?.id === lastId && Array.isArray(session.trackIds)) {
         try { await ensureItemsByIds(session.trackIds); } catch {}
-        const tracks = session.trackIds.map(id => ITEMS_BY_ID.get(id)).filter(track => track?.au);
+        const tracks = session.trackIds.map(id => ITEMS_BY_ID.get(id)).filter(track => !!getPlayableAudioUrl(track));
         const index = tracks.findIndex(track => track.id === lastId);
         if (index >= 0) {
           startAudioQueue(tracks, index, session.seriesLabel || last.ser);
@@ -5809,7 +6083,7 @@
         startAudioQueue([target], 0, target.ser || target.sec || target.b || "", opts);
         return;
       }
-      // Fallback: Drive / Video / PDF series modal
+      // Fallback: WMA / Video / PDF modal
       if (target) openMediaModal(target, target.dr ? "drive" : (target.vi ? "video" : "pdf"), gid, opts);
       return;
     }
@@ -5850,7 +6124,8 @@
     document.body.classList.add("has-player");
     el.playerErrorBanner?.classList.add("hidden");
     el.playerSeferBadge.textContent = it.b || it.cat;
-    el.playerTitle.textContent = (it.dupOf || it._isDup ? "[כפילות] " : "") + it.t;
+    const playerHeadTitle = formatCatalogHeadline(it);
+    el.playerTitle.textContent = (it.dupOf || it._isDup ? "[כפילות] " : "") + playerHeadTitle;
     const qPos = describeQueuePosition(tracks, idx);
     const qNote = tracks.length > 1
       ? ` • שיעור ${qPos.lessonNum} מתוך ${qPos.totalLessons}${qPos.sideHeb ? ` · ${qPos.sideHeb}` : ""}${seriesLabel ? ` (${seriesLabel})` : ""}`
@@ -5880,7 +6155,6 @@
     if (el.playerProgressFill) el.playerProgressFill.style.width = "0%";
     el.playerCurrentTime.textContent = "00:00";
     el.playerDuration.textContent = formatTime(it.d);
-
     if (!validAudioUrl) {
       try {
         el.nativeAudio.pause();
@@ -5892,9 +6166,16 @@
       return;
     }
 
-    el.nativeAudio.src = validAudioUrl;
+    const playableUrl = validAudioUrl;
+    const isProxied = playableUrl.startsWith("/") || playableUrl.startsWith(PROXY_STREAM_BASE);
+    if (isProxied || _audioSourceAttached) {
+      el.nativeAudio.crossOrigin = "anonymous";
+    } else {
+      el.nativeAudio.removeAttribute("crossorigin");
+    }
+    el.nativeAudio.src = playableUrl;
     const resolvedSrc = el.nativeAudio.currentSrc || el.nativeAudio.src || "";
-    if (!validateMediaUrl(resolvedSrc, "audio")) {
+    if (!isProxied && !validateMediaUrl(resolvedSrc, "audio")) {
       try {
         el.nativeAudio.pause();
         el.nativeAudio.removeAttribute("src");
@@ -5903,8 +6184,8 @@
       showAudioError(it, `כתובת השמע אינה תקינה להפעלה ישירה. ניתן לפתוח ולהאזין בדף המקור:`);
       return;
     }
-
     el.nativeAudio.playbackRate = state.speeds[state.speedIdx];
+    ensureAudioBoostGraph(playableUrl);
     const startAt = opts.startAt ?? resumePosition(it.id);
     el.nativeAudio.onloadedmetadata = () => {
       try {
@@ -5985,6 +6266,14 @@
       const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
       el.playerSeek.value = pct;
       if (el.playerProgressFill) el.playerProgressFill.style.width = `${pct}%`;
+      if (state.sleepMode > 0) {
+        if (Date.now() >= state.sleepMode) {
+          state.sleepMode = 0;
+          el.nativeAudio.pause();
+          showToast("טיימר השינה עצר את ההאזנה");
+        }
+        syncPlayerEnhancementUI();
+      }
       if (state.currentTrackId && !el.nativeAudio.paused && !el.nativeAudio.error && cur >= 1 && !historyRecordedForTrack) {
         historyRecordedForTrack = true;
         _failedAudioIds.delete(state.currentTrackId);
@@ -6016,6 +6305,13 @@
     });
     el.nativeAudio.addEventListener("ended", () => {
       clearAudioStallTimer();
+      if (state.sleepMode === -1) {
+        state.sleepMode = 0;
+        syncPlayerEnhancementUI();
+        el.playerPlayPauseBtn.textContent = "▶";
+        showToast("נעצר בסיום השיעור לפי טיימר השינה");
+        return;
+      }
       if (el.playerAutoNext.checked && state.queueIndex + 1 < state.queue.length) {
         startAudioQueue(state.queue, state.queueIndex + 1, state.queueSeriesName, { replaceUrl: true });
       } else {
@@ -6074,7 +6370,42 @@
       const spd = state.speeds[state.speedIdx];
       el.nativeAudio.playbackRate = spd;
       el.playerSpeedBtn.textContent = `${spd}x`;
-      saveJSON(LS_KEYS.speed, state.speedIdx);
+      saveJSON(LS_KEYS.speedVal, spd);
+    });
+    el.playerBoostBtn?.addEventListener("click", () => {
+      state.audioBoost = !state.audioBoost;
+      saveJSON(LS_KEYS.audioBoost, state.audioBoost);
+      syncPlayerEnhancementUI();
+      const curTrack = state.queue[state.queueIndex];
+      const curSrc = el.nativeAudio.getAttribute("src") || "";
+      if (curTrack) {
+        const curSec = Math.floor(el.nativeAudio.currentTime || 0);
+        const wasPlaying = !el.nativeAudio.paused;
+        const desiredUrl = getPlayableAudioUrl(curTrack);
+        const isCurrentProxied = curSrc.startsWith("/") || curSrc.startsWith(PROXY_STREAM_BASE);
+        if (state.audioBoost && !isCurrentProxied && desiredUrl && desiredUrl !== curSrc) {
+          startAudioQueue(state.queue, state.queueIndex, state.queueSeriesName, { replaceUrl: true, startAt: curSec });
+          if (!wasPlaying) el.nativeAudio.pause();
+        } else {
+          ensureAudioBoostGraph(curSrc);
+        }
+      }
+      showToast(state.audioBoost ? "הופעלה הגברת שמע וסינון רעשים" : "שמע צלול והגברה כבוי");
+    });
+    el.playerSleepBtn?.addEventListener("click", () => {
+      let next = 15;
+      if (state.sleepMode === 0) next = 15;
+      else if (state.sleepMode === -1) next = 0;
+      else {
+        const remMins = (state.sleepMode - Date.now()) / 60000;
+        if (remMins <= 16) next = 30;
+        else if (remMins <= 31) next = 45;
+        else next = -1;
+      }
+      state.sleepMode = next > 0 ? Date.now() + next * 60000 : next;
+      syncPlayerEnhancementUI();
+      const msg = next === 0 ? "טיימר השינה כובה" : (next === -1 ? "יעצור בסיום השיעור" : `טיימר שינה הוגדר ל-${next} דקות`);
+      showToast(msg);
     });
     $("playerShareTimeBtn").addEventListener("click", () => {
       const track = state.queue[state.queueIndex];
@@ -6132,7 +6463,8 @@
         el.modalBody.innerHTML = `<iframe src="https://www.youtube.com/embed/${escHtml(yid)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
       } else if (it.vi) {
         extUrl = it.vi;
-        const isMixedHttp = window.location.protocol === "https:" && it.vi.startsWith("http://");
+        const playableVi = getPlayableVideoUrl(it);
+        const isMixedHttp = window.location.protocol === "https:" && playableVi.startsWith("http://");
         if (isMixedHttp) {
           el.modalBody.innerHTML = `
             <div style="padding:32px;text-align:center;color:#E2E8F0">
@@ -6140,7 +6472,7 @@
               <a class="btn-primary" href="${escHtml(it.vi)}" target="_blank" rel="noopener">▶ צפה בסרטון בחלון חדש ↗</a>
             </div>`;
         } else {
-          el.modalBody.innerHTML = `<video id="modalVideoEl" controls autoplay preload="metadata" playsinline><source src="${escHtml(it.vi)}" type="video/mp4" /></video>`;
+          el.modalBody.innerHTML = `<video id="modalVideoEl" controls autoplay preload="metadata" playsinline><source src="${escHtml(playableVi)}" type="video/mp4" /></video>`;
         }
       }
     } else if (mode === "drive") {
@@ -6766,7 +7098,7 @@
         const dupRaw = dupId ? (ITEMS_BY_ID.get(dupId) || DUPS_BY_ID.get(dupId)) : null;
         if (!dupRaw) return;
         const dupItem = { ...dupRaw, _isDup: true };
-        if (act === "play-dup" && dupItem.au) {
+        if (act === "play-dup" && getPlayableAudioUrl(dupItem)) {
           startAudioQueue([dupItem], 0, `כפילות · ${SOURCES[dupItem.src]?.name || dupItem.src || ""}`);
         } else {
           openMediaModal(dupItem, actBtn.dataset.mode || (dupItem.dr ? "drive" : (dupItem.vi ? "video" : "pdf")), dupItem.gid || null);
@@ -6855,6 +7187,7 @@
     el.navPdfCount.textContent = pdfCount.toLocaleString("he-IL");
     el.navSavedCount.textContent = state.bookmarks.size.toLocaleString("he-IL");
     el.playerSpeedBtn.textContent = `${state.speeds[state.speedIdx]}x`;
+    syncPlayerEnhancementUI();
     const savedAuto = loadJSON(LS_KEYS.autoNext, true);
     if (typeof savedAuto === "boolean") el.playerAutoNext.checked = savedAuto;
 

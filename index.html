@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=dcc3996e92" />
+  <link rel="stylesheet" href="styles.css?v=1530d7d101" />
   <!-- Vercel Web Analytics -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -501,7 +501,9 @@
 
       <div class="player-extras">
         <button type="button" id="playerSpeedBtn" class="pill-small-btn" title="מהירות האזנה">1x</button>
-        <details class="player-options"><summary>אפשרויות</summary><div class="player-options-list">
+        <details class="player-options" id="playerOptionsMenu"><summary>אפשרויות</summary><div class="player-options-list">
+        <button type="button" id="playerBoostBtn" class="pill-small-btn" title="הגברת שמע וסינון רעשים להקלטות ישנות" aria-pressed="false">שמע צלול והגברה</button>
+        <button type="button" id="playerSleepBtn" class="pill-small-btn" title="טיימר השהיה אוטומטי">טיימר: כבוי</button>
         <button type="button" id="playerShareTimeBtn" class="pill-small-btn" title="שתף קישור לשיעור מהזמן הנוכחי">שתף מהזמן הזה</button>
         <label class="autoplay-toggle" title="מעבר אוטומטי לשיעור הבא בסדרה">
           <input type="checkbox" id="playerAutoNext" checked />
@@ -538,9 +540,9 @@
 
   <div id="appToast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=dcc3996e92"></script>
-  <script src="data/boot.js?v=dcc3996e92"></script>
-  <script src="app.js?v=dcc3996e92"></script>
+  <script src="config.js?v=1530d7d101"></script>
+  <script src="data/boot.js?v=1530d7d101"></script>
+  <script src="app.js?v=1530d7d101"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {

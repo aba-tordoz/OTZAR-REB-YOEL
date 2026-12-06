@@ -912,6 +912,26 @@ html[data-theme="dark"] .play-main-btn { color: #0B0E14; }
   text-decoration: none;
 }
 .pill-small-btn:hover { border-color: var(--primary); color: var(--primary); }
+.pill-small-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+html[data-theme="dark"] .pill-small-btn.active { color: #0B0E14; }
+.player-options.has-active summary {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.raw-filename-note {
+  font-size: 0.72rem;
+  color: var(--text-light);
+  margin-top: 2px;
+  direction: ltr;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 .autoplay-toggle {
   display: inline-flex;
   align-items: center;

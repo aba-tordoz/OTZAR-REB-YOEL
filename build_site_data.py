@@ -3074,6 +3074,23 @@ def build():
                 if (pair_b.get("ord") or 0) <= base_ord:
                     pair_b["ord"] = base_ord + 1
 
+    # Inject probed audio/video durations from raw_cache/durations_cache.json
+    dur_cache_path = os.path.join(BASE_DIR, "raw_cache", "durations_cache.json")
+    if os.path.exists(dur_cache_path):
+        try:
+            dur_cache = json.load(open(dur_cache_path, encoding="utf-8"))
+            dur_applied = 0
+            for x in unified:
+                if not (x.get("d") or 0) > 0:
+                    dv = dur_cache.get(x["id"], 0)
+                    if isinstance(dv, int) and dv > 0:
+                        x["d"] = dv
+                        dur_applied += 1
+            if dur_applied:
+                print(f"[Durations] Applied {dur_applied} probed durations")
+        except Exception as e:
+            print("WARN loading durations_cache.json:", e)
+
     # Sort unified cleanly so tracks within each gid are in exact ascending order!
     source_priority = {
         "hebrewbooks": 0, "podcast_tanya": 1, "podcast_fabrenguen": 2, "otzer": 3,

@@ -1,0 +1,177 @@
+/**
+ * Range-capped streaming proxy for Vercel Serverless Functions.
+ * Enables seamless in-app <audio>/<video> streaming + Web Audio CORS + scrubbing
+ * for Google Drive recordings, HTTP-only archive videos, and vocal-clarity boost.
+ */
+const MAX_CHUNK_BYTES = 1572864; // 1.5 MB per range chunk (well under Vercel's 4.5 MB cap)
+const DRIVE_ID_RE = /^[a-zA-Z0-9_-]{15,80}$/;
+const DRIVE_RK_RE = /^[a-zA-Z0-9_-]{6,80}$/;
+
+const ALLOWED_HOSTS = new Set([
+  "video.chasidut.net",
+  "media.heichalapp.com",
+  "merkazanash.com",
+  "www.merkazanash.com",
+  "us-east-1.linodeobjects.com",
+  "d3ctxlq1ktw2nl.cloudfront.net",
+  "otzerhachassidus.com",
+  "www.otzerhachassidus.com",
+  "heichalmenachemmonsey.org",
+  "www.heichalmenachemmonsey.org",
+  "chassidus.com",
+  "www.chassidus.com",
+  "anchor.fm",
+  "files.anash.org",
+  "cloudfront.net",
+]);
+
+function setCorsHeaders(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Range");
+  res.setHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges, Content-Type");
+}
+
+function buildTargetUrl(query) {
+  if (query.dr) {
+    const dr = String(query.dr).trim();
+    if (!DRIVE_ID_RE.test(dr)) return null;
+    const rk = query.rk ? String(query.rk).trim() : "";
+    if (rk && !DRIVE_RK_RE.test(rk)) return null;
+    return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(dr)}&export=download&confirm=t${rk ? `&resourcekey=${encodeURIComponent(rk)}` : ""}`;
+  }
+  if (query.url) {
+    try {
+      const parsed = new URL(String(query.url));
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+      const host = parsed.hostname.toLowerCase();
+      if (!ALLOWED_HOSTS.has(host)) return null;
+      return parsed.toString();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function parseRequestedRange(rangeHeader) {
+  if (!rangeHeader) return { start: 0, end: MAX_CHUNK_BYTES - 1, hasExplicitRange: false };
+  const m = /^bytes=(\d+)-(\d*)$/i.exec(String(rangeHeader).trim());
+  if (!m) return { start: 0, end: MAX_CHUNK_BYTES - 1, hasExplicitRange: false };
+  const start = Math.max(0, Number(m[1]) || 0);
+  const explicitEnd = m[2] ? Number(m[2]) : NaN;
+  const cappedEnd = Number.isFinite(explicitEnd) && explicitEnd >= start
+    ? Math.min(explicitEnd, start + MAX_CHUNK_BYTES - 1)
+    : start + MAX_CHUNK_BYTES - 1;
+  return { start, end: cappedEnd, hasExplicitRange: true };
+}
+
+function sendJson(res, statusCode, obj) {
+  res.statusCode = statusCode;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.end(JSON.stringify(obj));
+}
+
+function getQueryParams(req) {
+  if (req.query && Object.keys(req.query).length) return req.query;
+  try {
+    const u = new URL(req.url || "/", "http://localhost");
+    return Object.fromEntries(u.searchParams.entries());
+  } catch {
+    return {};
+  }
+}
+
+async function readBounded(body, maxBytes) {
+  if (!body || typeof body.getReader !== "function") return Buffer.alloc(0);
+  const reader = body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (total < maxBytes) {
+      const { value, done } = await reader.read();
+      if (done || !value) break;
+      const room = maxBytes - total;
+      const slice = value.byteLength > room ? value.subarray(0, room) : value;
+      chunks.push(Buffer.from(slice));
+      total += slice.byteLength;
+      if (value.byteLength > room) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+
+module.exports = async (req, res) => {
+  setCorsHeaders(res);
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    sendJson(res, 405, { error: "Method not allowed" });
+    return;
+  }
+
+  const targetUrl = buildTargetUrl(getQueryParams(req));
+  if (!targetUrl) {
+    sendJson(res, 400, { error: "Missing or disallowed media source" });
+    return;
+  }
+
+  const { start, end } = parseRequestedRange(req.headers.range);
+  try {
+    const upstream = await fetch(targetUrl, {
+      method: req.method === "HEAD" ? "HEAD" : "GET",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0 Safari/537.36",
+        "Range": `bytes=${start}-${end}`,
+        "Accept-Encoding": "identity",
+      },
+      redirect: "follow",
+    });
+
+    const rawCt = (upstream.headers.get("content-type") || "").toLowerCase();
+    if (upstream.status >= 400 || rawCt.includes("text/html")) {
+      sendJson(res, upstream.status >= 400 ? upstream.status : 502, {
+        error: "Upstream media unavailable",
+        status: upstream.status,
+      });
+      return;
+    }
+
+    let contentType = upstream.headers.get("content-type") || "audio/mpeg";
+    if (contentType.includes("octet-stream")) {
+      contentType = targetUrl.includes(".mp4") ? "video/mp4" : "audio/mpeg";
+    }
+    const contentRange = upstream.headers.get("content-range");
+    const contentLength = upstream.headers.get("content-length");
+
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800");
+    if (contentRange) res.setHeader("Content-Range", contentRange);
+    if (contentLength) res.setHeader("Content-Length", contentLength);
+
+    res.statusCode = upstream.status;
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+
+    const buf = await readBounded(upstream.body, MAX_CHUNK_BYTES);
+    res.setHeader("Content-Length", String(buf.length));
+    if (!contentRange && contentLength && Number(contentLength) > buf.length && upstream.status === 200) {
+      res.setHeader("Content-Range", `bytes ${start}-${start + buf.length - 1}/${contentLength}`);
+      res.statusCode = 206;
+    }
+    res.end(buf);
+  } catch (err) {
+    sendJson(res, 502, { error: "Stream proxy failed" });
+  }
+};

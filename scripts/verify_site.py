@@ -39,6 +39,18 @@ class QuietHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"/* local vercel analytics stub */")
             return
+        if self.path.startswith("/api/stream"):
+            frame = b"\xff\xfb\x90\x00" + (b"\x00" * 413)
+            self.send_response(206 if self.headers.get("Range") else 200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(len(frame)))
+            if self.headers.get("Range"):
+                self.send_header("Content-Range", f"bytes 0-{len(frame) - 1}/{len(frame)}")
+            self.end_headers()
+            self.wfile.write(frame)
+            return
         super().do_GET()
 
     def log_message(self, format, *args):
@@ -69,7 +81,7 @@ try:
         page.route("https://drive.google.com/file/**", lambda route: route.fulfill(status=200, content_type="text/html", body="<html><body>Drive Preview OK</body></html>"))
         page.route("https://docs.google.com/forms/**", lambda route: route.fulfill(status=200, content_type="text/html", body="<html><body>Google Form Stub</body></html>"))
         page.on("pageerror", lambda err: errors.append(f"PAGEERROR: {err}"))
-        page.on("response", lambda res: errors.append(f"HTTP {res.status}: {res.url}") if res.status >= 400 and ".mp3" not in res.url and ".mp4" not in res.url else None)
+        page.on("response", lambda res: errors.append(f"HTTP {res.status}: {res.url}") if res.status >= 400 and ".mp3" not in res.url and ".mp4" not in res.url and "/api/stream" not in res.url else None)
         page.on("console", lambda msg: errors.append(f"CONSOLE {msg.type}: {msg.text}") if msg.type == "error" and "ERR_FAILED" not in msg.text else None)
 
         url = f"http://127.0.0.1:{port}/index.html"
@@ -136,7 +148,21 @@ try:
         print_only = page.locator('#bookContentsGrid [data-step-val="תודיעני אורח חיים"]')
         assert print_only.is_disabled() and not print_only.is_visible()
         oloh.click()
-        assert page.locator('#browseStageContent [data-action="play-drive"]').count() >= 1
+        assert page.locator('#browseStageContent [data-action="play-audio"]').count() >= 1
+        page.locator('#browseStageContent [data-action="play-audio"]').first.click()
+        page.locator("#audioPlayerBar").wait_for(state="visible", timeout=5000)
+        audio_src = page.locator("#nativeAudio").get_attribute("src") or ""
+        assert "/api/stream?dr=" in audio_src, f"Expected proxied Drive stream, got {audio_src!r}"
+        page.locator("#playerOptionsMenu summary").click()
+        page.locator("#playerBoostBtn").click()
+        assert page.locator("#playerBoostBtn").get_attribute("aria-pressed") == "true"
+        page.locator("#playerSleepBtn").click()
+        assert "15" in page.locator("#playerSleepBtn").inner_text()
+        page.locator("#playerBoostBtn").click()
+        for _ in range(4):
+            page.locator("#playerSleepBtn").click()
+        assert page.locator("#playerSleepBtn").get_attribute("aria-pressed") == "false"
+        page.locator("#playerCloseBtn").click()
 
         rashab_toc = dict(rayatz_toc, r='כ"ק אדמו"ר הרש"ב', v='ספר המאמרים תרנ"ט')
         page.goto(f"{url}?{urlencode(rashab_toc)}", wait_until="domcontentloaded")
@@ -371,10 +397,10 @@ try:
         assert "קונטרס כ״ה אדר שנת תנש״א" in printed_pekudei.inner_text()
         printed_pekudei.click()
         assert "קונטרס כ״ה אדר שנת תנש״א" in page.locator("#browseStepSub").inner_text()
-        paired_card = page.locator(".series-card").filter(has=page.locator('[data-action="play-series-modal"]'))
-        paired_card.locator('[data-action="toggle-series"]').click()
-        assert page.locator('#browseStageContent [data-action="play-drive"]').count() >= 1
-        assert page.locator('#browseStageContent [data-action="play-audio"]').count() >= 1
+        while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
+        assert page.locator('#browseStageContent [data-action="play-audio"]').count() >= 2
+        assert page.locator('#browseStageContent [data-action="play-drive"]').count() == 0
         page.locator(".crumb-btn[data-crumb='book']").click()
         page.locator("#browseViewMenuBtn").click()
         page.locator("[data-bmode='maamar']").click()
@@ -532,6 +558,12 @@ try:
         page.locator("#globalSearchInput").fill("ועתה ישראל 5672")
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
+        assert "0 תוצאות" not in page.locator("#resultsSummary").inner_text()
+        for q_test in ("5743 האזינו", "לקוטי שיחות", "Ayen Bet"):
+            page.locator("#globalSearchInput").fill(q_test)
+            page.wait_for_timeout(300)
+            assert "0 תוצאות" not in page.locator("#resultsSummary").inner_text(), f"Zero results for cross-script search {q_test!r}"
+            assert page.locator("#resultsList .series-card").count() >= 5, f"Too few results for {q_test!r}: {page.locator('#resultsSummary').inner_text()}"
         page.locator("#globalSearchInput").fill("המשך תערב דה ועתה ישראל")
         page.wait_for_timeout(350)
         assert "0 תוצאות" in page.locator("#resultsSummary").inner_text() or page.locator(".badge-dup").count() == 0
@@ -684,6 +716,9 @@ try:
         sy_items = [x for x in audit_items if not x.get("dupOf") and x.get("sy")]
         loc_items = [x for x in audit_items if not x.get("dupOf") and x.get("loc")]
         assert len(sy_items) >= 2400 and len(loc_items) >= 2300
+        dur_items = [x for x in audit_items if (x.get("d") or 0) > 0]
+        drive_dur_items = [x for x in dur_items if x.get("src") == "gdrive"]
+        assert len(dur_items) >= 8500 and len(drive_dur_items) >= 4000, f"Unexpected durations: total={len(dur_items)}, gdrive={len(drive_dur_items)}"
 
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))
