@@ -2068,7 +2068,7 @@
         if (!br.ts) {
           el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
           el.browseStepTitle.textContent = "בחר סדרת שיעורים שלמה (מתחילה ועד סוף)";
-          el.browseStepSub.textContent = "כל כרטיס מאגד מחזור שיעורים שלם של התניא להאזנה ברצף";
+          el.browseStepSub.textContent = "כל כרטיס מאגד מחזור שיעורים שלם של התניא להאזנה";
 
           const tsMap = new Map();
           bookPool.forEach((x) => {
@@ -2087,7 +2087,7 @@
               badge: `${countLogicalLessons(arr)} שיעורים`,
               title: k,
               sub: langs,
-              foot: "צפייה בסדרה והאזנה ברצף",
+              foot: "צפייה בסדרה והאזנה",
             };
           });
           renderStepGrid(cards, { compact: true });
@@ -2102,7 +2102,7 @@
         el.browseStepKicker.textContent = `סדרה שלמה — ${br.b}`;
         el.browseStepTitle.textContent = br.ts;
         const tsLessonCnt = countLogicalLessons(tsPool);
-        el.browseStepSub.textContent = `${tsLessonCnt} שיעורים ברצף — לחץ "נגן סדרה מההתחלה" להאזנה רצופה`;
+        el.browseStepSub.textContent = `${tsLessonCnt} שיעורים — לחץ "נגן סדרה מההתחלה" להאזנה רצופה`;
         renderSeriesList(el.browseStageContent, [{ gid: `ts_${br.b}_${br.ts}`, first: tsPool[0], tracks: tsPool, customTitle: br.ts }], { openAll: true, hidePath: true });
         return;
       }
@@ -2182,7 +2182,7 @@
             icon: "📑",
             badge: `${info.gids.size} ${info.gids.size === 1 ? "סדרה" : "סדרות"}`,
             title: m,
-            foot: `${lCnt.toLocaleString("he-IL")} ${lCnt === 1 ? "שיעור" : "שיעורים ברצף"}`,
+            foot: `${lCnt.toLocaleString("he-IL")} ${lCnt === 1 ? "שיעור" : "שיעורים"}`,
           };
         });
         renderStepGrid(cards, { compact: filteredMas.length > 8 });
@@ -2210,7 +2210,7 @@
       const maLessonCnt = countLogicalLessons(maPool);
       el.browseStepKicker.textContent = `שיעורים לפי מאמר — ${br.b}`;
       el.browseStepTitle.textContent = br.ma;
-      el.browseStepSub.textContent = `נמצאו ${numberedGroups.length} ${numberedGroups.length === 1 ? "סדרה" : "סדרות"} על מאמר זה (${maLessonCnt} שיעורים סה"כ) — לחץ להאזנה ברצף`;
+      el.browseStepSub.textContent = `נמצאו ${numberedGroups.length} ${numberedGroups.length === 1 ? "סדרה" : "סדרות"} על מאמר זה (${maLessonCnt} שיעורים סה"כ) — לחץ להאזנה`;
       renderSeriesList(el.browseStageContent, numberedGroups, { openAll: numberedGroups.length <= 12, hidePath: true });
       return;
     }
@@ -2295,7 +2295,7 @@
         const lbls = BOOK_INFO[br.b] || ["חלק", "שיחה / מאמר"];
         el.browseStepKicker.textContent = `שלב 5 — ${br.b} › ${br.v}`;
         el.browseStepTitle.textContent = `איזה ${lbls[1]}?`;
-        el.browseStepSub.textContent = `בחר מתוך ${secs.length} נושאים/מאמרים כדי לראות את סדרות השיעורים ברצף`;
+        el.browseStepSub.textContent = `בחר מתוך ${secs.length} נושאים/מאמרים כדי לראות את סדרות השיעורים`;
 
         const tools = [];
         if (secs.length > 10) tools.push("filter");
@@ -2313,7 +2313,7 @@
             icon: "📖",
             badge: `${info.gids.size} ${info.gids.size === 1 ? "סדרה" : "סדרות"}`,
             title: s,
-            foot: `${lCnt} ${lCnt === 1 ? "שיעור" : "שיעורים ברצף"}`,
+            foot: `${lCnt} ${lCnt === 1 ? "שיעור" : "שיעורים"}`,
           };
         });
         renderStepGrid(cards, { compact: filteredSecs.length > 8 });
@@ -2329,9 +2329,9 @@
 
     if (br.cat === "ספרים" || hasMaamarMode) renderBookModeTools(false, "", hasMaamarMode);
     else if (br.cat === "פרשיות השבוע" || br.cat === "ענינא דיומא") renderVolTools(["cross"]);
-    el.browseStepKicker.textContent = `שלב אחרון — סדרות שיעורים ברצף`;
+    el.browseStepKicker.textContent = `שלב אחרון — סדרות שיעורים`;
     el.browseStepTitle.textContent = leafTitle;
-    el.browseStepSub.textContent = `${seriesGroups.length} ${seriesGroups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים"} (${leafLessons} שיעורים סה"כ${leafPool.length > leafLessons ? `, ${leafPool.length} הקלטות` : ""}) — בחר סדרה והאזן ברצף`;
+    el.browseStepSub.textContent = `${seriesGroups.length} ${seriesGroups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים"} (${leafLessons} שיעורים סה"כ${leafPool.length > leafLessons ? `, ${leafPool.length} הקלטות` : ""}) — בחר סדרה להאזנה`;
 
     renderSeriesList(el.browseStageContent, seriesGroups, { openAll: seriesGroups.length <= 12, hidePath: true });
   }
@@ -5046,7 +5046,7 @@
       const countBadge = isRangeOnly
         ? `<span class="badge badge-range-only">סדרה הכוללת סימן זה</span>`
         : (isMulti
-          ? `<span class="badge badge-series badge-series-count">סדרה — ${units.length} שיעורים ברצף${hasPairs ? ` (${tracks.length} הקלטות A/B)` : ""}</span>`
+          ? `<span class="badge badge-series badge-series-count">סדרה — ${units.length} שיעורים${hasPairs ? ` (${tracks.length} הקלטות A/B)` : ""}</span>`
           : (singlePair ? `<span class="badge badge-series badge-series-count">שיעור 1 (מחולק ל-2 הקלטות: A ו-B)</span>` : ""));
 
       const collapsibleCard = isRangeOnly || canCollapse;

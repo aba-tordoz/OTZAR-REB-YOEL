@@ -528,7 +528,7 @@ try:
         if hachodesh_card.locator("[data-action='toggle-series'][aria-expanded='false']").count() > 0:
             hachodesh_card.locator("[data-action='toggle-series']").click()
         assert "019-024 Hachodesh [4]" in hachodesh_card.inner_text()
-        assert "6 שיעורים ברצף (11 הקלטות A/B)" in hachodesh_card.inner_text()
+        assert "6 שיעורים (11 הקלטות A/B)" in hachodesh_card.inner_text()
         assert hachodesh_card.locator(".series-track-row").first.locator(".play-chip-btn").count() == 2
 
         adam_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='vol', v='המשך החודש הזה (י\"ט–כ\"ד)', sec='024-Adam Ki yihye'))}"
