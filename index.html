@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=eb001e0277" />
+  <link rel="stylesheet" href="styles.css?v=edcbddcefc" />
   <!-- Vercel Web Analytics -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -83,14 +83,6 @@
           </svg>
           <span class="tab-text">חיפוש</span>
           <span class="tab-badge" id="navTotalCount">—</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="seforim">
-          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <path d="M14 2v6h6M9 13h6M9 17h4"/>
-          </svg>
-          <span class="tab-text">ספרים לקריאה</span>
-          <span class="tab-badge" id="navPdfCount">—</span>
         </button>
         <button type="button" class="nav-tab" data-view="saved">
           <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -155,7 +147,7 @@
             <div class="study-intro">
               <p class="archive-attribution">משיעורי הגה״ח רבי יואל כהן ע״ה</p>
               <h1>אוצר שיעורי ר׳ יואל</h1>
-              <p class="study-description">שיעורי חסידות, חזרות, התוועדויות וספרים ללימוד ולעיון.</p>
+              <p class="study-description">שיעורי חסידות, חזרות והתוועדויות ללימוד ולעיון.</p>
               <div id="homeSearchSlot"><form class="command-search" id="archiveSearch" role="search">
             <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
             <input type="search" id="globalSearchInput" aria-label="חיפוש באוצר" placeholder="שם ספר, מאמר, פרק או נושא" autocomplete="off" enterkeyhint="search"/>
@@ -214,7 +206,6 @@
               <button type="button" class="mini-pill active" aria-pressed="true" data-bfmt="all">הכל</button>
               <button type="button" class="mini-pill" aria-pressed="false" data-bfmt="audio">שמע</button>
               <button type="button" class="mini-pill" aria-pressed="false" data-bfmt="video">וידאו</button>
-              <button type="button" class="mini-pill" aria-pressed="false" data-bfmt="pdf">PDF / כתבים</button>
             </div>
             <div class="browse-filters-advanced hidden" id="browseAdvancedRow">
               <button type="button" id="browseOpenInCatalogBtn" class="btn-outline btn-sm">סינון מתקדם בחיפוש ←</button>
@@ -347,23 +338,6 @@
         </div>
       </section>
 
-      <!-- VIEW 3: SEFORIM & PDF STUDY MATERIALS -->
-      <section id="viewSeforim" class="view-section hidden">
-        <div class="section-header-row">
-          <div>
-            <h2 class="section-title">ספרים לקריאה</h2>
-            <p class="section-subtitle">ספרי ר׳ יואל, חוברות לימוד ודפי מקורות לקריאה.</p>
-          </div>
-          <div class="shelf-filter-pills" id="pdfLangFilterPills" role="group" aria-label="סינון לפי שפה">
-            <button type="button" class="pill-filter active" aria-pressed="true" data-pdflang="all">כל השפות</button>
-            <button type="button" class="pill-filter" aria-pressed="false" data-pdflang="he">עברית / לשון הקודש</button>
-            <button type="button" class="pill-filter" aria-pressed="false" data-pdflang="en">אנגלית (חוברות לימוד)</button>
-          </div>
-        </div>
-        <input type="search" class="stage-filter-input" id="pdfSearchInput" placeholder="חפש ספר או נושא במדף..." aria-label="חיפוש בספרים ובחומרי לימוד" autocomplete="off" />
-        <div id="seforimPdfGrid" class="results-flat-grid"></div>
-      </section>
-
       <!-- VIEW 4: SAVED & HISTORY -->
       <section id="viewSaved" class="view-section hidden">
         <div class="section-header-row">
@@ -397,7 +371,7 @@
           <a class="portal-card" href="https://drive.google.com/drive/folders/0B7BtXyKG9O_rQmdKOUd2U0owYk0?resourcekey=0-EZQ3wdHgQEgeD14j3cKLUQ&usp=drive_link" target="_blank" rel="noopener">
             <div class="portal-badge">אוסף Drive מקיף • מוטמע במלואו באתר</div>
             <h3>Google Drive — אוסף שיעורי הגה"ח ר' יואל כהן ע"ה</h3>
-            <p>כ־4,500 הקלטות שמע, חזרות תש"מ–תשמ"ח, שיעורי תניא בעברית, המשכים ס"ו וע"ב, סה"מ מלוקט וכתבים.</p>
+            <p>כ־4,500 הקלטות שמע, חזרות תש"מ–תשמ"ח, שיעורי תניא בעברית, המשכים ס"ו וע"ב וסה"מ מלוקט.</p>
             <span class="portal-cta">פתח תיקיית Drive &larr;</span>
           </a>
           <a class="portal-card" href="https://chassidus.com/rebyoel/" target="_blank" rel="noopener">
@@ -413,9 +387,9 @@
             <span class="portal-cta">פתח בקול הלשון &larr;</span>
           </a>
           <a class="portal-card" href="https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/" target="_blank" rel="noopener">
-            <div class="portal-badge">638+ שיעורים ודפי מקורות • מוטמע בחיפוש</div>
+            <div class="portal-badge">638+ שיעורים • מוטמע בחיפוש</div>
             <h3>אוצר החסידות — הגה"ח ר' יואל כהן ע"ה</h3>
-            <p>מאמרים, תניא, ליקוטי שיחות, מועדים ודפי מקורות PDF מאתר אוצר החסידות (כ־640 מתוך 665 מוטמעים גם כאן באתר).</p>
+            <p>מאמרים, תניא, ליקוטי שיחות ומועדים מאתר אוצר החסידות (כ־640 מתוך 665 מוטמעים גם כאן באתר).</p>
             <span class="portal-cta">פתח באוצר החסידות &larr;</span>
           </a>
           <a class="portal-card" href="https://www.chabad.org/search/keyword_cdo/kid/16930/jewish/Yoel-Kahn.htm" target="_blank" rel="noopener">
@@ -423,12 +397,6 @@
             <h3>Chabad.org — Rabbi Yoel Kahn</h3>
             <p>הקלטות חזרה היסטוריות, מאמרים וכתבות באתר חב"ד העולמי.</p>
             <span class="portal-cta">פתח ב-Chabad.org &larr;</span>
-          </a>
-          <a class="portal-card" href="https://hebrewbooks.org/54885" target="_blank" rel="noopener">
-            <div class="portal-badge">ספרי ר' יואל ב-PDF</div>
-            <h3>HebrewBooks — שער היחוד והאמונה וספר הערכים</h3>
-            <p>גישה ישירה לספרי הגה"ח רבי יואל כהן ע"ה המודפסים באוצר HebrewBooks.</p>
-            <span class="portal-cta">פתח ב-HebrewBooks &larr;</span>
           </a>
         </div>
       </section>
@@ -458,7 +426,7 @@
       <footer class="site-footer">
         <p>
           <strong>אוצר שיעורי ר' יואל</strong>
-          ההקלטות והספרים נפתחים מאתרי המקור.
+          הקלטות השמע והווידאו נפתחות מאתרי המקור.
         </p>
         <p>לע״נ הרה״ת ר' יצחק דב בן ר׳ שמואל חנוך ליברמן ע״ה</p>
       </footer>
@@ -540,9 +508,9 @@
 
   <div id="appToast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=eb001e0277"></script>
-  <script src="data/boot.js?v=eb001e0277"></script>
-  <script src="app.js?v=eb001e0277"></script>
+  <script src="config.js?v=edcbddcefc"></script>
+  <script src="data/boot.js?v=edcbddcefc"></script>
+  <script src="app.js?v=edcbddcefc"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {

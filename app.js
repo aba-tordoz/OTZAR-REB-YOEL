@@ -1560,12 +1560,7 @@
           });
           applyCatalogFilters(false, true);
         } else if (view === "seforim") {
-          state.pdfLang = p.get("pdflang") || "all";
-          el.pdfLangFilterPills.querySelectorAll(".pill-filter").forEach((b) => {
-            const active = b.dataset.pdflang === state.pdfLang;
-            b.classList.toggle("active", active);
-            b.setAttribute("aria-pressed", String(active));
-          });
+          view = "browse";
         }
         switchView(view);
       }
@@ -1623,6 +1618,7 @@
   }
 
   function switchView(viewName) {
+    if (!el.views[viewName]) viewName = "browse";
     state.view = viewName;
     placeSearch();
     el.mobileFilterToggleBtn.setAttribute("aria-expanded", "false");
@@ -1633,8 +1629,8 @@
     el.browseFiltersToggleBtn.setAttribute("aria-expanded", "false");
     document.body.classList.remove("lock-scroll");
     Object.entries(el.views).forEach(([k, sec]) => {
-      sec.classList.toggle("hidden", k !== viewName);
-      sec.classList.toggle("active", k === viewName);
+      sec?.classList.toggle("hidden", k !== viewName);
+      sec?.classList.toggle("active", k === viewName);
     });
     el.navTabs.forEach((tab) => {
       const active = tab.dataset.view === viewName;
@@ -5757,7 +5753,7 @@
     const fPool = baseFor("format");
     el.filterFormatList.innerHTML =
       optBtn("format", "all", "הכל", fPool.length, f.format) +
-      ["audio", "video", "pdf"].map((k) => optBtn("format", k, FMT_META[k].label, fPool.filter((x) => (x.f || []).includes(k)).length, f.format)).join("");
+      ["audio", "video"].map((k) => optBtn("format", k, FMT_META[k].label, fPool.filter((x) => (x.f || []).includes(k)).length, f.format)).join("");
 
     const cPool = baseFor("cat");
     el.filterCatList.innerHTML =
@@ -5983,6 +5979,7 @@
   // =========================================================================
   let _pdfLoadStarted = false;
   function renderSeforimPdfView() {
+    if (!el.seforimPdfGrid) return;
     if (CHUNKS_META["_pdf_all"] && !_loadedChunks.has("_pdf_all")) {
       el.seforimPdfGrid.innerHTML = `<div class="chunk-loading-box"><div class="loading-spinner"></div><div><strong>טוען ספרים וכתבי יד...</strong></div></div>`;
       if (!_pdfLoadStarted) {
@@ -7012,8 +7009,8 @@
     el.mobileDrawerDoneBtn?.addEventListener("click", closeMobileFilters);
 
     // PDF Filter & History Clear
-    $("pdfSearchInput").addEventListener("input", renderSeforimPdfView);
-    el.pdfLangFilterPills.addEventListener("click", (e) => {
+    $("pdfSearchInput")?.addEventListener("input", renderSeforimPdfView);
+    el.pdfLangFilterPills?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-pdflang]");
       if (!btn) return;
       state.pdfLang = btn.dataset.pdflang;
@@ -7188,7 +7185,7 @@
       el.showDuplicatesCheck.nextElementSibling.textContent = `הצג גם ${dupCount.toLocaleString("he-IL")} כפילויות זהות ברשימה`;
     }
     el.navTotalCount.textContent = totalCount.toLocaleString("he-IL");
-    el.navPdfCount.textContent = pdfCount.toLocaleString("he-IL");
+    if (el.navPdfCount) el.navPdfCount.textContent = pdfCount.toLocaleString("he-IL");
     el.navSavedCount.textContent = state.bookmarks.size.toLocaleString("he-IL");
     el.playerSpeedBtn.textContent = `${state.speeds[state.speedIdx]}x`;
     syncPlayerEnhancementUI();

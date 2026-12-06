@@ -256,6 +256,8 @@ def detect_parsha_or_holiday(*texts):
 # ==============================================================================
 # Clean 6-Level Hierarchy Taxonomy
 # ==============================================================================
+HIDE_PDF_AND_TEXT_BOOKS = True
+
 CAT_ORDER = [
     "ספרים",
     "פרשיות השבוע",
@@ -3134,6 +3136,19 @@ def build():
         except Exception as e:
             print("WARN loading durations_cache.json:", e)
 
+    if HIDE_PDF_AND_TEXT_BOOKS:
+        unified = [
+            it for it in unified
+            if it.get("cat") != "ספרים וכתבים (PDF)"
+            and it.get("src") not in ("hebrewbooks", "melukat")
+            and (it.get("au") or it.get("dr") or it.get("vi"))
+        ]
+        for it in unified:
+            if it.get("f"):
+                it["f"] = [fmt for fmt in it["f"] if fmt != "pdf"]
+            it.pop("pd", None)
+            it.pop("pl", None)
+
     # Sort unified cleanly so tracks within each gid are in exact ascending order!
     source_priority = {
         "hebrewbooks": 0, "podcast_tanya": 1, "podcast_fabrenguen": 2, "otzer": 3,
@@ -3272,14 +3287,21 @@ def build():
         "hebrewbooks": {"name": "HebrewBooks (ספרים מודפסים)", "url": "https://hebrewbooks.org/54885"},
     }
 
+    active_sources_meta = {
+        k: v for k, v in sources_meta.items()
+        if not HIDE_PDF_AND_TEXT_BOOKS or k not in ("hebrewbooks", "melukat")
+    }
+    active_cat_order = [c for c in CAT_ORDER if any(x["cat"] == c for x in unified)]
+    active_cat_info = {c: CAT_INFO[c] for c in active_cat_order if c in CAT_INFO}
+
     payload = {
         "meta": {
             "totalCount": len(unified),
             "seriesCount": len(set(x["gid"] for x in unified)),
             "multiSeriesCount": sum(1 for k, g in defaultdict(int, ((x["gid"], 0) for x in unified)).items()),
-            "sources": sources_meta,
-            "catOrder": CAT_ORDER,
-            "catInfo": CAT_INFO,
+            "sources": active_sources_meta,
+            "catOrder": active_cat_order,
+            "catInfo": active_cat_info,
             "rebbeOrder": REBBE_ORDER,
             "rebbeInfo": REBBE_INFO,
             "booksByRebbe": BOOKS_BY_REBBE,
@@ -3378,24 +3400,25 @@ def build():
         total_chunks_kb += kb
         chunks_meta[cid] = {"f": f"data/chunks/{cid}.js", "n": len(c_items), "kb": kb}
 
-    # Dedicated compact PDF chunk so 'ספרים ו-PDF' opens in one tiny fetch
-    pdf_json = json.dumps(pdf_items_slim, ensure_ascii=False, separators=(",", ":"))
-    pdf_js = f'window.__REBYOEL_CHUNK("_pdf_all",{pdf_json});\n'
-    hash_acc.update(pdf_js.encode("utf-8"))
-    pdf_path = os.path.join(chunks_dir, "_pdf_all.js")
-    with open(pdf_path, "w", encoding="utf-8") as pf:
-        pf.write(pdf_js)
-    chunks_meta["_pdf_all"] = {
-        "f": "data/chunks/_pdf_all.js",
-        "n": len(pdf_items_slim),
-        "kb": round(os.path.getsize(pdf_path) / 1024, 1),
-        "aux": True,
-    }
+    if pdf_items_slim:
+        # Dedicated compact PDF chunk so 'ספרים ו-PDF' opens in one tiny fetch
+        pdf_json = json.dumps(pdf_items_slim, ensure_ascii=False, separators=(",", ":"))
+        pdf_js = f'window.__REBYOEL_CHUNK("_pdf_all",{pdf_json});\n'
+        hash_acc.update(pdf_js.encode("utf-8"))
+        pdf_path = os.path.join(chunks_dir, "_pdf_all.js")
+        with open(pdf_path, "w", encoding="utf-8") as pf:
+            pf.write(pdf_js)
+        chunks_meta["_pdf_all"] = {
+            "f": "data/chunks/_pdf_all.js",
+            "n": len(pdf_items_slim),
+            "kb": round(os.path.getsize(pdf_path) / 1024, 1),
+            "aux": True,
+        }
 
     # Precomputed Stage 1/2/3 Browse Rollups across (lang, fmt) combinations
     stage_rollups = []
     langs = ("all", "yi", "he")
-    fmts = ("all", "audio", "video", "pdf")
+    fmts = ("all", "audio", "video") if HIDE_PDF_AND_TEXT_BOOKS else ("all", "audio", "video", "pdf")
     for (cat, rb, bk), entry_list in rollup_items.items():
         bk_chunks = sorted({cid for cid, _ in entry_list})
         stats = {}
