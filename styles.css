@@ -74,7 +74,7 @@ button, a, summary, input { touch-action: manipulation; }
 .site-header { position: sticky; top: 0; z-index: 60; background: var(--bg-header); border-bottom: 1px solid var(--border); }
 .masthead-row { display: flex; min-height: 72px; gap: clamp(12px, 2vw, 32px); align-items: center; }
 .brand { display: inline-flex; align-items: center; gap: 9px; padding: 0; white-space: nowrap; background: none; border: 0; }
-.brand-crest { background: #234a3e; color: #f5faef; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; }
+.brand-logo { display: block; flex: 0 0 auto; width: 66px; height: auto; }
 .brand-title { font: 700 clamp(1.2rem, 1.5vw, 1.47rem)/1.25 var(--font-serif); }
 .main-nav,.nav-rail-group { display: flex; align-items: center; }
 .main-nav { position: relative; gap: 4px; }
@@ -1196,7 +1196,7 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   .container { padding-inline: 16px; }
   .site-header { position: relative; }
   .masthead-row { min-height: 60px; gap: 9px; padding-block: 9px; flex-wrap: wrap; justify-content: space-between; }
-  .brand-crest { width: 36px; height: 36px; }
+  .brand-logo { width: 58px; }
   .brand-title { font-size: 1.25rem; }
   .masthead-search:empty { display: none; }
   .masthead-search:not(:empty) { order: 4; flex-basis: 100%; }

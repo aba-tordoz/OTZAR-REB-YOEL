@@ -1,5 +1,5 @@
 /* אוצר שיעורי ר' יואל — Service Worker (Instant Repeat Loads & Chunk Caching) */
-const BUILD_VERSION = "ae89ad9499";
+const BUILD_VERSION = "71c47ca7f8";
 const CACHE_NAME = `otzar-rebyoel-${BUILD_VERSION}`;
 
 self.addEventListener("install", (event) => {
@@ -9,7 +9,8 @@ self.addEventListener("install", (event) => {
       cache.addAll([
         "./",
         "./index.html",
-        "./icon.svg",
+        "./assets/ashrei-favicon.png",
+        "./assets/ashrei-banner.webp",
         "./manifest.webmanifest",
       ]).catch(() => {})
     )
