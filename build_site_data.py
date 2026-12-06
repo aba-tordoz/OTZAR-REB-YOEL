@@ -262,7 +262,8 @@ CAT_ORDER = [
     "ספרים",
     "פרשיות השבוע",
     "ענינא דיומא",
-    "חזרות והתוועדויות",
+    "חזרות על התוועדויות הרבי",
+    "התוועדויות חסידים וזיכרונות",
     "סוגיות בחסידות",
     "ניגונים",
     "ספרים וכתבים (PDF)",
@@ -287,11 +288,17 @@ CAT_INFO = {
         "desc": "תשרי, י\"ט כסלו, חנוכה, יו\"ד שבט, פורים, פסח, שבועות ותמוז-אב לפי חודשים",
         "nextLabel": "חודש",
     },
-    "חזרות והתוועדויות": {
+    "חזרות על התוועדויות הרבי": {
         "icon": "🔄",
-        "title": "חזרות והתוועדויות",
-        "desc": "הקלטות חזרה אותנטיות מהתוועדויות הרבי לפי שנים, והתוועדויות ר' יואל",
-        "nextLabel": "מסגרת",
+        "title": "חזרות על התוועדויות הרבי",
+        "desc": "הקלטות חזרה אותנטיות מהתוועדויות הרבי לפי שנים",
+        "nextLabel": "שנה",
+    },
+    "התוועדויות חסידים וזיכרונות": {
+        "icon": "🍷",
+        "title": "התוועדויות חסידים וזיכרונות",
+        "desc": "התוועדויות ר' יואל, זיכרונות, כינוסים וסיפורי חסידים",
+        "nextLabel": "אוסף",
     },
     "סוגיות בחסידות": {
         "icon": "💡",
@@ -999,7 +1006,7 @@ def build():
                         ser = f"סדרה #{m_sn.group(1)} (היכל מנחם)"
                     gid_key = f"ha_mlk_{v}_{sec}_{raw_ser or tape_code}"
                 elif raw_b in ('חזרות מהתוועדות רבינו', 'לקט חזרות מהתוועדות רבינו'):
-                    cat = "חזרות והתוועדויות"
+                    cat = "חזרות על התוועדויות הרבי"
                     r = ""
                     b = 'חזרות על התוועדויות הרבי'
                     month = next((seg for seg in p if seg in HEB_MONTHS), "")
@@ -1053,7 +1060,7 @@ def build():
                 sec = strip_part_for_series_stem(title)
                 gid_key = f"ha_yd_{b}_{v}_{tape_code}"
             elif top == "התוועדות חסידים":
-                cat = "חזרות והתוועדויות"
+                cat = "התוועדויות חסידים וזיכרונות"
                 b = 'התוועדויות חסידים וזיכרונות'
                 v = next((seg for seg in p if seg in HEB_MONTHS), "") or HOLIDAY_TO_MONTH.get(parsha, "מועדי השנה")
                 sec = parsha or (p[2] if len(p) > 2 else strip_part_for_series_stem(title))
@@ -1125,7 +1132,7 @@ def build():
         langs = ["yi"]
 
         if src == "podcast_chazara":
-            cat, b = "חזרות והתוועדויות", "חזרות על התוועדויות הרבי"
+            cat, b = "חזרות על התוועדויות הרבי", "חזרות על התוועדויות הרבי"
             v = years[0] if years else "שנים שונות"
             sec = parsha or title
             ser = "פודקאסט חזרות הרבי"
@@ -1153,7 +1160,7 @@ def build():
                 gid_key = "pod_sd_patach_eliyahu_5715"
                 sub = "סדר דא\"ח 770 — מאמר ד\"ה פתח אליהו ה'תשט\"ו"
             else:
-                cat, b = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות"
+                cat, b = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות"
                 v = HOLIDAY_TO_MONTH.get(parsha, "") or (years[0] if years else "התוועדויות")
                 stem = strip_part_for_series_stem(title)
                 sec = parsha or stem
@@ -1318,7 +1325,7 @@ def build():
                 else:
                     vol = "מאמרים מלוקטים — כללי"
         elif "התוועדות" in blob:
-            cat, b = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות"
+            cat, b = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות"
             vol = HOLIDAY_TO_MONTH.get(parsha, "") or (years[0] if years else "התוועדויות")
         elif parsha and parsha in PARSHA_TO_CHUMASH:
             cat, b = "פרשיות השבוע", PARSHA_TO_CHUMASH[parsha]
@@ -1430,7 +1437,7 @@ def build():
         elif "likutei torah" in m.get("slug", "").replace("_", " ").lower() or "אני לדודי" in norm_title:
             cat, r, b, vol, sec = "ספרים", REBBE_ZAKEN, 'לקוטי תורה', 'שיר השירים / אלול', 'אני לדודי'
         elif "התוועדות" in norm_title:
-            cat, b = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות"
+            cat, b = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות"
             vol = HOLIDAY_TO_MONTH.get(parsha, "") or (years[0] if years else "התוועדויות")
             sec = parsha or title
         elif parsha and parsha in PARSHA_TO_CHUMASH:
@@ -1531,10 +1538,10 @@ def build():
             cat, r, b, vol, sec, ts = "ספרים", REBBE_LUBAVITCH, 'ספר המאמרים מלוקט', ma_vol, ma_sec, ""
             gid_key = f"yt_mlk_{ma_sec}"
         elif "חזרות על התוועדויות" in series:
-            cat, r, b, vol, sec, ts = "חזרות והתוועדויות", "", "חזרות על התוועדויות הרבי", years[0] if years else "שנים שונות", parsha or stem, ""
+            cat, r, b, vol, sec, ts = "חזרות על התוועדויות הרבי", "", "חזרות על התוועדויות הרבי", years[0] if years else "שנים שונות", parsha or stem, ""
             gid_key = f"yt_chz_{vol}_{parsha or stem}"
         elif "התוועדות" in blob or "התועדות" in blob or "farbrengen" in low_blob:
-            cat, r, b, vol, sec, ts = "חזרות והתוועדויות", "", "התוועדויות חסידים וזיכרונות", years[0] if years else "כללי", stem, ""
+            cat, r, b, vol, sec, ts = "התוועדויות חסידים וזיכרונות", "", "התוועדויות חסידים וזיכרונות", years[0] if years else "כללי", stem, ""
         elif parsha and parsha in PARSHA_TO_CHUMASH:
             cat, r, b, vol, sec, ts = "פרשיות השבוע", "", PARSHA_TO_CHUMASH[parsha], parsha, stem, ""
         elif parsha and parsha in HOLIDAY_TO_MONTH:
@@ -1975,7 +1982,7 @@ def build():
                         sec = parsha if parsha else p2 or clean_name
                         ser = f"Google Drive: {path[-1]}"
             elif top == "006-chzoroh":
-                cat, b = "חזרות והתוועדויות", "חזרות על התוועדויות הרבי"
+                cat, b = "חזרות על התוועדויות הרבי", "חזרות על התוועדויות הרבי"
                 p1 = path[1] if len(path) > 1 else ""
                 if p1.lower() == "other":
                     yr_str = "שנים שונות"
@@ -2041,19 +2048,19 @@ def build():
                 elif "shabbos mevorchim sivan" in low_fn or "12 sivan" in low_fn:
                     cat, b, vol, sec = "ענינא דיומא", "סיון", "שבועות וחודש סיון", clean_name
                 elif "hachozrim" in p1:
-                    cat, b, vol, sec = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות", "זכרונות חוזרים", "זכרונות חוזרים"
+                    cat, b, vol, sec = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות", "זכרונות חוזרים", "זכרונות חוזרים"
                 elif "pigishah" in p1:
-                    cat, b, vol, sec = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות", "שיחות וזכרונות", clean_name
+                    cat, b, vol, sec = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות", "שיחות וזכרונות", clean_name
                 elif "nitul" in low_fn:
-                    cat, b, vol, sec = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות", "סיפורי חסידים וזכרונות", clean_name
+                    cat, b, vol, sec = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות", "סיפורי חסידים וזכרונות", clean_name
                 elif "texes" in p1 or "yuston" in low_fn:
-                    cat, b, vol, sec = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות", 'יוסטון — תשנ"ה', "יוסטון (תשנ\"ה)"
+                    cat, b, vol, sec = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות", 'יוסטון — תשנ"ה', "יוסטון (תשנ\"ה)"
                 elif "vthh" in p1 or "tishray" in p1:
-                    cat, b, vol, sec = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות", 'תשרי תשס"ט (ועד התלמידים)', "כינוס תשרי תשס\"ט"
+                    cat, b, vol, sec = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות", 'תשרי תשס"ט (ועד התלמידים)', "כינוס תשרי תשס\"ט"
                 elif "shonos" in p1 or "5765" in low_fn or "yom iuyn" in low_fn:
-                    cat, b, vol, sec = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות", 'כינוסים וימי עיון (תשס"ה)', clean_name
+                    cat, b, vol, sec = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות", 'כינוסים וימי עיון (תשס"ה)', clean_name
                 else:
-                    cat, b = "חזרות והתוועדויות", "התוועדויות חסידים וזיכרונות"
+                    cat, b = "התוועדויות חסידים וזיכרונות", "התוועדויות חסידים וזיכרונות"
                     vol = years[0] if years else "התוועדויות ושיחות"
                     sec = clean_name
             elif top == "009-Nosim BiYahdus":
@@ -2246,7 +2253,7 @@ def build():
             unified.append({
                 "id": item_id,
                 "t": disp_title,
-                "cat": "חזרות והתוועדויות",
+                "cat": "התוועדויות חסידים וזיכרונות",
                 "r": "",
                 "b": "התוועדויות חסידים וזיכרונות",
                 "v": month_heb,
@@ -3338,8 +3345,10 @@ def build():
                 if bk == "ליקוטי שיחות":
                     return "likutei_sichos"
                 return "rebbi_other"
-        if cat == "חזרות והתוועדויות":
-            return "chazaros" if "חזרות" in bk else "fabrengens"
+        if cat == "חזרות על התוועדויות הרבי":
+            return "chazaros"
+        if cat == "התוועדויות חסידים וזיכרונות":
+            return "fabrengens"
         if cat == "פרשיות השבוע":
             return "parshios"
         if cat == "ענינא דיומא":

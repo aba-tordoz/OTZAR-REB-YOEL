@@ -94,7 +94,10 @@ try:
         assert len(boot_chunk_reqs) == 0
 
         cat_cards = page.locator("#browseStageContent .step-card").count()
-        assert cat_cards >= 6
+        assert cat_cards >= 7
+        assert page.locator("[data-step-action='pick-cat'][data-step-val='חזרות על התוועדויות הרבי']").is_visible()
+        assert page.locator("[data-step-action='pick-cat'][data-step-val='התוועדויות חסידים וזיכרונות']").is_visible()
+        assert page.locator("[data-step-action='pick-cat'][data-step-val='חזרות והתוועדויות']").count() == 0
         assert not page.locator("#browseStepHeader").is_visible()
         assert not page.locator("#browseTopbar").is_visible()
 
@@ -166,6 +169,26 @@ try:
         page.locator("#browseStageContent .rebbe-book-btn[data-step-action='pick-book'][data-step-val='תורה אור']").click()
         page.locator("[data-step-action='pick-vol'][data-step-val='ספר בראשית']").wait_for(timeout=8000)
         assert "תורה אור" in page.url or "b=" in page.url
+
+        # Split Chazaros and Farbrengens categories skip redundant Stage 2 and return cleanly to Home.
+        for cat_name in ("חזרות על התוועדויות הרבי", "התוועדויות חסידים וזיכרונות"):
+            page.goto(url, wait_until="domcontentloaded")
+            page.locator(f"[data-step-action='pick-cat'][data-step-val='{cat_name}']").click()
+            page.locator("[data-step-action='pick-vol']").first.wait_for(timeout=8000)
+            assert page.locator("[data-step-action='pick-book']").count() == 0
+            crumbs = [c.strip() for c in page.locator(".crumb-btn").all_inner_texts()]
+            assert crumbs == ["ראשי", cat_name], f"Unexpected crumbs for {cat_name}: {crumbs}"
+            page.locator("#browseBackBtn").click()
+            page.locator("#browseHeroDock").wait_for(state="visible", timeout=5000)
+            assert page.locator(f"[data-step-action='pick-cat'][data-step-val='{cat_name}']").is_visible()
+
+        # Legacy combined URL (?cat=חזרות והתוועדויות) normalizes cleanly.
+        page.goto(f"{url}?{urlencode(dict(cat='חזרות והתוועדויות', b='התוועדויות חסידים וזיכרונות'))}", wait_until="domcontentloaded")
+        page.locator("[data-step-action='pick-vol']").first.wait_for(timeout=8000)
+        assert page.locator(".crumb-btn[data-crumb='cat']").inner_text().strip() == "התוועדויות חסידים וזיכרונות"
+        page.goto(f"{url}?{urlencode(dict(cat='חזרות והתוועדויות'))}", wait_until="domcontentloaded")
+        page.locator("[data-step-action='pick-vol']").first.wait_for(timeout=8000)
+        assert page.locator(".crumb-btn[data-crumb='cat']").inner_text().strip() == "חזרות על התוועדויות הרבי"
 
         # Annual maamarim use the printed index while preserving source recordings.
         rayatz_toc = dict(cat="ספרים", r='כ"ק אדמו"ר מוהריי"צ', b="ספרי המאמרים וקונטרסים", bm="toc", v='ספר המאמרים תש"ח')

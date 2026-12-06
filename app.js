@@ -1497,6 +1497,10 @@
     try {
       const rawBookParam = p.get("b");
       const reqBook = rawBookParam === 'המשך תרס"ו (ס"ו)' ? HEMSHECH_SAMECH_VOV : rawBookParam;
+      const rawCatParam = p.get("cat");
+      const reqCat = rawCatParam === "חזרות והתוועדויות"
+        ? (reqBook === "התוועדויות חסידים וזיכרונות" ? "התוועדויות חסידים וזיכרונות" : "חזרות על התוועדויות הרבי")
+        : rawCatParam;
       const view = p.get("view") || "browse";
       if (resolvedItem && !hasExplicitBrowseCtx) {
         Object.assign(state.browse, {
@@ -1511,7 +1515,7 @@
         Object.assign(state.browse, {
           lang: p.get("lang") || "all",
           fmt: p.get("fmt") || "all",
-          cat: p.get("cat") || null,
+          cat: reqCat || null,
           r: p.get("r") || null,
           b: reqBook || null,
           tanyaMode: p.get("tm") || "perek",
@@ -1532,10 +1536,10 @@
             q: p.get("q") || "",
             lang: p.get("lang") || "all",
             format: p.get("fmt") || "all",
-            cat: p.get("cat") || "all",
+            cat: reqCat || "all",
             rebbe: p.get("r") || "all",
             book: reqBook || "all",
-            toc: p.get("cat") === "ספרים" && p.has("b") && p.get("bm") === "toc",
+            toc: reqCat === "ספרים" && p.has("b") && p.get("bm") === "toc",
             vol: p.get("v") || "all",
             sec: p.get("sec") || "all",
             yearMode: p.get("ym") || "decades",
@@ -1680,11 +1684,13 @@
     const br = state.browse;
     const crumbs = [{ label: "ראשי", level: "root" }];
     if (br.cat) crumbs.push({ label: br.cat, level: "cat" });
-    const singleBook = br.cat === "ספרים" && br.r ? getAutoSingleBookForRebbe(br) : null;
+    const singleBook = getAutoSingleBookForBrowse(br);
     if (br.r && (!singleBook || br.b !== singleBook)) crumbs.push({ label: br.r, level: "rebbe" });
     if (br.b) {
-      const bookCrumbLabel = singleBook && br.b === singleBook && br.r ? br.r : br.b;
-      crumbs.push({ label: bookCrumbLabel, level: "book" });
+      if (br.cat === "ספרים" || !singleBook || br.b !== singleBook) {
+        const bookCrumbLabel = singleBook && br.b === singleBook && br.r ? br.r : br.b;
+        crumbs.push({ label: bookCrumbLabel, level: "book" });
+      }
     }
     if (br.b && br.b.startsWith("תניא") && br.tanyaMode === "cycle" && br.ts) {
       crumbs.push({ label: br.ts, level: "ts" });
@@ -1726,10 +1732,13 @@
     else if (br.v) { br.v = null; }
     else if (br.ts) { br.ts = null; }
     else if (br.b) {
-      const autoBook = getAutoSingleBookForRebbe(br) || getAutoSingleBookForRebbe({ ...br, lang: "all", fmt: "all" });
+      const autoBook = getAutoSingleBookForBrowse(br) || getAutoSingleBookForBrowse({ ...br, lang: "all", fmt: "all" });
       const wasSingleBook = autoBook === br.b;
       br.b = null; br.ma = null; br.sgid = null; br.bookMode = "toc"; br.includeParshaBooks = false;
-      if (wasSingleBook) br.r = null;
+      if (wasSingleBook) {
+        if (br.cat === "ספרים") br.r = null;
+        else br.cat = null;
+      }
     }
     else if (br.r) { br.r = null; }
     else if (br.cat) { br.cat = null; }
@@ -1903,10 +1912,25 @@
     return { finalBooks, bookStats, chzCnt };
   }
 
-  function getAutoSingleBookForRebbe(br) {
-    if (!br || br.cat !== "ספרים" || !br.r) return null;
-    const { finalBooks, chzCnt } = getRebbeBooksSummary(br.r, br.lang || "all", br.fmt || "all");
-    return finalBooks.length === 1 && !chzCnt ? finalBooks[0] : null;
+  function getAutoSingleBookForBrowse(br) {
+    if (!br || !br.cat) return null;
+    if (br.cat === "ספרים") {
+      if (!br.r) return null;
+      const { finalBooks, chzCnt } = getRebbeBooksSummary(br.r, br.lang || "all", br.fmt || "all");
+      return finalBooks.length === 1 && !chzCnt ? finalBooks[0] : null;
+    }
+    if (STAGE_ROLLUPS.length > 0) {
+      const books = new Set();
+      const key = `${br.lang || "all"}|${br.fmt || "all"}`;
+      for (let i = 0; i < STAGE_ROLLUPS.length; i++) {
+        const row = STAGE_ROLLUPS[i];
+        if (row.cat !== br.cat) continue;
+        if (row.stats && row.stats[key]) books.add(row.b || "כללי");
+      }
+      return books.size === 1 ? [...books][0] : null;
+    }
+    const books = new Set(getBrowsePool().filter((x) => x.cat === br.cat).map((x) => x.b || "כללי"));
+    return books.size === 1 ? [...books][0] : null;
   }
 
   let _stageFilterNeeded = false;
@@ -1914,9 +1938,9 @@
   function renderBrowse() {
     placeSearch();
     const br = state.browse;
-    // Skip redundant single-book step (e.g. מוהריי"צ / הצמח צדק) directly to the book's contents/volumes
-    if (br.cat === "ספרים" && br.r && !br.b) {
-      const singleBook = getAutoSingleBookForRebbe(br);
+    // Skip redundant single-book step (e.g. מוהריי"צ / הצמח צדק, חזרות / התוועדויות) directly to volumes/years
+    if (!br.b && ((br.cat === "ספרים" && br.r) || (br.cat && br.cat !== "ספרים"))) {
+      const singleBook = getAutoSingleBookForBrowse(br);
       if (singleBook) {
         br.b = singleBook;
         br.bookMode = "toc";
@@ -1979,7 +2003,8 @@
         "ספרים": ["ספרי רבותינו נשיאינו", "תניא, מאמרים ושיחות לפי סדר הספר"],
         "פרשיות השבוע": ["פרשיות השבוע", "שיעורים ושיחות לפי חומש ופרשה"],
         "ענינא דיומא": ["מועדי השנה", "ענינא דיומא לפי חודשי השנה"],
-        "חזרות והתוועדויות": ["חזרות והתוועדויות", "חזרות על דברי הרבי והתוועדויות ר׳ יואל"],
+        "חזרות על התוועדויות הרבי": ["חזרות על התוועדויות הרבי", "הקלטות חזרה אותנטיות מהתוועדויות הרבי לפי שנים"],
+        "התוועדויות חסידים וזיכרונות": ["התוועדויות חסידים וזיכרונות", "התוועדויות ר׳ יואל, זיכרונות וכינוסי חסידים"],
         "סוגיות בחסידות": ["סוגיות בחסידות", "יסודות ומושגים בתורת החסידות"],
         "ניגונים": ["ניגוני חב״ד", "ניגונים שר׳ יואל ניגן ולימד"],
         "ספרים וכתבים (PDF)": ["ספרים וכתבים", "ספרי ר׳ יואל, חוברות ודפי מקורות"],
@@ -2338,9 +2363,13 @@
         br.v = vols[0];
       } else {
         const lbls = BOOK_INFO[br.b] || ["חלק / פרק", "שיחה / מאמר"];
-        el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
-        el.browseStepTitle.textContent = `איזה ${lbls[0]}?`;
-        el.browseStepSub.textContent = `בחר מתוך ${vols.length} חלקים וקבצים בתוך ${br.b}`;
+        const isChazarosCat = br.cat === "חזרות על התוועדויות הרבי";
+        const isFabrengenCat = br.cat === "התוועדויות חסידים וזיכרונות";
+        el.browseStepKicker.textContent = (isChazarosCat || isFabrengenCat) ? `שלב 2 — ${br.b}` : `שלב 4 — ${br.b}`;
+        el.browseStepTitle.textContent = isChazarosCat ? "איזו שנה?" : (isFabrengenCat ? "בחר אוסף או תקופה" : `איזה ${lbls[0]}?`);
+        el.browseStepSub.textContent = isChazarosCat
+          ? `בחר מתוך ${vols.length} שנים של חזרות על התוועדויות הרבי`
+          : (isFabrengenCat ? `בחר מתוך ${vols.length} אוספים ונושאים` : `בחר מתוך ${vols.length} חלקים וקבצים בתוך ${br.b}`);
         if (br.cat === "ספרים" || hasMaamarMode) renderBookModeTools(vols.length > 10, "סנן ברשימה זו...", hasMaamarMode);
         else if (vols.length > 10) attachStageFilterInput("סנן ברשימה זו...");
 
@@ -2387,7 +2416,8 @@
       // Skip Step 5 ONLY when sec === v OR when inside Chazaros / Nigunim / PDF singletons
       const isSingletonCollection =
         secs.length <= 1 ||
-        br.cat === "חזרות והתוועדויות" ||
+        br.cat === "חזרות על התוועדויות הרבי" ||
+        br.cat === "התוועדויות חסידים וזיכרונות" ||
         br.cat === "ניגונים" ||
         br.cat === "ספרים וכתבים (PDF)";
 
@@ -6917,7 +6947,7 @@
         samechvov: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_SAMECH_VOV, tanyaMode: "perek" },
         ayenbeis: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: 'המשך תער"ב (ע"ב)', tanyaMode: "perek" },
         sichos: { cat: "ספרים", r: 'כ"ק אדמו"ר', b: "ליקוטי שיחות", tanyaMode: "perek" },
-        chazaros: { cat: "חזרות והתוועדויות", r: null, b: "חזרות על התוועדויות הרבי", tanyaMode: "perek" },
+        chazaros: { cat: "חזרות על התוועדויות הרבי", r: null, b: "חזרות על התוועדויות הרבי", tanyaMode: "perek" },
       };
       const cfg = targetMap[btn.dataset.quickJump];
       if (!cfg) return;
@@ -7049,7 +7079,7 @@
         else if (act === "pick-vol") state.browse.v = val;
         else if (act === "pick-sec") state.browse.sec = val;
         else if (act === "jump-chazaros") {
-          state.browse.cat = "חזרות והתוועדויות";
+          state.browse.cat = "חזרות על התוועדויות הרבי";
           state.browse.r = null;
           state.browse.b = 'חזרות על התוועדויות הרבי';
           state.browse.v = null;
