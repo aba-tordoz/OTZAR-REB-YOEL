@@ -126,7 +126,7 @@ module.exports = async (req, res) => {
 
   const { start, end } = parseRequestedRange(req.headers.range);
   try {
-    const upstream = await fetch(targetUrl, {
+    const fetchOptions = {
       method: req.method === "HEAD" ? "HEAD" : "GET",
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0 Safari/537.36",
@@ -134,7 +134,13 @@ module.exports = async (req, res) => {
         "Accept-Encoding": "identity",
       },
       redirect: "follow",
-    });
+      signal: AbortSignal.timeout(8000),
+    };
+    let upstream = await fetch(targetUrl, fetchOptions);
+    if ([502, 503, 504].includes(upstream.status)) {
+      await upstream.body?.cancel().catch(() => {});
+      upstream = await fetch(targetUrl, { ...fetchOptions, signal: AbortSignal.timeout(8000) });
+    }
 
     const rawCt = (upstream.headers.get("content-type") || "").toLowerCase();
     if (upstream.status >= 400 || rawCt.includes("text/html")) {
@@ -145,11 +151,17 @@ module.exports = async (req, res) => {
       return;
     }
 
+    const contentRange = upstream.headers.get("content-range");
+    if (start > 0 && (upstream.status !== 206 || !contentRange?.startsWith(`bytes ${start}-`))) {
+      await upstream.body?.cancel().catch(() => {});
+      sendJson(res, 502, { error: "Upstream did not honor the requested media range" });
+      return;
+    }
+
     let contentType = upstream.headers.get("content-type") || "audio/mpeg";
     if (contentType.includes("octet-stream")) {
       contentType = targetUrl.includes(".mp4") ? "video/mp4" : "audio/mpeg";
     }
-    const contentRange = upstream.headers.get("content-range");
     const contentLength = upstream.headers.get("content-length");
 
     res.setHeader("Content-Type", contentType);
@@ -164,7 +176,8 @@ module.exports = async (req, res) => {
       return;
     }
 
-    const buf = await readBounded(upstream.body, MAX_CHUNK_BYTES);
+    const limit = upstream.status === 206 ? MAX_CHUNK_BYTES : end - start + 1;
+    const buf = await readBounded(upstream.body, limit);
     res.setHeader("Content-Length", String(buf.length));
     if (!contentRange && contentLength && Number(contentLength) > buf.length && upstream.status === 200) {
       res.setHeader("Content-Range", `bytes ${start}-${start + buf.length - 1}/${contentLength}`);
