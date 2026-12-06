@@ -1380,6 +1380,80 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   border-color: rgba(15, 76, 58, 0.22);
   font-weight: 600;
 }
+.badge-from-series.is-clickable {
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.badge-from-series.is-clickable:hover,
+.badge-from-series.is-clickable:focus-visible {
+  background: rgba(15, 76, 58, 0.14);
+  border-color: var(--primary);
+}
+.series-origin-row {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.series-origin-prefix {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.series-origin-link {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  background: var(--primary-soft);
+  border: 1px solid rgba(15, 76, 58, 0.24);
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  text-align: start;
+  text-decoration: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.series-origin-link .origin-series-name {
+  text-decoration: underline;
+  text-decoration-color: rgba(15, 76, 58, 0.36);
+  text-underline-offset: 3px;
+}
+.series-origin-link:hover,
+.series-origin-link:focus-visible {
+  background: rgba(15, 76, 58, 0.14);
+  border-color: var(--primary);
+}
+.series-origin-link:hover .origin-series-name,
+.series-origin-link:focus-visible .origin-series-name {
+  text-decoration-color: var(--primary);
+}
+.series-origin-link .origin-sep,
+.series-origin-link .origin-book-tag {
+  font-weight: 500;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  text-decoration: none;
+}
+.series-origin-link .origin-arrow {
+  font-size: 0.85em;
+  opacity: 0.82;
+  text-decoration: none;
+}
+.series-origin-pos {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
 .series-site-num {
   display: inline-flex;
   align-items: center;

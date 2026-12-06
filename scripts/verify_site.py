@@ -450,8 +450,12 @@ try:
                 collapsed_txt = page.locator("#browseStageContent").inner_text()
                 assert "לא ידוע" not in collapsed_txt
                 assert "שיעור בעברית" not in collapsed_txt and "שיעור באידיש" not in collapsed_txt
-                assert "#1" in collapsed_txt and "מתוך " in collapsed_txt
-                assert not page.locator("#browseStageContent .series-title").first.inner_text().startswith("פרק ")
+                assert "#1" in collapsed_txt and "מתוך" in collapsed_txt
+                origin_links = page.locator("#browseStageContent .series-origin-link[data-action='open-origin-series']")
+                if origin_links.count() > 0:
+                    assert " — " not in origin_links.first.inner_text()
+                headings = page.locator("#browseStageContent .series-title, #browseStageContent .series-origin-row")
+                assert headings.count() >= 1 and not headings.first.inner_text().startswith("פרק ")
                 assert sum(int(x) for x in series_cards.evaluate_all("els => els.map(e => e.dataset.lessonCount || '0')")) == track_count
                 while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
                     page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
@@ -491,6 +495,15 @@ try:
         vols.first.wait_for(state="attached")
         assert page.locator("#browseStepTitle").inner_text().strip() == "לפי פרקים"
         assert "לפי פרקים" in page.locator("#browseViewMenuBtn").inner_text()
+
+        # Clicking the "מתוך <סדרה>" pill navigates directly to that full series page in the site.
+        page.goto(f"{url}?{urlencode(dict(tanya, v='דף השער והקדמה'))}", wait_until="domcontentloaded")
+        origin_btn = page.locator("#browseStageContent .series-origin-link[data-action='open-origin-series']").first
+        origin_btn.wait_for(timeout=8000)
+        assert " — " not in origin_btn.inner_text()
+        origin_btn.click()
+        page.locator("#browseStageContent .series-track-row").nth(1).wait_for(timeout=8000)
+        assert "tm=cycle" in page.url and "ts=" in page.url
 
         # Explicit simanim in Igeret Hakodesh share one canonical heading across sources.
         ig = dict(tanya, b="תניא — אגרת הקודש וקונטרס אחרון")
