@@ -315,7 +315,7 @@ try:
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
         page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
-        page.locator("[data-step-action='pick-book'][data-step-val='המשך תרס\"ו (ס\"ו)']").click()
+        page.locator("[data-step-action='pick-book'][data-step-val='המשך תרס\"ו']").click()
         page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
         assert page.locator("[data-bmode='toc']").get_attribute("aria-pressed") == "true"
         toc_vols = page.locator("#browseStageContent .step-card-title").all_text_contents()
@@ -398,10 +398,11 @@ try:
             < sv_vols.index("קדש ישראל לה' - תרס\"ח")
             < sv_vols.index('היושבת בגנים - תרס"ז')
         )
-        # Legacy bm=maamar URL still works while the UI exposes only the 2 clear options
+        # Legacy bm=maamar URL (including old (ס"ו) param alias) still works while the UI exposes clean name
         page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='maamar'))}", wait_until="domcontentloaded")
         page.wait_for_timeout(150)
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 25
+        assert "(ס\"ו)" not in page.locator("#browseBreadcrumbs").inner_text()
 
         # Melukat clean vols & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
@@ -573,7 +574,7 @@ try:
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_2184']").count() == 1
 
         # Verify A/B sides of 1 shiur render as 1 lesson row with Side A + Side B buttons
-        hc_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='toc', v='החודש הזה'))}"
+        hc_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו', bm='toc', v='החודש הזה'))}"
         page.goto(hc_url, wait_until="domcontentloaded")
         hachodesh_card = page.locator("#browseStageContent .series-card[data-gid*='Hachodesh [4]']").first
         hachodesh_card.wait_for()
@@ -584,7 +585,7 @@ try:
         assert "תוכן: תרס\"ו" not in page.locator("#browseStageContent").inner_text()
         assert hachodesh_card.locator(".series-track-row").first.locator(".play-chip-btn").count() == 2
 
-        adam_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='vol', v='המשך החודש הזה (י\"ט–כ\"ד)', sec='024-Adam Ki yihye'))}"
+        adam_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו', bm='vol', v='המשך החודש הזה (י\"ט–כ\"ד)', sec='024-Adam Ki yihye'))}"
         page.goto(adam_url, wait_until="domcontentloaded")
         adam_card = page.locator("#browseStageContent .series-card").first
         adam_card.wait_for()

@@ -89,7 +89,7 @@
 
   const SPECIAL_YEAR_ALIASES = new Map([
     [672, "5672 תרעב תערב"],
-    [666, "5666 תרסו"],
+    [666, "5666 תרסו סו"],
     [679, "5679 תרעט עטרת"],
     [751, "5751 תשנא תנשא"],
   ]);
@@ -482,7 +482,7 @@
     return false;
   }
 
-  const HEMSHECH_SAMECH_VOV = 'המשך תרס"ו (ס"ו)';
+  const HEMSHECH_SAMECH_VOV = 'המשך תרס"ו';
   const HEMSHECH_AYEN_BEIS = 'המשך תער"ב (ע"ב)';
   const IGERET_HAKODESH = "תניא — אגרת הקודש וקונטרס אחרון";
   const BOOK_UNIT_NUMBER = `(?:[א-ת"'״׳“”‘’]{1,8}|[0-9]{1,3})`;
@@ -1495,6 +1495,8 @@
 
     _suppressUrlSync = true;
     try {
+      const rawBookParam = p.get("b");
+      const reqBook = rawBookParam === 'המשך תרס"ו (ס"ו)' ? HEMSHECH_SAMECH_VOV : rawBookParam;
       const view = p.get("view") || "browse";
       if (resolvedItem && !hasExplicitBrowseCtx) {
         Object.assign(state.browse, {
@@ -1511,13 +1513,13 @@
           fmt: p.get("fmt") || "all",
           cat: p.get("cat") || null,
           r: p.get("r") || null,
-          b: p.get("b") || null,
+          b: reqBook || null,
           tanyaMode: p.get("tm") || "perek",
           bookMode: p.get("bm") || (p.has("v") || p.has("sec") || p.has("sgid") ? "vol" : "toc"),
           ts: p.get("ts") || null,
           sgid: p.get("sgid") || null,
           ma: p.get("ma") || null,
-          v: printedBookVolume(p.get("b"), p.get("v")) || null,
+          v: printedBookVolume(reqBook, p.get("v")) || null,
           sec: p.get("sec") || null,
           stageFilter: "",
           includeParshaBooks: p.get("cp") === "1",
@@ -1532,7 +1534,7 @@
             format: p.get("fmt") || "all",
             cat: p.get("cat") || "all",
             rebbe: p.get("r") || "all",
-            book: p.get("b") || "all",
+            book: reqBook || "all",
             toc: p.get("cat") === "ספרים" && p.has("b") && p.get("bm") === "toc",
             vol: p.get("v") || "all",
             sec: p.get("sec") || "all",
@@ -6929,7 +6931,7 @@
       if (!btn) return;
       const targetMap = {
         tanya: { cat: "ספרים", r: 'כ"ק אדמו"ר הזקן', b: "תניא — לקוטי אמרים", tanyaMode: "perek" },
-        samechvov: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: 'המשך תרס"ו (ס"ו)', tanyaMode: "perek" },
+        samechvov: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_SAMECH_VOV, tanyaMode: "perek" },
         ayenbeis: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: 'המשך תער"ב (ע"ב)', tanyaMode: "perek" },
         sichos: { cat: "ספרים", r: 'כ"ק אדמו"ר', b: "ליקוטי שיחות", tanyaMode: "perek" },
         chazaros: { cat: "חזרות והתוועדויות", r: null, b: "חזרות על התוועדויות הרבי", tanyaMode: "perek" },
