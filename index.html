@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=67a88fc4d5" />
+  <link rel="stylesheet" href="styles.css?v=dcc3996e92" />
   <!-- Vercel Web Analytics -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -89,7 +89,7 @@
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
             <path d="M14 2v6h6M9 13h6M9 17h4"/>
           </svg>
-          <span class="tab-text">מדף הספרים</span>
+          <span class="tab-text">ספרים לקריאה</span>
           <span class="tab-badge" id="navPdfCount">—</span>
         </button>
         <button type="button" class="nav-tab" data-view="saved">
@@ -199,25 +199,27 @@
         <!-- Browse controls -->
         <div class="browse-topbar" id="browseTopbar">
           <button type="button" class="mobile-strip-toggle" id="browseFiltersToggleBtn" aria-controls="browseFilters" aria-expanded="false">
-            <span id="browseFiltersSummary">סינון מהיר: כל השפות · הכל</span>
+            <span id="browseFiltersSummary">מסננים</span>
             <span class="toggle-chev" aria-hidden="true">▾</span>
           </button>
           <div class="browse-filters-strip" id="browseFilters">
-            <div class="filter-pill-row" id="browseLangPills" aria-label="סינון לפי שפה">
+            <div class="filter-pill-row" id="browseLangPills" role="group" aria-label="סינון לפי שפה">
               <span class="strip-label">שפה</span>
-              <button type="button" class="mini-pill active" data-blang="all">כל השפות</button>
-              <button type="button" class="mini-pill" data-blang="yi">אידיש</button>
-              <button type="button" class="mini-pill" data-blang="he">עברית / לשון הקודש</button>
+              <button type="button" class="mini-pill active" aria-pressed="true" data-blang="all">כל השפות</button>
+              <button type="button" class="mini-pill" aria-pressed="false" data-blang="yi">אידיש</button>
+              <button type="button" class="mini-pill" aria-pressed="false" data-blang="he">עברית / לשון הקודש</button>
             </div>
-            <div class="filter-pill-row" id="browseFmtPills" aria-label="סינון לפי סוג מדיה">
+            <div class="filter-pill-row" id="browseFmtPills" role="group" aria-label="סינון לפי סוג מדיה">
               <span class="strip-label">מדיה</span>
-              <button type="button" class="mini-pill active" data-bfmt="all">הכל</button>
-              <button type="button" class="mini-pill" data-bfmt="audio">שמע</button>
-              <button type="button" class="mini-pill" data-bfmt="video">וידאו</button>
-              <button type="button" class="mini-pill" data-bfmt="pdf">PDF / כתבים</button>
+              <button type="button" class="mini-pill active" aria-pressed="true" data-bfmt="all">הכל</button>
+              <button type="button" class="mini-pill" aria-pressed="false" data-bfmt="audio">שמע</button>
+              <button type="button" class="mini-pill" aria-pressed="false" data-bfmt="video">וידאו</button>
+              <button type="button" class="mini-pill" aria-pressed="false" data-bfmt="pdf">PDF / כתבים</button>
+            </div>
+            <div class="browse-filters-advanced hidden" id="browseAdvancedRow">
+              <button type="button" id="browseOpenInCatalogBtn" class="btn-outline btn-sm">סינון מתקדם בחיפוש ←</button>
             </div>
           </div>
-          <button type="button" id="browseOpenInCatalogBtn" class="btn-outline btn-sm hidden">פתח בסינון מתקדם ←</button>
         </div>
 
         <!-- Stage Content -->
@@ -271,9 +273,9 @@
             </div>
 
             <details class="filter-group"><summary class="filter-title">שנת המאמר / התוכן</summary>
-              <div class="year-mode-tabs">
-                <button type="button" class="ym-btn active" data-ym="decades">לפי תקופות</button>
-                <button type="button" class="ym-btn" data-ym="years">שנה מדויקת</button>
+              <div class="year-mode-tabs" role="group" aria-label="תצוגת שנים">
+                <button type="button" class="ym-btn active" aria-pressed="true" data-ym="decades">לפי תקופות</button>
+                <button type="button" class="ym-btn" aria-pressed="false" data-ym="years">שנה מדויקת</button>
               </div>
               <div id="filterYearList" class="filter-options scrollable-options"></div>
             </details>
@@ -313,8 +315,8 @@
               <div class="results-summary" id="resultsSummary">טוען שיעורים...</div>
               <div class="toolbar-controls">
                 <div class="view-mode-switch" role="group" aria-label="תצוגת תוצאות">
-                  <button type="button" class="vm-btn active" data-mode="series">סדרות</button>
-                  <button type="button" class="vm-btn" data-mode="flat">רשימה</button>
+                  <button type="button" class="vm-btn active" aria-pressed="true" data-mode="series">סדרות</button>
+                  <button type="button" class="vm-btn" aria-pressed="false" data-mode="flat">רשימה</button>
                 </div>
                 <div class="sort-wrap">
                   <label for="sortSelect">מיון:</label>
@@ -333,6 +335,7 @@
               <span class="loading-spinner sm"></span>
               <span id="catalogLoadingText">טוען שיעורים...</span>
             </div>
+            <div id="catalogDirectMatches" class="direct-matches-panel hidden" aria-label="ערכים מדויקים בספרים"></div>
             <div id="resultsList" class="results-flow"></div>
             <div id="emptyState" class="empty-state hidden">
               <h3>לא נמצאו שיעורים התואמים את הסינון</h3>
@@ -348,13 +351,13 @@
       <section id="viewSeforim" class="view-section hidden">
         <div class="section-header-row">
           <div>
-            <h2 class="section-title">מדף הספרים</h2>
+            <h2 class="section-title">ספרים לקריאה</h2>
             <p class="section-subtitle">ספרי ר׳ יואל, חוברות לימוד ודפי מקורות לקריאה.</p>
           </div>
-          <div class="shelf-filter-pills" id="pdfLangFilterPills">
-            <button type="button" class="pill-filter active" data-pdflang="all">כל השפות</button>
-            <button type="button" class="pill-filter" data-pdflang="he">עברית / לשון הקודש</button>
-            <button type="button" class="pill-filter" data-pdflang="en">אנגלית (חוברות לימוד)</button>
+          <div class="shelf-filter-pills" id="pdfLangFilterPills" role="group" aria-label="סינון לפי שפה">
+            <button type="button" class="pill-filter active" aria-pressed="true" data-pdflang="all">כל השפות</button>
+            <button type="button" class="pill-filter" aria-pressed="false" data-pdflang="he">עברית / לשון הקודש</button>
+            <button type="button" class="pill-filter" aria-pressed="false" data-pdflang="en">אנגלית (חוברות לימוד)</button>
           </div>
         </div>
         <input type="search" class="stage-filter-input" id="pdfSearchInput" placeholder="חפש ספר או נושא במדף..." aria-label="חיפוש בספרים ובחומרי לימוד" autocomplete="off" />
@@ -468,7 +471,7 @@
     <div id="playerErrorBanner" class="container player-error-banner hidden" role="alert">
       <span id="playerErrorMsg">הדפדפן לא הצליח לטעון את קובץ השמע מהשרת החיצוני.</span>
       <div class="player-error-actions">
-        <a id="playerErrorSourceLink" href="#" target="_blank" rel="noopener" class="btn-outline btn-sm">נגן בדף המקור ↗</a>
+        <a id="playerErrorSourceLink" href="#" target="_blank" rel="noopener" class="btn-primary btn-sm">פתח בדף המקור ↗</a>
         <a id="playerErrorDownloadLink" href="#" target="_blank" rel="noopener" class="btn-outline btn-sm">הורד שמע</a>
       </div>
     </div>
@@ -535,9 +538,9 @@
 
   <div id="appToast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=67a88fc4d5"></script>
-  <script src="data/boot.js?v=67a88fc4d5"></script>
-  <script src="app.js?v=67a88fc4d5"></script>
+  <script src="config.js?v=dcc3996e92"></script>
+  <script src="data/boot.js?v=dcc3996e92"></script>
+  <script src="app.js?v=dcc3996e92"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {
