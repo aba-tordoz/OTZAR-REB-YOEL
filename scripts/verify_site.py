@@ -421,7 +421,7 @@ try:
         assert vols.count() == 1 and vols.first.get_attribute("data-step-val") == "פרק ח"
         page.locator("#stageFilterInput").clear()
         recording = "#browseStageContent .series-track-row [data-action='bookmark'][data-id='pod_podcast_tanya_44']"
-        for chapter in ("פרק ד", "פרק ו", "פרק ח", "פרק ט"):
+        for chapter in ("דף השער והקדמה", "פרק ד", "פרק ו", "פרק ח", "פרק ט"):
             card = page.locator(f"[data-step-action=pick-vol][data-step-val={json.dumps(chapter, ensure_ascii=False)}]")
             track_count = int(card.locator(".step-card-foot span").first.inner_text().split()[0])
             card.click()
@@ -429,15 +429,16 @@ try:
             series_cards = page.locator("#browseStageContent .series-card")
             series_cards.first.wait_for()
             if series_cards.count() > 1:
-                # Collapsed Browse cards normalize headlines to Source + #N (no chapter-title repetition or "לא ידוע" noise)
+                # Collapsed Browse cards use site order #1..#N + clear origin (no "שיעור באידיש" / "לא ידוע" noise)
                 collapsed_txt = page.locator("#browseStageContent").inner_text()
                 assert "לא ידוע" not in collapsed_txt
-                assert "מתוך סדרת שיעורים" in collapsed_txt
+                assert "שיעור בעברית" not in collapsed_txt and "שיעור באידיש" not in collapsed_txt
+                assert "#1" in collapsed_txt and "מתוך " in collapsed_txt
                 assert not page.locator("#browseStageContent .series-title").first.inner_text().startswith("פרק ")
                 assert sum(int(x) for x in series_cards.evaluate_all("els => els.map(e => e.dataset.lessonCount || '0')")) == track_count
                 while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
                     page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
-            assert page.locator(recording).count() == (chapter != "פרק ט")
+            assert page.locator(recording).count() == (chapter not in ("פרק ט", "דף השער והקדמה"))
             assert page.locator("#browseStageContent .series-track-row").count() == track_count
             if chapter == "פרק ד":
                 chapter_url = page.url

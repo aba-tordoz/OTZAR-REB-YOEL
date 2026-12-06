@@ -4807,6 +4807,28 @@
     return null;
   }
 
+  function shortBookLabel(bookName) {
+    if (!bookName) return "";
+    if (bookName === "תניא — לקוטי אמרים") return "תניא";
+    if (bookName.startsWith("תניא — ")) return bookName;
+    return bookName;
+  }
+
+  function cleanOriginSeriesName(f) {
+    if (!f) return "";
+    if (f.ts && f.ts !== f.b) return f.ts.trim();
+    const ser = String(f.ser || "").trim()
+      .replace(/\s*\(היכל מנחם\)\s*$/g, "")
+      .replace(/^Google\s+Drive:\s*/i, "")
+      .trim();
+    const srcShort = getShortSourceName(f.src || "");
+    const srcFull = SOURCES[f.src]?.name || "";
+    if (!ser || ser === srcShort || ser === srcFull || ser === "Google Drive" || /^אוצר החסידות(?:\s*—\s*הקלטה [א-ת]['׳]?)?$/.test(ser)) {
+      return "";
+    }
+    return ser;
+  }
+
   function buildStableRecordingTitle(grp, contextualBrowse, units, rawSeriesTitle) {
     const f = grp.first;
     const tracks = grp.tracks || [];
@@ -4816,21 +4838,18 @@
     if (!contextualBrowse) {
       const numberedSeries = /^סדרה\s*#?\d/.test(rawSeriesTitle);
       const title = numberedSeries ? (f.ma || f.sec || f.v || rawSeriesTitle) : rawSeriesTitle;
-      return { title, topic, provider: srcShort };
+      return { title, topic, provider: srcShort, hasOriginText: false };
     }
 
     if (grp.customTitle) {
       let cleanCustom = grp.customTitle.replace(/^פרק\s+/, "");
-      return { title: cleanCustom || grp.customTitle, topic, provider: srcShort };
+      return { title: cleanCustom || grp.customTitle, topic, provider: srcShort, hasOriginText: true };
     }
 
     const col = extractCollectionIdentity(f);
     const hasAu = tracks.some((t) => !!(t.au || (t.dr && !isLegacyWma(t) && CAN_PROXY_HTTP)));
     const hasVi = tracks.some((t) => !!t.vi);
     const hasPd = tracks.some((t) => !!t.pd);
-    const langs = f.l || [];
-    const langShort = langs.includes("he") && !langs.includes("yi") ? "עברית"
-      : (langs.includes("yi") && !langs.includes("he") ? "אידיש" : "");
     const mediaLabel = (!hasAu && hasVi) ? "וידאו" : ((!hasAu && !hasVi && hasPd) ? "PDF" : "");
 
     const parts = [];
@@ -4844,38 +4863,41 @@
 
     if (topic) pushUnique(topic);
     if (f.sy) pushUnique(f.sy);
-    if (f.loc) pushUnique(f.loc);
-    if (col && col.label && !col.isGenericRec) {
-      pushUnique(col.label);
-    }
-    if (parts.length === 0) {
-      if (col && col.isGenericRec) {
-        if (langShort) pushUnique(`שיעור ב${langShort}`);
-        pushUnique(col.label);
-      } else if (f.v && f.v.startsWith("סימנים")) {
-        pushUnique(f.v);
-      } else if (mediaLabel && langShort) {
-        pushUnique(`${mediaLabel} ב${langShort}`);
-      } else if (mediaLabel) {
-        pushUnique(`שיעור ${mediaLabel}`);
-      } else if (langShort) {
-        pushUnique(`שיעור ב${langShort}`);
-      } else {
-        pushUnique(srcShort);
-      }
-    }
-    if (parts.length === 1 && col?.coverage) {
-      pushUnique(f.b?.startsWith("תניא") ? `פרקים ${col.coverage}` : col.coverage);
-    }
-    if (parts.length === 1 && mediaLabel && !parts[0].includes(mediaLabel)) {
-      pushUnique(mediaLabel);
+    if (f.loc && f.loc !== "שיעורי טלפון") pushUnique(f.loc);
+
+    if (parts.length > 0) {
+      if (mediaLabel && !parts.some((p) => p.includes(mediaLabel))) pushUnique(mediaLabel);
+      let title = parts.join(" · ");
+      if (/^פרק\s/.test(title)) title = title.replace(/^פרק\s+/, "שיעור — ");
+      return { title, topic, provider: srcShort, hasOriginText: false };
     }
 
-    let title = parts.join(" · ");
-    if (/^פרק\s/.test(title)) {
-      title = title.replace(/^פרק\s+/, "שיעור — ");
+    // Without explicit topic/year metadata: show clear origin (e.g. "מתוך תניא — סדרה 7 — היכל מנחם")
+    const origSer = cleanOriginSeriesName(f) || (col && !col.isGenericRec ? col.label : "");
+    const origGid = grp.origGid || f.gid || f.id;
+    const fullTracks = (GROUPS_MAP.get(origGid) || []).filter((t) => !t.dupOf);
+    const fullUnits = groupTracksIntoLessons(fullTracks);
+    const shortBook = shortBookLabel(f.b);
+    const originParts = [];
+    if (shortBook) originParts.push(shortBook);
+    if (origSer) originParts.push(origSer);
+    else if (f.v && f.v.startsWith("סימנים")) originParts.push(f.v);
+    if (srcShort && !originParts.some((p) => p.includes(srcShort) || srcShort.includes(p))) {
+      originParts.push(srcShort);
     }
-    return { title: title || srcShort, topic, provider: srcShort };
+
+    if (origSer || fullUnits.length > units.length) {
+      let originLine = `מתוך ${originParts.join(" — ")}`;
+      if (units.length === 1 && fullUnits.length > 1) {
+        const idx = fullTracks.findIndex((t) => t.id === f.id);
+        const pos = idx >= 0 ? describeQueuePosition(fullTracks, idx) : null;
+        if (pos) originLine += ` (שיעור ${pos.lessonNum} מתוך ${fullUnits.length})`;
+      }
+      return { title: originLine, topic, provider: "", hasOriginText: true };
+    }
+
+    const standaloneLabel = [f.loc, srcShort || mediaLabel].filter(Boolean).join(" · ");
+    return { title: standaloneLabel || srcShort, topic, provider: "", hasOriginText: false };
   }
 
   function describeQueuePosition(tracks, idx) {
@@ -4940,8 +4962,9 @@
 
     const contextualBrowse = !!opts.hidePath;
     const canCollapse = contextualBrowse && groups.length > 1;
+    const showSiteOrder = contextualBrowse && groups.length > 1;
 
-    container.innerHTML = `<div class="series-stack">${groups.map((grp) => {
+    container.innerHTML = `<div class="series-stack">${groups.map((grp, grpIdx) => {
       if (grp.scoped || grp.customTitle || grp.rangeOnly || !GROUPS_MAP.has(grp.gid)) GROUPS_MAP.set(grp.gid, grp.tracks);
       const f = grp.first;
       const tracks = grp.tracks;
@@ -4959,6 +4982,7 @@
         : rawStable.title;
       const topic = rawStable.topic;
       const srcShort = rawStable.provider;
+      const siteNumBadge = showSiteOrder ? `<span class="series-site-num" aria-label="פריט ${grpIdx + 1}">#${grpIdx + 1}</span>` : "";
       const srcName = SOURCES[f.src]?.name || f.src;
       const cardSrcUrl = getSourceUrl(f);
       const pathParts = [f.cat, f.r, f.b, f.v, (f.sec && f.sec !== f.v ? f.sec : "")].filter(Boolean);
@@ -4979,7 +5003,7 @@
       const missingSyBadge = !f.sy ? `<span class="badge badge-unknown" title="שנת אמירת השיעור אינה מצוינת במקור">שנת שיעור: לא ידוע</span>` : "";
       const missingLocBadge = !f.loc ? `<span class="badge badge-unknown" title="ציבור או מקום אמירה אינם מצוינים במקור">ציבור/מקום: לא ידוע</span>` : "";
 
-      const seriesOriginNote = getSeriesOriginNote(f, units.length, grp.origGid || f.gid, grp.gid);
+      const seriesOriginNote = rawStable.hasOriginText ? "" : getSeriesOriginNote(f, units.length, grp.origGid || f.gid, grp.gid);
       const fromSeriesBadge = seriesOriginNote
         ? `<span class="badge badge-series badge-from-series" title="שיעור זה הוא חלק מסדרת שיעורים מלאה">${escHtml(seriesOriginNote)}</span>`
         : "";
@@ -5015,8 +5039,9 @@
                 <div class="track-title-col">
                   ${opts.hidePath ? "" : `<div class="series-path-line">${escHtml(pathParts.join(" › "))}</div>`}
                   <div class="series-title-row">
+                    ${siteNumBadge}
                     <h3 class="series-title">${escHtml(seriesTitle)}</h3>
-                    <span class="recording-provider">${escHtml(srcShort)}</span>
+                    ${srcShort ? `<span class="recording-provider">${escHtml(srcShort)}</span>` : ""}
                   </div>
                   ${topic && !seriesTitle.includes(topic) ? `<div class="track-topic-note">${escHtml(topic)}</div>` : ""}
                   <div class="series-badges">
@@ -5137,8 +5162,9 @@
             <div class="series-meta-col">
               ${opts.hidePath ? "" : `<div class="series-path-line">${escHtml(pathParts.join(" › "))}</div>`}
               <div class="series-title-row">
+                ${siteNumBadge}
                 <h3 class="series-title">${escHtml(seriesTitle)}</h3>
-                <span class="recording-provider">${escHtml(srcShort)}</span>
+                ${srcShort ? `<span class="recording-provider">${escHtml(srcShort)}</span>` : ""}
                 ${countBadge}
               </div>
               ${topic && !seriesTitle.includes(topic) ? `<div class="track-topic-note">${escHtml(topic)}</div>` : ""}
