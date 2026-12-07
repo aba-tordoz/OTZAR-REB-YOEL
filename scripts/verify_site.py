@@ -283,7 +283,7 @@ try:
         uncovered_hadran = page.locator("#bookContentsGrid button").filter(has_text='הדרן על מסכתות בני"ך')
         assert uncovered_hadran.is_disabled() and not uncovered_hadran.is_visible()
 
-        sichos_5749 = dict(hadranim, b="ספר השיחות ורשימות", v='ספר השיחות תשמ"ט')
+        sichos_5749 = dict(hadranim, b="ספר השיחות", v='ספר השיחות תשמ"ט')
         page.goto(f"{url}?{urlencode(sichos_5749)}", wait_until="domcontentloaded")
         nitzavim = page.locator("#bookContentsGrid button").filter(has_text="ש״פ נצו״י, כ״ג אלול")
         nitzavim.wait_for(timeout=8000)
@@ -299,9 +299,12 @@ try:
         nitzavim.click()
         assert page.locator("#browseStageContent [data-id='oz_8385']").count()
 
-        reshimot = dict(sichos_5749, v="רשימות")
+        reshimot = dict(sichos_5749, b="רשימות", v="רשימות")
         page.goto(f"{url}?{urlencode(reshimot)}", wait_until="domcontentloaded")
         titles = page.locator("#bookContentsGrid .step-card-title")
+        titles.get_by_text("חוברת ג", exact=True).wait_for(timeout=8000)
+        legacy_reshimot = dict(reshimot, b="ספר השיחות ורשימות")
+        page.goto(f"{url}?{urlencode(legacy_reshimot)}", wait_until="domcontentloaded")
         titles.get_by_text("חוברת ג", exact=True).wait_for(timeout=8000)
         for title in ("חוברת ב", "חוברת ג", 'חוברת ל"ו'):
             card = titles.get_by_text(title, exact=True).locator("xpath=ancestor::button")
