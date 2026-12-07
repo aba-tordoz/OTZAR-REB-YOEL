@@ -5901,9 +5901,10 @@
         if (dlUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">הורד</a>`);
         links.push(reportLink(it));
         if (rawSeriesTitle && rawSeriesTitle !== displayedHeading) {
-          links.push(`<span class="badge">כותרת מקורית: ${escHtml(rawSeriesTitle)}</span>`);
+          links.push(`<span class="badge">כותרת מקורית: <bdi dir="auto">${escHtml(rawSeriesTitle)}</bdi></span>`);
         }
-        btns.push(trackLinks(links));
+        const { btn: trkBtn, drawer: trkDrawer } = buildTrackLinksDrawer(`trk_${it.id}`, links);
+        if (trkBtn) btns.push(trkBtn);
         btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
 
         return `
@@ -5929,6 +5930,7 @@
                 </div>
               </div>
               <div class="track-actions">${btns.join("")}</div>
+              ${trkDrawer}
               ${dupDrawer}
             </div>
           </article>`;
@@ -6192,8 +6194,14 @@
     return { btn, drawer: `<div class="track-dups-box">${rows}</div>` };
   }
 
-  function trackLinks(links) {
-    return `<details class="track-links"><summary>פרטים וקישורים</summary><div>${links.join("")}</div></details>`;
+  function buildTrackLinksDrawer(key, links) {
+    const cleanLinks = (links || []).filter(Boolean);
+    if (!cleanLinks.length) return { btn: "", drawer: "" };
+    const isOpen = state.expandedDetails.has(key);
+    return {
+      btn: `<button type="button" class="btn-ghost btn-sm series-toggle-btn track-links-btn" data-action="toggle-track-links" data-gid="${escHtml(key)}" aria-expanded="${isOpen}">${isOpen ? "סגור קישורים ▴" : "קישורים ▾"}</button>`,
+      drawer: isOpen ? `<div class="track-links-drawer">${cleanLinks.join("")}</div>` : "",
+    };
   }
 
   function renderLessonUnitRow(unit, num, gid) {
@@ -6224,7 +6232,8 @@
     if (dlA) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlA)}" target="_blank" rel="noopener" title="הורד צד A">הורד A</a>`);
     if (dlB) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlB)}" target="_blank" rel="noopener" title="הורד צד B">הורד B</a>`);
     links.push(reportLink(sideA));
-    btns.push(trackLinks(links));
+    const { btn: trkBtn, drawer: trkDrawer } = buildTrackLinksDrawer(`trk_${unit.pk || sideA.id}`, links);
+    if (trkBtn) btns.push(trkBtn);
     btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(sideA.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
 
     return `
@@ -6245,6 +6254,7 @@
           </div>
         </div>
         <div class="track-actions">${btns.join("")}</div>
+        ${trkDrawer}
         ${dupDrawer}
       </div>`;
   }
@@ -6267,7 +6277,8 @@
     if (srcUrl && !btnsHasSource) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור ↗</a>`);
     if (dlUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">הורד</a>`);
     links.push(reportLink(it));
-    btns.push(trackLinks(links));
+    const { btn: trkBtn, drawer: trkDrawer } = buildTrackLinksDrawer(`trk_${it.id}`, links);
+    if (trkBtn) btns.push(trkBtn);
     btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
 
       const displayTitle = formatCatalogHeadline(it);
@@ -6292,6 +6303,7 @@
           </div>
         </div>
         <div class="track-actions">${btns.join("")}</div>
+        ${trkDrawer}
         ${dupDrawer}
       </div>`;
   }
@@ -6324,7 +6336,8 @@
       const links = [];
       if (dlUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
       links.push(reportLink(it));
-      btns.push(trackLinks(links));
+      const { btn: trkBtn, drawer: trkDrawer } = buildTrackLinksDrawer(`flat_${it.id}`, links);
+      if (trkBtn) btns.push(trkBtn);
 
       const flatHeadline = formatCatalogHeadline(it);
       const flatRawNote = flatHeadline !== it.t ? `<div class="raw-filename-note">${escHtml(it.t)}</div>` : "";
@@ -6351,6 +6364,7 @@
             </div>
           </div>
           <div class="track-actions">${btns.join("")}</div>
+          ${trkDrawer}
           ${dupDrawer}
         </article>`;
     }).join("");
@@ -8170,12 +8184,14 @@
         }
         return;
       }
-      if (act === "toggle-details") {
+      if (act === "toggle-details" || act === "toggle-track-links") {
         if (gid) {
           if (state.expandedDetails.has(gid)) state.expandedDetails.delete(gid);
           else state.expandedDetails.add(gid);
           if (state.view === "browse") renderBrowse();
           else if (state.view === "catalog") renderCatalog();
+          else if (state.view === "saved") renderSavedView();
+          else if (state.view === "seforim") renderSeforimPdfView();
         }
         return;
       }

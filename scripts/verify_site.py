@@ -739,6 +739,14 @@ try:
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
         assert page.locator("#filterShiurYearList [data-val='__unknown__']").count() == 1
         assert page.locator("#filterLocList [data-val='__unknown__']").count() == 1
+        if page.locator("#resultsList [data-action='toggle-track-links']").count() > 0:
+            page.locator("#resultsList [data-action='toggle-track-links']").first.click()
+        elif page.locator("#resultsList [data-action='toggle-details']").count() > 0:
+            page.locator("#resultsList [data-action='toggle-details']").first.click()
+        if page.locator("#resultsList .fill-meta-btn").count() == 0 and page.locator("#resultsList [data-action='toggle-series']").count() > 0:
+            page.locator("#resultsList [data-action='toggle-series']").first.click()
+            if page.locator("#resultsList [data-action='toggle-track-links']").count() > 0:
+                page.locator("#resultsList [data-action='toggle-track-links']").first.click()
         assert page.locator("#resultsList .fill-meta-btn").count() >= 1
         assert "view=catalog" in page.url and "q=" in page.url
         page.reload(wait_until="networkidle", timeout=25000)
@@ -867,18 +875,19 @@ try:
         assert "מתוך סדרת השיעורים על מאמרים החודש הזה - אדם כי יקריב" in zh_expanded
         assert "מקור: היכל מנחם" in zh_expanded
         assert "לא ידוע" not in zh_expanded
-        # Expanding track-links must never crush .track-main-info or put [object Object] anywhere
-        zh_tl = page.locator("#browseStageContent .series-card").first.locator("details.track-links summary").first
+        # Expanding track links drawer must keep action row stationary and never crush .track-main-info
+        zh_tl = page.locator("#browseStageContent .series-card").first.locator(".track-links-btn").first
         if zh_tl.count():
             zh_tl.click()
+            page.locator("#browseStageContent .series-card").first.locator(".track-links-drawer").first.wait_for(timeout=5000)
             track_widths = page.locator("#browseStageContent .track-main-info").evaluate_all("els => els.map(e => e.getBoundingClientRect().width)")
             assert all(w >= 250 for w in track_widths), f"Crushed track-main-info: {track_widths}"
         # Catalog search + flat mode + origin chips: zero [object Object], zero clipped origin-root
         page.goto(f"{url}?{urlencode(dict(view='catalog', q='Hachodesh'))}", wait_until="domcontentloaded")
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
         page.locator("#resultsList .series-card").first.wait_for(timeout=8000)
-        for summ in page.locator("#resultsList details.track-links summary").all()[:4]:
-            summ.click()
+        for _ in range(min(3, page.locator("#resultsList .track-links-btn[aria-expanded='false']").count())):
+            page.locator("#resultsList .track-links-btn[aria-expanded='false']").first.click()
         assert "[object Object]" not in page.locator("#resultsList").inner_text()
         cat_widths = page.locator("#resultsList .track-main-info, #resultsList .series-meta-col").evaluate_all("els => els.map(e => e.getBoundingClientRect().width)")
         assert all(w >= 240 for w in cat_widths), f"Crushed catalog card info: {cat_widths}"
