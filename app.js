@@ -5809,13 +5809,16 @@
         const origFolderBtn = (!parentCtx && folderSegs.length)
           ? `<button type="button" class="badge badge-series badge-from-series is-clickable" data-action="open-origin-series" data-gid="${escHtml(grp.origGid || f.gid || f.id)}" data-id="${escHtml(f.id)}" title="לפתיחת כל השיעורים שבתיקייה זו באתר">${FOLDER_SVG_ICON}${srcShort ? `<bdi class="origin-badge-root" dir="auto">${escHtml(srcShort)}</bdi><span class="origin-seg-sep" aria-hidden="true">/</span>` : ""}<span class="origin-segs">${renderFolderSegmentsHtml(folderSegs)}</span> <span aria-hidden="true">←</span></button>`
           : "";
+        const parentSeriesBtn = parentCtx
+          ? `<button type="button" class="badge badge-series badge-from-series is-clickable details-parent-link" data-action="open-origin-series" data-gid="${escHtml(parentCtx.openGid)}" data-id="${escHtml(parentCtx.itemId)}" title="לפתיחת כל הסדרה באתר">${FOLDER_SVG_ICON}<span>${escHtml(parentCtx.sentence)}</span><span class="origin-arrow" aria-hidden="true">←</span></button>`
+          : "";
         const rawNorm = String(rawSeriesTitle || "").replace(/^(?:Google\s+)?Drive:\s*/i, "").trim();
         const isGenericOrShownRaw = !rawSeriesTitle
           || rawSeriesTitle === srcShort
           || rawSeriesTitle === srcName
           || (!itSingle && (rawSeriesTitle === f.sec || rawSeriesTitle === f.v))
           || folderSegs.some((seg) => seg === rawNorm || rawNorm === seg);
-        const cleanTitleMeta = !isGenericOrShownRaw ? `<span class="badge">כותרת מקורית: ${escHtml(rawSeriesTitle)}</span>` : "";
+        const cleanTitleMeta = !isGenericOrShownRaw ? `<span class="badge">כותרת מקורית: <bdi dir="auto">${escHtml(rawSeriesTitle)}</bdi></span>` : "";
         const serNorm = String(f.ser || "").replace(/^(?:Google\s+)?Drive:\s*/i, "").trim();
         const showExtraSerBadge = !isMulti && f.ser && f.ser !== srcName && f.ser !== srcShort && f.ser !== rawSeriesTitle
           && !/^אוצר החסידות/.test(f.ser) && !folderSegs.some((seg) => serNorm.includes(seg));
@@ -5826,7 +5829,7 @@
             ? `<a class="btn-outline btn-sm details-source-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="${escHtml(`פתח בדף המקור (${srcName})`)}">מקור: ${escHtml(cleanSrcLbl)} ↗</a>`
             : `<span class="badge">${escHtml(cleanSrcLbl)}</span>`);
         const extraMetaItems = [
-          origFolderBtn,
+          parentSeriesBtn || origFolderBtn,
           hasPairs ? `<span class="badge">צדדי קלטת (A/B)</span>` : "",
           nonAudioBadges,
           (isRangeOnly || (opts.showRange && f.v?.startsWith("סימנים"))) ? `<span class="badge">טווח: ${escHtml(grp.rangeLabel || f.v)}</span>` : "",
@@ -5839,13 +5842,6 @@
         ].filter(Boolean).join("");
         return `
           <div class="series-details-panel is-clean-details">
-            ${parentCtx ? `
-              <div class="details-origin-row">
-                <button type="button" class="details-parent-link" data-action="open-origin-series" data-gid="${escHtml(parentCtx.openGid)}" data-id="${escHtml(parentCtx.itemId)}" title="לפתיחת כל הסדרה באתר">
-                  ${FOLDER_SVG_ICON}<span>${escHtml(parentCtx.sentence)}</span><span class="origin-arrow" aria-hidden="true">&nbsp;←</span>
-                </button>
-              </div>
-            ` : ""}
             ${extraMetaItems ? `<div class="series-details-meta">${extraMetaItems}</div>` : ""}
             <div class="series-details-tools">
               ${sourceBtnHtml}

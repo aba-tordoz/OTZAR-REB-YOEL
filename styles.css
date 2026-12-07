@@ -1408,11 +1408,16 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
 .badge-from-series.is-clickable {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 5px;
   cursor: pointer;
   font-family: inherit;
+  text-align: start;
+  max-width: 100%;
   transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.badge-from-series.is-clickable svg {
+  flex-shrink: 0;
 }
 .badge-from-series.is-clickable:hover,
 .badge-from-series.is-clickable:focus-visible {
@@ -1635,39 +1640,6 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
 .series-card.has-details-toggle .series-details-panel.is-clean-details,
 .series-card.is-series-dir-card .series-details-panel.is-clean-details {
   border-bottom: none;
-}
-.details-origin-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.details-parent-link {
-  display: inline-flex;
-  align-items: flex-start;
-  flex-wrap: nowrap;
-  gap: 7px;
-  padding: 6px 11px;
-  border-radius: 7px;
-  border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-family: inherit;
-  font-size: 0.88rem;
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: start;
-  max-width: 100%;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-}
-.details-parent-link svg {
-  flex-shrink: 0;
-  margin-top: 3px;
-}
-.details-parent-link:hover,
-.details-parent-link:focus-visible {
-  background: color-mix(in srgb, var(--primary) 13%, var(--primary-soft));
-  border-color: var(--primary);
 }
 .series-details-panel.is-clean-details .series-details-tools {
   justify-content: flex-start;
