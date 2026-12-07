@@ -1677,6 +1677,10 @@ def build():
                 vol = 'הדרנים על הש"ס'
             else:
                 vol = "הדרנים"
+        elif str(o["id"]) in {"8384", "8385"}:
+            cat, r, b = "ספרים", REBBE_LUBAVITCH, "ספר השיחות ורשימות"
+            vol = 'ספר השיחות תשמ"ט'
+            sec = "שבת הגדול, ערב י״א ניסן" if str(o["id"]) == "8384" else "ש״פ נצו״י, כ״ג אלול"
         elif "שיחות" in subj_vals or "לקוטי שיחות" in blob or "ליקוטי שיחות" in blob:
             cat, r, b = "ספרים", REBBE_LUBAVITCH, "ליקוטי שיחות"
             vol = extract_ls_chelek_from_text(blob) or (lit_vals if "חלק" in lit_vals else "") or (PARSHA_TO_CHUMASH.get(parsha, "שיחות שונות") if parsha else "שיחות שונות")
