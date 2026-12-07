@@ -287,9 +287,17 @@ try:
         page.goto(f"{url}?{urlencode(sichos_5749)}", wait_until="domcontentloaded")
         nitzavim = page.locator("#bookContentsGrid button").filter(has_text="ש״פ נצו״י, כ״ג אלול")
         nitzavim.wait_for(timeout=8000)
-        assert nitzavim.is_enabled() and "עמ׳ 703" in nitzavim.inner_text() and "1 סדרה" in nitzavim.inner_text()
+        assert nitzavim.is_enabled() and "עמ׳ 703" in nitzavim.inner_text() and "2 סדרות" in nitzavim.inner_text()
         beracha = page.locator("#bookContentsGrid button").filter(has_text="ברכה, ערב ראש השנה")
         assert beracha.is_disabled() and not beracha.is_visible()
+
+        hagadol = page.locator("#bookContentsGrid button").filter(has_text="שבת הגדול, ערב י״א ניסן")
+        assert hagadol.is_enabled() and "עמ׳ 384" in hagadol.inner_text()
+        hagadol.click()
+        assert page.locator("#browseStageContent [data-id='oz_8384']").count()
+        page.goto(f"{url}?{urlencode(sichos_5749)}", wait_until="domcontentloaded")
+        nitzavim.click()
+        assert page.locator("#browseStageContent [data-id='oz_8385']").count()
 
         reshimot = dict(sichos_5749, v="רשימות")
         page.goto(f"{url}?{urlencode(reshimot)}", wait_until="domcontentloaded")
@@ -439,10 +447,9 @@ try:
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 25
         assert "(ס\"ו)" not in page.locator("#browseBreadcrumbs").inner_text()
 
-        # Melukat clean vols & By-Maamar check
-        page.locator(".crumb-btn[data-crumb='cat']").click()
-        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר']").click()
-        page.locator("[data-step-action='pick-book'][data-step-val='ספר המאמרים מלוקט']").click()
+        # Open the printed Melukat index independently of preceding navigation.
+        melukat = dict(cat="ספרים", r='כ"ק אדמו"ר', b="ספר המאמרים מלוקט", bm="toc")
+        page.goto(f"{url}?{urlencode(melukat)}", wait_until="domcontentloaded")
         expect(page.locator("#bookContentsGrid [data-step-action='pick-vol']")).to_have_count(6, timeout=15000)
         mlk_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert mlk_vols == [f"מלוקט {letter}׳" for letter in "אבגדהו"]
