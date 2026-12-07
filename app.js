@@ -5870,7 +5870,7 @@
         const dups = getUnitDuplicates([it]);
         const { btn: dupBtn, drawer: dupDrawer } = renderDuplicatesToggleAndDrawer(it.id, dups);
         const dupBadge = renderDuplicateBadge(it);
-        const btns = buildTrackPlayButtons(it, grp.gid);
+        const btns = buildTrackPlayButtons(it, grp.gid, "", { primaryCard: true });
         const btnsHasSource = Boolean(srcUrl && btns.some((b) => b.includes(`href="${escHtml(srcUrl)}"`)));
         if (dupBtn) btns.push(dupBtn);
 
@@ -6108,25 +6108,26 @@
     return `${sidePrefix}המשך מ־${formatTime(pos)}`;
   }
 
-  function buildTrackPlayButtons(it, gid, sideLabel = "") {
+  function buildTrackPlayButtons(it, gid, sideLabel = "", opts = {}) {
     const btns = [];
     const suffix = sideLabel ? ` ${sideLabel}` : "";
     const validAu = getValidatedAudioUrl(it);
     const resSec = validAu ? resumePosition(it.id) : 0;
+    const nextCls = (extra = "") => `${opts.primaryCard && !btns.length ? "series-play-all-btn" : "play-chip-btn"}${extra ? ` ${extra}` : ""}`;
     if (validAu) {
       const lbl = sideLabel
         ? (resSec > 0 ? `▶ ${sideLabel} · המשך מ־${formatTime(resSec)}` : `▶ ${sideLabel}`)
         : (resSec > 0 ? `▶ המשך מ־${formatTime(resSec)}` : "▶ האזן");
-      btns.push(`<button type="button" class="play-chip-btn" data-action="play-audio" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${escHtml(lbl)}</button>`);
+      btns.push(`<button type="button" class="${nextCls()}" data-action="play-audio" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${escHtml(lbl)}</button>`);
     } else if (it.dr) {
-      btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${sideLabel ? `Drive ${sideLabel}` : "▶ האזן (Drive)"}</button>`);
+      btns.push(`<button type="button" class="${nextCls()}" data-action="play-drive" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">${sideLabel ? `Drive ${sideLabel}` : "▶ האזן (Drive)"}</button>`);
     }
-    if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">וידאו${suffix}</button>`);
-    if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">PDF${suffix ? suffix : " / מסמך"}</button>`);
+    if (it.vi) btns.push(`<button type="button" class="${nextCls("gold")}" data-action="play-video" data-id="${escHtml(it.id)}" data-gid="${escHtml(gid || it.gid)}">וידאו${suffix}</button>`);
+    if (it.pd) btns.push(`<button type="button" class="${nextCls()}" data-action="open-pdf" data-id="${escHtml(it.id)}">PDF${suffix ? suffix : " / מסמך"}</button>`);
     if (!btns.length && it.au) {
       const srcUrl = getSourceUrl(it);
       if (srcUrl) {
-        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
+        btns.push(`<a class="${nextCls()}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
       }
     }
     return btns;

@@ -320,7 +320,9 @@ body.at-home #browseStageContent { margin-top: 0; }
 .series-play-all-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-height: 36px;
   border: none;
   background: var(--primary);
   color: #FFFFFF;
@@ -1168,7 +1170,7 @@ html[data-theme="dark"] .modal-pl-btn.active { color: #0B0E14; }
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
-.track-actions { align-items: flex-start; }
+.track-actions { align-items: center; }
 .track-actions .bookmark-btn { margin-inline-start: auto; }
 .track-flat-card .bookmark-btn { flex: none; }
 .track-flat-card { padding: 18px; gap: 18px; }
@@ -1182,8 +1184,8 @@ html[data-theme="dark"] .modal-pl-btn.active { color: #0B0E14; }
 .filter-options .filter-opt-btn { min-height: 30px; }
 .results-toolbar { align-items: center; }
 .results-column,.track-title-col,.series-clean-body { min-width: 0; }
-.track-actions .play-chip-btn,.bookmark-btn { min-height: 32px; }
-.bookmark-btn { width: 34px; }
+.track-actions .play-chip-btn { min-height: 32px; }
+.bookmark-btn { width: 36px; min-height: 36px; }
 .saved-split { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .saved-split .results-flat-grid { grid-template-columns: 1fr; }
 .saved-split .empty-state { text-align: start; padding: 24px; border: 1px solid var(--border); }

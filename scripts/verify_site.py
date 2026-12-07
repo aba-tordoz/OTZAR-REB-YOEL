@@ -394,7 +394,7 @@ try:
         page.locator("[data-step-action='pick-vol'][data-step-val='זה היום']").click()
         zeh_card = page.locator("#browseStageContent .series-card.is-single-lesson").first
         zeh_card.wait_for()
-        assert zeh_card.locator(".play-chip-btn").count() == 1
+        assert zeh_card.locator(".series-play-all-btn").count() == 1
         page.locator(".crumb-btn[data-crumb='book']").click()
         assert page.locator("[data-step-action='pick-vol'][data-step-val='החודש הזה']").is_enabled()
         torah_or_params = dict(cat="ספרים", r='כ"ק אדמו"ר הזקן', b="תורה אור", bm="toc")
