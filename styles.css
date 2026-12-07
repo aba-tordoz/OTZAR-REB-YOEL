@@ -1647,6 +1647,10 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   padding-top: 0;
   border-top: none;
 }
+.series-details-panel.is-clean-details .track-dups-box {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
 .details-source-btn {
   text-decoration: none;
   font-weight: 600;

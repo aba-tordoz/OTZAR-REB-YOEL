@@ -5804,7 +5804,7 @@
       const cleanSummaryHtml = `<div class="series-clean-summary">${renderCleanSummaryHtml(cleanSummaryParts)}</div>`;
       const parentCtx = useCleanCards ? describeParentSeriesContext(f, units, grp) : null;
 
-      const buildCleanDetailsHtml = (itSingle = null, dlUrlSingle = "", hideSourceBtn = false) => {
+      const buildCleanDetailsHtml = (itSingle = null, dlUrlSingle = "", hideSourceBtn = false, dupSection = null) => {
         const folderSegs = extractSourceFolderTrail(f);
         const origFolderBtn = (!parentCtx && folderSegs.length)
           ? `<button type="button" class="badge badge-series badge-from-series is-clickable" data-action="open-origin-series" data-gid="${escHtml(grp.origGid || f.gid || f.id)}" data-id="${escHtml(f.id)}" title="לפתיחת כל השיעורים שבתיקייה זו באתר">${FOLDER_SVG_ICON}${srcShort ? `<bdi class="origin-badge-root" dir="auto">${escHtml(srcShort)}</bdi><span class="origin-seg-sep" aria-hidden="true">/</span>` : ""}<span class="origin-segs">${renderFolderSegmentsHtml(folderSegs)}</span> <span aria-hidden="true">←</span></button>`
@@ -5848,7 +5848,9 @@
               ${dlUrlSingle ? `<a class="btn-ghost btn-sm" href="${escHtml(dlUrlSingle)}" target="_blank" rel="noopener">הורד</a>` : ""}
               <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(itSingle ? itSingle.id : f.id)}">שתף קישור</button>
               ${reportLink(itSingle || f)}
+              ${dupSection?.btn || ""}
             </div>
+            ${dupSection?.drawer || ""}
           </div>`;
       };
 
@@ -5872,7 +5874,6 @@
         const dupBadge = renderDuplicateBadge(it);
         const btns = buildTrackPlayButtons(it, grp.gid, "", { primaryCard: true });
         const btnsHasSource = Boolean(srcUrl && btns.some((b) => b.includes(`href="${escHtml(srcUrl)}"`)));
-        if (dupBtn) btns.push(dupBtn);
 
         if (useCleanCards) {
           const isDetailsOpen = state.expandedDetails.has(grp.gid);
@@ -5889,12 +5890,12 @@
                   </div>
                 </div>
                 <div class="track-actions">${btns.join("")}</div>
-                ${dupDrawer}
               </div>
-              ${isDetailsOpen ? buildCleanDetailsHtml(it, dlUrl, btnsHasSource) : ""}
+              ${isDetailsOpen ? buildCleanDetailsHtml(it, dlUrl, btnsHasSource, { btn: dupBtn, drawer: dupDrawer }) : ""}
             </article>`;
         }
 
+        if (dupBtn) btns.push(dupBtn);
         const links = [];
         links.push(`<button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(it.id)}">שתף קישור</button>`);
         if (srcUrl && !btnsHasSource) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור (${escHtml(srcShort || srcName)}) ↗</a>`);

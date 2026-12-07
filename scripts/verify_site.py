@@ -476,8 +476,11 @@ try:
         assert "קונטרס כ״ה אדר שנת תנש״א" in printed_pekudei.inner_text()
         printed_pekudei.click()
         assert "קונטרס כ״ה אדר שנת תנש״א" in page.locator("#browseStepSub").inner_text()
+        assert page.locator('#browseStageContent [data-action="toggle-dups"]').count() == 0
         while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
             page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
+        while page.locator("#browseStageContent [data-action='toggle-details'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-details'][aria-expanded='false']").first.click()
         assert page.locator('#browseStageContent [data-action="play-audio"]').count() == 1
         assert "כפילויות זהות (3)" in page.locator('#browseStageContent [data-action="toggle-dups"]').first.inner_text()
         assert page.locator('#browseStageContent [data-action="play-drive"]').count() == 0
@@ -513,6 +516,7 @@ try:
                 assert "לא ידוע" not in collapsed_txt
                 assert "שיעור בעברית" not in collapsed_txt and "שיעור באידיש" not in collapsed_txt
                 assert "מתוך סדרת השיעורים" not in collapsed_txt
+                assert "כפילות זהה" not in collapsed_txt and page.locator("#browseStageContent [data-action='toggle-dups']").count() == 0
                 assert page.locator("#browseStageContent .origin-path-chip").count() == 0
                 assert "#1" in collapsed_txt
                 first_summary = series_cards.first.locator(".series-clean-summary").inner_text()
@@ -524,6 +528,13 @@ try:
             assert page.locator("#browseStageContent .series-track-row").count() == track_count
             if chapter == "פרק ד":
                 chapter_url = page.url
+                single_card = page.locator("#browseStageContent .series-card.is-single-lesson").first
+                assert single_card.locator(".track-actions [data-action='toggle-dups']").count() == 0
+                single_card.locator("[data-action='toggle-details']").click()
+                assert single_card.locator(".series-details-panel [data-action='toggle-dups']").count() == 1
+                single_card.locator(".series-details-panel [data-action='toggle-dups']").click()
+                assert single_card.locator(".series-details-panel .track-dups-box").count() == 1
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.reload(wait_until="domcontentloaded")
                 page.locator("#browseStageContent .series-card").first.wait_for()
                 while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
@@ -598,8 +609,11 @@ try:
         ig = dict(tanya, b="תניא — אגרת הקודש וקונטרס אחרון")
         page.goto(f"{url}?{urlencode(ig)}", wait_until="domcontentloaded")
         page.locator("[data-step-action='pick-vol'][data-step-val='סימן א']").click()
+        assert page.locator("#browseStageContent [data-action='toggle-dups']").count() == 0
         while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
             page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
+        while page.locator("#browseStageContent [data-action='toggle-details'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-details'][aria-expanded='false']").first.click()
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_10012']").count() == 1
         ha10012_dups = page.locator("#browseStageContent [data-action='toggle-dups'][data-dup-key='ha_10012']")
         ha10012_dups.click()
