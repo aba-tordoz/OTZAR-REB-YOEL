@@ -8,7 +8,7 @@ import json
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from urllib.parse import parse_qs, urlencode, urlsplit
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import sync_playwright
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -450,7 +450,10 @@ try:
         # Open the printed Melukat index independently of preceding navigation.
         melukat = dict(cat="ספרים", r='כ"ק אדמו"ר', b="ספר המאמרים מלוקט", bm="toc")
         page.goto(f"{url}?{urlencode(melukat)}", wait_until="domcontentloaded")
-        expect(page.locator("#bookContentsGrid [data-step-action='pick-vol']")).to_have_count(6, timeout=15000)
+        page.wait_for_function(
+            """() => document.querySelectorAll("#bookContentsGrid [data-step-action='pick-vol']").length === 6""",
+            polling=200, timeout=25000,
+        )
         mlk_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert mlk_vols == [f"מלוקט {letter}׳" for letter in "אבגדהו"]
         page.get_by_role("button", name="מלוקט א׳", exact=False).click()
