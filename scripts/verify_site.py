@@ -508,16 +508,15 @@ try:
             series_cards = page.locator("#browseStageContent .series-card")
             series_cards.first.wait_for()
             if series_cards.count() > 1:
-                # Collapsed Browse cards use site order #1..#N + clear origin (no "שיעור באידיש" / "לא ידוע" noise)
+                # Collapsed Browse cards show distinct #N index + plain-text count · duration · lang (moving origin/source into expanded Details)
                 collapsed_txt = page.locator("#browseStageContent").inner_text()
                 assert "לא ידוע" not in collapsed_txt
                 assert "שיעור בעברית" not in collapsed_txt and "שיעור באידיש" not in collapsed_txt
-                assert "#1" in collapsed_txt and page.locator("#browseStageContent .origin-path-chip").count() >= 1
-                origin_links = page.locator("#browseStageContent .origin-folder-btn[data-action='open-origin-series']")
-                if origin_links.count() > 0:
-                    assert " — " not in origin_links.first.inner_text()
-                headings = page.locator("#browseStageContent .series-title, #browseStageContent .series-origin-row")
-                assert headings.count() >= 1 and not headings.first.inner_text().startswith("פרק ")
+                assert "מתוך סדרת השיעורים" not in collapsed_txt
+                assert page.locator("#browseStageContent .origin-path-chip").count() == 0
+                assert "#1" in collapsed_txt
+                first_summary = series_cards.first.locator(".series-clean-summary").inner_text()
+                assert "·" in first_summary and ("שיעור" in first_summary)
                 assert sum(int(x) for x in series_cards.evaluate_all("els => els.map(e => e.dataset.lessonCount || '0')")) == track_count
                 while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
                     page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
@@ -556,30 +555,36 @@ try:
         assert page.locator("#browseStepTitle").inner_text().strip() == "לפי פרקים"
         assert page.locator("#browseViewMenuPanel [data-bmode='toc']").get_attribute("aria-pressed") == "true"
 
-        # Clicking the folder inside the joined "source / folder" bar navigates directly to that full series page in the site.
+        # Expanding Details reveals parent-series context ("מתוך סדרת השיעורים על...") + Source button and jumps to the full series.
         page.goto(f"{url}?{urlencode(dict(tanya, v='דף השער והקדמה'))}", wait_until="domcontentloaded")
-        origin_btn = page.locator("#browseStageContent .origin-folder-btn[data-action='open-origin-series']").first
-        origin_btn.wait_for(timeout=8000)
-        assert " — " not in origin_btn.inner_text()
-        heichal_prefix = page.locator("#browseStageContent .origin-path-chip .origin-root").filter(has_text="היכל מנחם").first
-        assert heichal_prefix.is_visible()
-        assert heichal_prefix.evaluate("el => getComputedStyle(el).cursor") == "default"
-        assert page.locator("#browseStageContent .series-card:has(.series-origin-row) .recording-provider").count() == 0
-        origin_btn.click()
+        while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
+        while page.locator("#browseStageContent [data-action='toggle-details'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-details'][aria-expanded='false']").first.click()
+        parent_btn = page.locator("#browseStageContent .details-parent-link[data-action='open-origin-series']").first
+        parent_btn.wait_for(timeout=8000)
+        assert "מתוך סדרת השיעורים על פרקים " in parent_btn.inner_text()
+        assert page.locator("#browseStageContent .details-source-btn").first.is_visible()
+        parent_btn.click()
         page.locator("#browseStageContent .series-track-row").nth(1).wait_for(timeout=8000)
         assert "tm=cycle" in page.url and "ts=" in page.url
 
-        # Samech Vov cards expose real folder hierarchies under non-clickable היכל מנחם / Google Drive roots.
+        # Samech Vov cards keep initial view minimal and reveal full parent maamarim range & source link on expand.
         sv_toc = dict(cat="ספרים", r='כ"ק אדמו"ר הרש"ב', b='המשך תרס"ו', bm="toc")
         page.goto(f"{url}?{urlencode(sv_toc)}", wait_until="domcontentloaded")
         hach_btn = page.locator("#browseStageContent [data-step-action]").filter(has_text="החודש").first
         hach_btn.wait_for(timeout=8000)
         hach_btn.click()
-        page.locator("#browseStageContent .origin-path-chip").first.wait_for(timeout=8000)
-        chips_txt = " | ".join(page.locator("#browseStageContent .origin-path-chip").all_inner_texts())
-        assert "היכל מנחם" in chips_txt and "החודש הזה - כי עמך מקור חיים" in chips_txt
-        assert "Google Drive" in chips_txt and "019-Hachodesh" in chips_txt and "(2)" in chips_txt
-        assert "019-024 Hachodesh [3]" in chips_txt
+        page.locator("#browseStageContent .series-clean-summary").first.wait_for(timeout=8000)
+        collapsed_hach = page.locator("#browseStageContent").inner_text()
+        assert "מתוך סדרת השיעורים" not in collapsed_hach and "לא ידוע" not in collapsed_hach
+        while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
+        while page.locator("#browseStageContent [data-action='toggle-details'][aria-expanded='false']").count() > 0:
+            page.locator("#browseStageContent [data-action='toggle-details'][aria-expanded='false']").first.click()
+        expanded_hach = page.locator("#browseStageContent").inner_text()
+        assert "מתוך סדרת השיעורים על מאמרים " in expanded_hach
+        assert page.locator("#browseStageContent .details-source-btn").count() >= 1
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
         # Explicit simanim in Igeret Hakodesh share one canonical heading across sources.
@@ -621,8 +626,10 @@ try:
         page.locator(".crumb-btn[data-crumb='book']").click()
         siman = json.dumps('סימן שצ"ט', ensure_ascii=False)
         page.locator(f"[data-step-action=pick-vol][data-step-val={siman}]").click()
-        assert 'סימנים שפ"ד–שצ"ט' in page.locator("#browseStageContent").inner_text()
         assert "סדרה הכוללת סימן זה" in page.locator("#browseStageContent").inner_text()
+        page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
+        assert 'סימנים שפ"ד–שצ"ט' in page.locator("#browseStageContent").inner_text()
+        assert 'מתוך סדרת השיעורים על סימנים שפ"ד - שצ"ט' in page.locator("#browseStageContent").inner_text()
 
         # Disjoint section coverage stays disjoint in Kuntres Inyana Shel Torat HaChasidut.
         kuntres = dict(cat="ספרים", r='כ"ק אדמו"ר', b="קונטרסים", bm="toc", v="קונטרס ענינה של תורת החסידות")
@@ -651,7 +658,7 @@ try:
         if hachodesh_card.locator("[data-action='toggle-series'][aria-expanded='false']").count() > 0:
             hachodesh_card.locator("[data-action='toggle-series']").click()
         assert "019-Hachodesh/(2)" in hachodesh_card.inner_text()
-        assert "סדרה · 2 שיעורים · A/B" in hachodesh_card.inner_text()
+        assert "2 שיעורים" in hachodesh_card.inner_text() and "A/B" in hachodesh_card.inner_text()
         assert "תוכן: תרס\"ו" not in page.locator("#browseStageContent").inner_text()
         assert hachodesh_card.locator(".series-track-row").first.locator(".play-chip-btn").count() == 2
 
@@ -659,7 +666,9 @@ try:
         page.goto(adam_url, wait_until="domcontentloaded")
         adam_card = page.locator("#browseStageContent .series-card").first
         adam_card.wait_for()
-        assert "2 הקלטות (A/B)" in adam_card.inner_text()
+        assert "1 שיעור" in adam_card.inner_text()
+        adam_card.locator("[data-action='toggle-details']").click()
+        assert "צדדי קלטת (A/B)" in adam_card.inner_text()
         assert adam_card.locator(".series-track-row").count() == 1
         assert adam_card.locator(".series-track-row .play-chip-btn").count() == 2
         sides = adam_card.locator(".series-track-row [data-action='play-audio']")
@@ -839,12 +848,15 @@ try:
         assert not [x for x in audit_items if "en" in (x.get("l") or [])], "Spoken shiur should not be tagged 'en'"
         chz_kitesa = by_id_chk.get("ha_47260")
         assert not chz_kitesa or 'תש"א' not in (chz_kitesa.get("y") or [])
-        # Standalone recordings without series/location/year never fall back to source name as their title
+        # Clean browse cards show #N + count · duration · lang initially and move origin/source into Details
         zh_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו', bm='toc', v='זאת חוקת'))}"
         page.goto(zh_url, wait_until="domcontentloaded")
         page.locator("#browseStageContent .series-card").first.wait_for()
-        zh_titles = [t.strip() for t in page.locator("#browseStageContent .series-title").all_inner_texts()]
-        assert zh_titles and all(t != "אוצר החסידות" for t in zh_titles), f"Unexpected source-only title: {zh_titles}"
+        zh_collapsed = page.locator("#browseStageContent").inner_text()
+        assert "אוצר החסידות" not in zh_collapsed and "Zos Chukas" not in zh_collapsed
+        assert "#1" in zh_collapsed and "1 שיעור · 26:37 · אידיש" in zh_collapsed
+        page.locator("#browseStageContent .series-card").first.locator(".series-toggle-btn").click()
+        assert "מקור: אוצר החסידות" in page.locator("#browseStageContent .series-card").first.locator(".series-details-panel").inner_text()
 
         sy_items = [x for x in audit_items if not x.get("dupOf") and x.get("sy")]
         loc_items = [x for x in audit_items if not x.get("dupOf") and x.get("loc")]

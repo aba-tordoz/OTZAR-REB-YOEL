@@ -233,13 +233,17 @@ body.at-home #browseStageContent { margin-top: 0; }
   gap: 12px;
   flex-wrap: wrap;
 }
-.series-card.is-collapsible .series-card-head {
+.series-card.is-collapsible .series-card-head,
+.series-card.has-details-toggle .series-card-head {
   cursor: pointer;
   align-items: center;
 }
 .series-card.is-collapsed .series-card-head {
   background: var(--bg-surface);
   border-bottom: none;
+}
+.series-card .series-card-head.playing-now {
+  background: var(--primary-soft);
 }
 .series-details-panel {
   padding: 9px 16px;
@@ -1261,10 +1265,11 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   .sidebar-mobile-footer button { width: 100%; }
   .section-header-row { gap: 12px; margin-bottom: 14px; padding-bottom: 12px; }
   .series-card-head,.series-track-row { padding: 12px; }
-  .series-meta-col,.track-main-info,.track-title-col { min-width: 0; }
+  .series-meta-col,.series-clean-main,.track-main-info,.track-title-col { min-width: 0; }
   .series-card-head,.series-track-row { align-items: flex-start; }
-  .series-meta-col { flex-basis: 100%; }
+  .series-meta-col,.series-clean-main { flex-basis: 100%; }
   .series-track-row > .track-main-info { flex-basis: 100%; }
+  .series-head-actions { width: 100%; justify-content: flex-start; }
   .track-actions { flex-wrap: wrap; width: 100%; }
   .track-actions .play-chip-btn,.track-actions summary,.bookmark-btn { min-height: 38px; display: inline-flex; align-items: center; }
   .track-actions summary { display: list-item; align-content: center; }
@@ -1535,17 +1540,121 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 28px;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 6px;
-  background: var(--bg-pill);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  font-weight: 700;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--dup-bg);
+  border: 1.5px solid var(--dup-border);
+  color: var(--dup-ink);
+  font-family: var(--font-serif);
+  font-size: 1.14rem;
+  font-weight: 800;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+}
+.series-clean-main {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  flex: 1;
+  min-width: 220px;
+}
+.series-clean-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.series-clean-summary {
+  display: block;
+  font-size: 0.99rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.series-clean-summary .summary-count {
+  font-weight: 700;
+  color: var(--text-main);
+}
+.series-clean-summary .summary-dur {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.series-clean-summary .summary-lang {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.series-clean-summary .summary-sep {
+  color: var(--text-light);
+  font-weight: 400;
+  margin-inline: 2px;
+  user-select: none;
+}
+.series-clean-notes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.series-details-panel.is-clean-details {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.details-origin-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.details-parent-link {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: start;
+  max-width: 100%;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.details-parent-link:hover,
+.details-parent-link:focus-visible {
+  background: color-mix(in srgb, var(--primary) 13%, var(--primary-soft));
+  border-color: var(--primary);
+}
+.series-details-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.details-source-btn {
+  text-decoration: none;
+  font-weight: 600;
+  color: var(--primary);
+}
+@media (max-width: 600px) {
+  .series-site-num {
+    min-width: 38px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 1.04rem;
+  }
+  .series-clean-main { gap: 10px; }
+  .series-clean-summary { font-size: 0.94rem; }
 }
 
 .direct-matches-panel {
