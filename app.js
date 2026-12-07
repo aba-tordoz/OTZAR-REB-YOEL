@@ -1504,7 +1504,14 @@
 
     _suppressUrlSync = true;
     try {
-      const rawBookParam = p.get("b");
+      const bookParam = p.get("b");
+      const oldVolume = p.get("v");
+      let rawBookParam = bookParam;
+      if (bookParam === "ספר השיחות ורשימות") {
+        rawBookParam = resolvedItem?.b || (oldVolume === "רשימות"
+          ? "רשימות"
+          : (oldVolume ? "ספר השיחות" : null));
+      }
       const reqBook = rawBookParam === 'המשך תרס"ו (ס"ו)'
         ? HEMSHECH_SAMECH_VOV
         : (rawBookParam === 'המשך תער"ב (ע"ב)' ? HEMSHECH_AYEN_BEIS : rawBookParam);
@@ -4644,12 +4651,12 @@
   }
 
   function printedSection(book, label, volume) {
-    if (book === "ספר השיחות ורשימות" && volume === "רשימות" && label) {
+    if (book === "רשימות" && volume === "רשימות" && label) {
       const booklet = /^(?:קונטרס רשימות — )?חוברת\s+([^\s]+)$/.exec(label);
       const number = booklet && bookUnitNumber(booklet[1]);
       if (number >= 1 && number <= 189) return `חוברת ${bookNumberLabel(number)}`;
     }
-    if (book === "ספר השיחות ורשימות" && volume === 'ספר השיחות תשמ"ט' && label === "נצבים") {
+    if (book === "ספר השיחות" && volume === 'ספר השיחות תשמ"ט' && label === "נצבים") {
       return "ש״פ נצו״י, כ״ג אלול";
     }
     if (book === "הדרנים") return hadranimAliases.get(label) || label;
@@ -4671,7 +4678,7 @@
     if (book === "קונטרסים" && volume === 'ספר השיחות תשנ"ב') {
       return seferHasichos5752.map(([title]) => title);
     }
-    if (book === "ספר השיחות ורשימות" && volume === "רשימות") {
+    if (book === "רשימות" && volume === "רשימות") {
       // Original booklet sequence, with the unnumbered insert after booklet 7.
       // https://he.chabad.org/library/article_cdo/aid/2988653
       // https://he.chabad.org/library/article_cdo/aid/6339756
@@ -4679,7 +4686,7 @@
       booklets.splice(7, 0, 'רשימת שמחת בית השואבה תרצ"ב');
       return booklets;
     }
-    if (book === "ספר השיחות ורשימות" && volume === 'ספר השיחות תשמ"ט') {
+    if (book === "ספר השיחות" && volume === 'ספר השיחות תשמ"ט') {
       return seferHasichos5749.map(([title]) => title);
     }
     if (book === "הדרנים") return volume ? hadranimContents.get(volume) || null : [...hadranimContents.keys()];
@@ -4789,7 +4796,7 @@
         if (!br.v) return "";
         const rows = br.b === "ליקוטי שיחות" ? sichosVolumeContents(br.v)
           : br.b === "ספרי המאמרים וקונטרסים" ? annualMaamarContents.get(br.v)
-          : br.b === "ספר השיחות ורשימות" && br.v === 'ספר השיחות תשמ"ט' ? seferHasichos5749
+          : br.b === "ספר השיחות" && br.v === 'ספר השיחות תשמ"ט' ? seferHasichos5749
           : br.b === "קונטרסים" && br.v === 'ספר השיחות תשנ"ב' ? seferHasichos5752
           : br.b === 'מאמרים (בלתי מוגה ותורת מנחם)' ? (br.v === maamarim5713Volume ? maamarim5713Contents : rebbeMaamarContents.get(br.v)) : null;
         const page = rows?.find(([title]) => title === label)?.[1];
@@ -5967,9 +5974,9 @@
         add("הדרנים", 'כ"ק אדמו"ר', vol, null, vol, "", "");
       }
     }
-    addPrintedRows("ספר השיחות ורשימות", 'כ"ק אדמו"ר', 'ספר השיחות תשמ"ט', seferHasichos5749);
-    for (const title of printedBookContents("ספר השיחות ורשימות", "רשימות")) {
-      add("ספר השיחות ורשימות", 'כ"ק אדמו"ר', "רשימות", title, title);
+    addPrintedRows("ספר השיחות", 'כ"ק אדמו"ר', 'ספר השיחות תשמ"ט', seferHasichos5749);
+    for (const title of printedBookContents("רשימות", "רשימות")) {
+      add("רשימות", 'כ"ק אדמו"ר', "רשימות", title, title);
     }
     addPrintedRows("קונטרסים", 'כ"ק אדמו"ר', 'ספר השיחות תשנ"ב', seferHasichos5752);
     const maamarimBook = "מאמרים (בלתי מוגה ותורת מנחם)";
