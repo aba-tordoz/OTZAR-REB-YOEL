@@ -1138,7 +1138,11 @@
     const clean = (paramStr || "").replace(/^[?#]+/, "");
     const base = window.location.href.split("#")[0].split("?")[0];
     if (!clean) return base;
-    return IS_FILE_PROTOCOL ? `${base}#${clean}` : `${base}?${clean}`;
+    if (IS_FILE_PROTOCOL) return `${base}#${clean}`;
+    if (window.location.protocol === "https:" && new URLSearchParams(clean).has("shiur")) {
+      return `${window.location.origin}/share?${clean}`;
+    }
+    return `${base}?${clean}`;
   }
 
   async function shareLink({ title, text, hash }) {
@@ -1283,10 +1287,14 @@
 
   function getSourceUrl(it) {
     if (!it) return "";
-    return validateMediaUrl(it.pg, "page")
-      || validateMediaUrl(SOURCES[it.src]?.url, "page")
-      || getDirectDownloadUrl(it)
-      || "";
+    const page = validateMediaUrl(it.pg, "page");
+    const teacherIndex = it.src === "otzer" && page.includes("/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/");
+    const audio = teacherIndex ? validateMediaUrl(it.au, "audio") : "";
+    return audio || page || getDirectDownloadUrl(it) || validateMediaUrl(SOURCES[it.src]?.url, "page");
+  }
+
+  function getSourceLinkLabel(item, url) {
+    return validateMediaUrl(item.au, "audio") === url ? "פתח שמע במקור" : "פתח בדף המקור";
   }
 
   function getPlayableAudioUrl(it) {
@@ -1386,9 +1394,10 @@
     const failedAuUrl = validateMediaUrl(it.au, "audio");
     // Only offer Download when there is a distinct validated media link (not the failed audio URL or page URL)
     const safeDlUrl = rawDlUrl && rawDlUrl !== srcUrl && rawDlUrl !== failedAuUrl ? rawDlUrl : "";
-    el.playerErrorMsg.textContent = customMsg || `הדפדפן לא הצליח לטעון את השמע ישירות מ-${srcName}. ניתן לפתוח ולהאזין בדף המקור:`;
+    el.playerErrorMsg.textContent = customMsg || `הדפדפן לא הצליח לטעון את השמע ישירות מ-${srcName}. אפשר לפתוח את ההקלטה במקור.`;
     if (el.playerErrorSourceLink) {
       el.playerErrorSourceLink.href = srcUrl || "#";
+      el.playerErrorSourceLink.textContent = `${getSourceLinkLabel(it, srcUrl)} ↗`;
       el.playerErrorSourceLink.classList.toggle("hidden", !srcUrl);
     }
     if (el.playerErrorDownloadLink) {
@@ -1559,7 +1568,14 @@
 
     _suppressUrlSync = true;
     try {
-      const rawBookParam = p.get("b");
+      const bookParam = p.get("b");
+      const oldVolume = p.get("v");
+      let rawBookParam = bookParam;
+      if (bookParam === "ספר השיחות ורשימות") {
+        rawBookParam = resolvedItem?.b || (oldVolume === "רשימות"
+          ? "רשימות"
+          : (oldVolume ? "ספר השיחות" : null));
+      }
       const reqBook = rawBookParam === 'המשך תרס"ו (ס"ו)'
         ? HEMSHECH_SAMECH_VOV
         : (rawBookParam === 'המשך תער"ב (ע"ב)' ? HEMSHECH_AYEN_BEIS : rawBookParam);
@@ -4699,12 +4715,12 @@
   }
 
   function printedSection(book, label, volume) {
-    if (book === "ספר השיחות ורשימות" && volume === "רשימות" && label) {
+    if (book === "רשימות" && volume === "רשימות" && label) {
       const booklet = /^(?:קונטרס רשימות — )?חוברת\s+([^\s]+)$/.exec(label);
       const number = booklet && bookUnitNumber(booklet[1]);
       if (number >= 1 && number <= 189) return `חוברת ${bookNumberLabel(number)}`;
     }
-    if (book === "ספר השיחות ורשימות" && volume === 'ספר השיחות תשמ"ט' && label === "נצבים") {
+    if (book === "ספר השיחות" && volume === 'ספר השיחות תשמ"ט' && label === "נצבים") {
       return "ש״פ נצו״י, כ״ג אלול";
     }
     if (book === "הדרנים") return hadranimAliases.get(label) || label;
@@ -4726,7 +4742,7 @@
     if (book === "קונטרסים" && volume === 'ספר השיחות תשנ"ב') {
       return seferHasichos5752.map(([title]) => title);
     }
-    if (book === "ספר השיחות ורשימות" && volume === "רשימות") {
+    if (book === "רשימות" && volume === "רשימות") {
       // Original booklet sequence, with the unnumbered insert after booklet 7.
       // https://he.chabad.org/library/article_cdo/aid/2988653
       // https://he.chabad.org/library/article_cdo/aid/6339756
@@ -4734,7 +4750,7 @@
       booklets.splice(7, 0, 'רשימת שמחת בית השואבה תרצ"ב');
       return booklets;
     }
-    if (book === "ספר השיחות ורשימות" && volume === 'ספר השיחות תשמ"ט') {
+    if (book === "ספר השיחות" && volume === 'ספר השיחות תשמ"ט') {
       return seferHasichos5749.map(([title]) => title);
     }
     if (book === "הדרנים") return volume ? hadranimContents.get(volume) || null : [...hadranimContents.keys()];
@@ -4844,7 +4860,7 @@
         if (!br.v) return "";
         const rows = br.b === "ליקוטי שיחות" ? sichosVolumeContents(br.v)
           : br.b === "ספרי המאמרים וקונטרסים" ? annualMaamarContents.get(br.v)
-          : br.b === "ספר השיחות ורשימות" && br.v === 'ספר השיחות תשמ"ט' ? seferHasichos5749
+          : br.b === "ספר השיחות" && br.v === 'ספר השיחות תשמ"ט' ? seferHasichos5749
           : br.b === "קונטרסים" && br.v === 'ספר השיחות תשנ"ב' ? seferHasichos5752
           : br.b === 'מאמרים (בלתי מוגה ותורת מנחם)' ? (br.v === maamarim5713Volume ? maamarim5713Contents : rebbeMaamarContents.get(br.v)) : null;
         const page = rows?.find(([title]) => title === label)?.[1];
@@ -4862,7 +4878,7 @@
         const entry = level.map.get(label);
         const exactLessons = entry?.lessonKeys.size || 0;
         const exactSeries = entry?.gids.size || 0;
-        const rangeSeries = entry?.rangeGids?.size || 0;
+        const rangeSeries = [...(entry?.rangeGids || [])].filter(gid => !entry.gids.has(gid)).length;
         const hasExact = exactLessons > 0;
         const hasRangeOnly = !hasExact && rangeSeries > 0;
         const isDisabled = !hasExact && !hasRangeOnly;
@@ -4877,7 +4893,7 @@
           foot = `${exactLessons} ${exactLessons === 1 ? "שיעור" : "שיעורים"}`;
         } else if (hasRangeOnly) {
           badge = `${rangeSeries} ${rangeSeries === 1 ? "סדרה בטווח" : "סדרות בטווח"}`;
-          foot = "סדרה הכוללת סימן זה";
+          foot = "ללא שיוך מדויק לסימן";
         }
         return {
           action: br.v ? "pick-sec" : "pick-vol",
@@ -4919,20 +4935,28 @@
     // Scope playback to the visible lessons while keeping each recording's original ID and order.
     const scope = JSON.stringify(["toc", br.b, br.v, br.sec]);
     const exactGroups = buildTracksSeriesGroups(exactTracks, scope);
+    const extraBySource = new Map();
     const rangeGroups = buildTracksSeriesGroups(rangeOnlyTracks, scope + ":range").map(g => ({
       ...g,
       rangeOnly: true,
       rangeLabel: g.first?.v || "",
     }));
-    const groups = [...exactGroups, ...rangeGroups];
+    const exactBySource = new Map(exactGroups.map(group => [group.origGid, group]));
+    const rangeOnlyGroups = rangeGroups.filter(group => {
+      const exactGroup = exactBySource.get(group.origGid);
+      if (!exactGroup) return true;
+      extraBySource.set(exactGroup.gid, group);
+      return false;
+    });
+    const groups = [...exactGroups, ...rangeOnlyGroups];
     el.browseStepTitle.textContent = selectedSection || br.v;
     const lessonTotal = countLogicalLessons(exactTracks);
     const seriesLabel = exactGroups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים";
     const tracksLabel = lessonTotal === 1 ? "שיעור" : "שיעורים";
-    if (exactGroups.length && rangeGroups.length) {
-      el.browseStepSub.textContent = `${exactGroups.length} ${seriesLabel} (${lessonTotal} ${tracksLabel}${exactTracks.length > lessonTotal ? `, ${exactTracks.length} הקלטות` : ""}) · + ${rangeGroups.length} ${rangeGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
-    } else if (!exactGroups.length && rangeGroups.length) {
-      el.browseStepSub.textContent = `${rangeGroups.length} ${rangeGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
+    if (exactGroups.length && rangeOnlyGroups.length) {
+      el.browseStepSub.textContent = `${exactGroups.length} ${seriesLabel} (${lessonTotal} ${tracksLabel}${exactTracks.length > lessonTotal ? `, ${exactTracks.length} הקלטות` : ""}) · + ${rangeOnlyGroups.length} ${rangeOnlyGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
+    } else if (!exactGroups.length && rangeOnlyGroups.length) {
+      el.browseStepSub.textContent = `${rangeOnlyGroups.length} ${rangeOnlyGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
     } else {
       el.browseStepSub.textContent = `${exactGroups.length} ${seriesLabel} (${lessonTotal} ${tracksLabel}${exactTracks.length > lessonTotal ? `, ${exactTracks.length} הקלטות` : ""})`;
     }
@@ -4947,7 +4971,7 @@
         </div>`;
       return;
     }
-    renderSeriesList(el.browseStageContent, groups, { openAll: isTanya || exactGroups.length <= 12, hidePath: true, showRange: br.b === HEMSHECH_AYEN_BEIS });
+    renderSeriesList(el.browseStageContent, groups, { openAll: isTanya || exactGroups.length <= 12, hidePath: true, showRange: br.b === HEMSHECH_AYEN_BEIS, extraBySource });
   }
 
   function renderBookModeTools(showFilter, placeholder) {
@@ -5004,6 +5028,8 @@
     }
     const summaryMatch = title.match(/(סיכום על [^–—\-|()]{3,45})/);
     if (summaryMatch) return summaryMatch[1].trim().replace(/'/g, "׳");
+    const combinedSummary = sub.match(/^(לק[וו]?טי שיחות .+? וסיכום על יום\s*כיפור)(?:\s+שנת\s|$)/s);
+    if (combinedSummary) return combinedSummary[1].replace(/\s+/g, " ").trim();
     const subSummaryMatch = sub.match(/ו?(סיכום על [^–—\-|()]{3,45}?)(?:\s+שנת\s+ת|\s*$)/);
     if (subSummaryMatch) {
       return subSummaryMatch[1].trim().replace(/יוםכיפור/g, "יום כיפור").replace(/'/g, "׳");
@@ -5360,7 +5386,8 @@
       const hasPairs = units.length < tracks.length;
       const isMulti = units.length >= 2;
       const singlePair = units.length === 1 && units[0].type === "pair";
-      const isSingleFlat = !grp.rangeOnly && units.length === 1 && units[0].type === "single";
+      const extra = opts.extraBySource?.get(grp.gid);
+      const isSingleFlat = !extra && !grp.rangeOnly && units.length === 1 && units[0].type === "single";
       const isRangeOnly = !!grp.rangeOnly;
 
       const rawSeriesTitle = grp.customTitle || (isMulti ? (f.ser || f.sec || f.t) : (units[0]?.title || f.t));
@@ -5473,9 +5500,9 @@
       let playAllBtn = "";
       if (isRangeOnly) {
         if (hasValidAu) {
-          playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה (${units.length})</button>`;
+          playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ פתח הקלטות (${tracks.length})</button>`;
         } else if (hasDr || hasVi) {
-          playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה (${units.length})</button>`;
+          playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח הקלטות (${tracks.length})</button>`;
         }
       } else if (isMulti) {
         if (hasValidAu) {
@@ -5483,7 +5510,7 @@
         } else if (hasDr || hasVi) {
           playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה (${units.length})</button>`;
         } else if (hasRawAu && cardSrcUrl) {
-          playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`;
+          playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(f, cardSrcUrl)} ↗</a>`;
         }
       } else if (singlePair && hasValidAu) {
         playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ נגן ברצף (A ← B)</button>`;
@@ -5499,7 +5526,7 @@
       } else if (hasPd) {
         playAllBtn = `<button type="button" class="series-play-all-btn" data-action="open-pdf" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">פתיחת הספר</button>`;
       } else if (hasRawAu && cardSrcUrl) {
-        playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`;
+        playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(f, cardSrcUrl)} ↗</a>`;
       }
 
       const countBadge = isRangeOnly
@@ -5541,6 +5568,7 @@
       const detailsPanel = (contextualBrowse && isCardOpen) ? `
         <div class="series-details-panel">
           <div class="series-details-meta">
+            ${rawStable.originLink?.folderSegs?.length > 1 ? `<span class="badge"><bdi dir="auto">${escHtml(rawStable.originLink.folderSegs.join(" / "))}</bdi></span>` : ""}
             ${rawSeriesTitle && rawSeriesTitle !== displayedHeading ? `<span class="badge">כותרת מקורית: ${escHtml(rawSeriesTitle)}</span>` : ""}
             ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== rawSeriesTitle ? `<span class="badge">${escHtml(f.ser)}</span>` : ""}
             ${missingSyBadge}
@@ -5552,6 +5580,18 @@
           ${collapsibleCard ? `<div class="series-details-tools"><button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(f.id)}">שתף</button></div>` : ""}
         </div>
       ` : "";
+
+      let extraPanel = "";
+      if (extra) {
+        GROUPS_MAP.set(extra.gid, extra.tracks);
+        const extraUnits = groupTracksIntoLessons(extra.tracks);
+        extraPanel = `<details class="series-details-panel">
+          <summary>${extra.tracks.length} הקלטות נוספות בסדרה ללא שיוך לסימן</summary>
+          <div class="series-tracks-list">
+            ${extraUnits.map((unit, index) => renderLessonUnitRow(unit, index + 1, extra.gid)).join("")}
+          </div>
+        </details>`;
+      }
 
       return `
         <article class="series-card ${collapsibleCard ? "is-collapsible" : ""} ${isRangeOnly ? "is-range-series" : ""} ${isCardOpen ? "is-expanded" : "is-collapsed"}" data-gid="${escHtml(grp.gid)}" data-lesson-count="${isRangeOnly ? 0 : units.length}"${isRangeOnly ? ' data-range-only="true"' : ""}>
@@ -5569,6 +5609,7 @@
           </div>
 
           ${detailsPanel}
+          ${extraPanel}
 
           ${isCardOpen ? `
             <div class="series-tracks-list">
@@ -5623,7 +5664,7 @@
     if (!btns.length && it.au) {
       const srcUrl = getSourceUrl(it);
       if (srcUrl) {
-        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`);
+        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
       }
     }
     return btns;
@@ -5667,7 +5708,7 @@
       if (validAu) acts.push(`<button type="button" class="play-chip-btn" data-action="play-dup" data-dup-id="${escHtml(d.id)}">▶ האזן לכפילות</button>`);
       else if (d.dr) acts.push(`<button type="button" class="play-chip-btn" data-action="modal-dup" data-mode="drive" data-dup-id="${escHtml(d.id)}">Drive</button>`);
       if (d.vi) acts.push(`<button type="button" class="play-chip-btn gold" data-action="modal-dup" data-mode="video" data-dup-id="${escHtml(d.id)}">וידאו</button>`);
-      if (!acts.length && srcUrl) acts.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`);
+      if (!acts.length && srcUrl) acts.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(d, srcUrl)} ↗</a>`);
       else if (srcUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
       if (dlUrl) acts.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
       acts.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(d.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
@@ -5812,7 +5853,7 @@
       if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}">וידאו</button>`);
       if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">פתיחת הספר</button>`);
       if (!btns.length && it.au && srcUrl) {
-        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">פתח בדף המקור ↗</a>`);
+        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
       }
       if (dupBtn) btns.push(dupBtn);
       const links = [];
@@ -5855,32 +5896,94 @@
   // VIEW 2: Search & Faceted Catalog (with Series Grouping)
   // =========================================================================
   let _catalogStreamActive = false;
-  function startCatalogChunksStream() {
-    if (allDataChunksLoaded()) {
-      el.catalogLoadingBar?.classList.add("hidden");
-      return;
+  let catalogLoadFailed = false;
+  let focusedSearchQuery = "";
+
+  function numberedSearchReference(query) {
+    return /^(.+?) (פרק#(\d+)#|(סימן|סעיף) ([א-ת]+|\d+))$/.exec(query);
+  }
+
+  function searchBookMatches(book, bookQuery) {
+    const normalized = catalogSearchText(book, true);
+    return bookQuery === normalized || bookQuery === normalized.replace(/^המשך /, "")
+      || (bookQuery === "תניא" && normalized.startsWith("תניא "));
+  }
+
+  function printedTitleMatches(query) {
+    if (query.length < 3) return [];
+    return getPrintedSearchEntries().filter(entry => entry.normClean === query || entry.normTitle === query);
+  }
+
+  function focusedSearchChunks(query) {
+    const normalized = catalogSearchText(query, true);
+    const reference = numberedSearchReference(normalized);
+    const titles = reference ? [] : printedTitleMatches(normalized);
+    if (!reference && !titles.length) return null;
+    const chunks = new Set();
+    for (const row of STAGE_ROLLUPS) {
+      if (row.cat !== "ספרים") continue;
+      const matchingBook = reference ? searchBookMatches(row.b, reference[1])
+        : titles.some(entry => entry.book === row.b && (!entry.r || entry.r === row.r));
+      if (matchingBook) for (const cid of row.chunks || []) chunks.add(cid);
     }
-    if (_catalogStreamActive) return;
-    _catalogStreamActive = true;
+    if (!chunks.size) return null;
+    return [...chunks].filter(cid => !_loadedChunks.has(cid));
+  }
+
+  function isFocusedSearch() {
+    return !!focusedSearchQuery && focusedSearchQuery === state.filters.q;
+  }
+
+  function renderCatalogLoadStatus() {
+    const complete = allDataChunksLoaded();
+    const focused = isFocusedSearch();
     const total = ALL_DATA_CHUNKS.length;
-    const loadedNow = ALL_DATA_CHUNKS.filter((c) => _loadedChunks.has(c)).length;
-    el.catalogLoadingBar?.classList.remove("hidden");
-    if (el.catalogLoadingText) {
-      el.catalogLoadingText.textContent = `טוען את כל מאגר החיפוש (${loadedNow} מתוך ${total})...`;
-    }
-    ensureAllChunks((done, tot) => {
-      if (el.catalogLoadingText) {
-        el.catalogLoadingText.textContent = `טוען את כל מאגר החיפוש (${done} מתוך ${tot})...`;
+    const loaded = ALL_DATA_CHUNKS.filter(cid => _loadedChunks.has(cid)).length;
+    el.catalogLoadingBar.classList.toggle("hidden", complete || focused);
+    el.catalogLoadingBar.querySelector(".loading-spinner").classList.toggle("hidden", catalogLoadFailed);
+    $("catalogRetryBtn").classList.toggle("hidden", !catalogLoadFailed || complete || focused);
+    $("catalogExpandSearchBtn").classList.toggle("hidden", !focused || complete);
+    el.catalogLoadingText.textContent = catalogLoadFailed
+      ? `תוצאות חלקיות · נטענו ${loaded} מתוך ${total} חלקי המאגר`
+      : `טוען את מאגר החיפוש (${loaded} מתוך ${total})...`;
+  }
+
+  async function startCatalogChunksStream(full = false) {
+    if (_catalogStreamActive || allDataChunksLoaded() || (!full && isFocusedSearch())) return;
+    _catalogStreamActive = true;
+    catalogLoadFailed = false;
+    focusedSearchQuery = "";
+    $("catalogAnnouncement").textContent = "טוען תוצאות חיפוש";
+    renderCatalogLoadStatus();
+    const refresh = () => {
+      if (state.view === "catalog") applyCatalogFilters(false, "none");
+    };
+    try {
+      const query = state.filters.q;
+      const chunks = full ? null : focusedSearchChunks(query);
+      if (chunks) {
+        const loaded = await Promise.allSettled(chunks.map(loadChunk));
+        refresh();
+        if (query === state.filters.q && loaded.every(result => result.status === "fulfilled")
+            && state.directPrintedMatches?.length) {
+          focusedSearchQuery = query;
+          return;
+        }
       }
-      if (state.view === "catalog") applyCatalogFilters(false, "none");
-    }).then(() => {
+      await ensureAllChunks(refresh);
+    } catch (error) {
+      console.warn("Catalog loading failed", error);
+    } finally {
       _catalogStreamActive = false;
-      el.catalogLoadingBar?.classList.add("hidden");
-      if (state.view === "catalog") applyCatalogFilters(false, "none");
-    }).catch(() => {
-      _catalogStreamActive = false;
-      el.catalogLoadingBar?.classList.add("hidden");
-    });
+      catalogLoadFailed = !allDataChunksLoaded() && !isFocusedSearch();
+      refresh();
+      if (state.view === "catalog") {
+        $("catalogAnnouncement").textContent = catalogLoadFailed
+          ? "תוצאות חלקיות. אפשר לנסות שוב."
+          : isFocusedSearch() ? "נמצאה התאמה בספר. אפשר להרחיב את החיפוש לכל המאגר."
+          : el.resultsSummary.textContent;
+      }
+    }
   }
 
   let _printedSearchEntries = null;
@@ -5951,9 +6054,9 @@
         add("הדרנים", 'כ"ק אדמו"ר', vol, null, vol, "", "");
       }
     }
-    addPrintedRows("ספר השיחות ורשימות", 'כ"ק אדמו"ר', 'ספר השיחות תשמ"ט', seferHasichos5749);
-    for (const title of printedBookContents("ספר השיחות ורשימות", "רשימות")) {
-      add("ספר השיחות ורשימות", 'כ"ק אדמו"ר', "רשימות", title, title);
+    addPrintedRows("ספר השיחות", 'כ"ק אדמו"ר', 'ספר השיחות תשמ"ט', seferHasichos5749);
+    for (const title of printedBookContents("רשימות", "רשימות")) {
+      add("רשימות", 'כ"ק אדמו"ר', "רשימות", title, title);
     }
     addPrintedRows("קונטרסים", 'כ"ק אדמו"ר', 'ספר השיחות תשנ"ב', seferHasichos5752);
     const maamarimBook = "מאמרים (בלתי מוגה ותורת מנחם)";
@@ -5965,11 +6068,33 @@
     return out;
   }
 
+  function numberedPrintedSearchEntries(query, items) {
+    const match = numberedSearchReference(query);
+    if (!match) return [];
+    const [, bookQuery, , chapter, unit, number] = match;
+    const unitNumber = chapter ? Number(chapter) : bookUnitNumber(number);
+    if (!unitNumber || unitNumber > 999) return [];
+    const label = `${unit || "פרק"} ${bookNumberLabel(unitNumber)}`;
+    const output = new Map();
+    for (const item of items) {
+      if (item.cat !== "ספרים") continue;
+      if (!searchBookMatches(item.b, bookQuery)) continue;
+      for (const volume of catalogExactVolumes(item)) {
+        const section = unit === "סעיף" && bookSections(item, volume).includes(label) ? label : null;
+        if (volume !== label && !section) continue;
+        const key = JSON.stringify([item.b, item.r, volume, section]);
+        if (!output.has(key)) output.set(key, {
+          book: item.b, r: item.r, v: volume, sec: section, displayTitle: label, normTitle: query,
+        });
+      }
+    }
+    return [...output.values()];
+  }
+
   function findExactPrintedMatches(qNorm, f, facetItems) {
     if (!qNorm || qNorm.length < 3) return [];
-    const candidates = getPrintedSearchEntries().filter(
-      (e) => e.normClean === qNorm || e.normTitle === qNorm
-    );
+    const candidates = printedTitleMatches(qNorm);
+    candidates.push(...numberedPrintedSearchEntries(qNorm, facetItems));
     if (!candidates.length) return [];
     const results = [];
     const seenKeys = new Set();
@@ -5996,7 +6121,10 @@
         });
       }
     }
+    const tanyaReference = qNorm.startsWith("תניא פרק#");
+    const isLikuteiAmarim = match => match.book === "תניא — לקוטי אמרים";
     return results.sort((a, b) => Number(b.normTitle === qNorm) - Number(a.normTitle === qNorm)
+      || (tanyaReference ? Number(isLikuteiAmarim(b)) - Number(isLikuteiAmarim(a)) : 0)
       || b.lessonCount - a.lessonCount || a.book.localeCompare(b.book, "he"));
   }
 
@@ -6017,9 +6145,10 @@
       <div class="direct-matches-list">
         ${matches.map((m, idx) => {
           const metaParts = [m.r, m.book, m.sec ? m.v : "", m.year && !(m.v || "").includes(m.year) ? m.year : "", m.page].filter(Boolean);
+          const lessonLabel = m.lessonCount === 1 ? "1 שיעור" : `${m.lessonCount.toLocaleString("he-IL")} שיעורים`;
           const countLbl = m.recordingCount > m.lessonCount
-            ? `${m.lessonCount.toLocaleString("he-IL")} שיעורים (${m.recordingCount.toLocaleString("he-IL")} הקלטות)`
-            : `${m.lessonCount.toLocaleString("he-IL")} שיעורים`;
+            ? `${lessonLabel} (${m.recordingCount.toLocaleString("he-IL")} הקלטות)`
+            : lessonLabel;
           return `
             <button type="button" class="direct-match-btn" data-direct-route="${idx}">
               <span class="direct-match-main">
@@ -6364,17 +6493,7 @@
     renderSidebarFacets();
     renderActiveChips();
 
-    if (!allDataChunksLoaded()) {
-      el.catalogLoadingBar?.classList.remove("hidden");
-      el.emptyState.classList.add("hidden");
-      el.catalogDirectMatches?.classList.add("hidden");
-      el.resultsList.innerHTML = "";
-      el.paginationBar.innerHTML = "";
-      el.resultsSummary.textContent = "טוען תוצאות חיפוש...";
-      el.mobileResultsCount.textContent = "טוען...";
-      if (el.mobileDrawerDoneBtn) el.mobileDrawerDoneBtn.textContent = "טוען תוצאות...";
-      return;
-    }
+    renderCatalogLoadStatus();
 
     const listSource = state.catalogMode === "series" ? state.groupedSeries : state.filtered;
     const totalItems = state.filtered.length;
@@ -6389,12 +6508,13 @@
 
     if (totalItems === 0) {
       const directCount = state.directPrintedMatches?.length || 0;
-      const directSummary = directCount ? `${directCount.toLocaleString("he-IL")} ערכים בספרים` : "0 תוצאות";
+      const directSummary = directCount ? `${directCount.toLocaleString("he-IL")} ערכים בספרים`
+        : allDataChunksLoaded() ? "0 תוצאות" : (catalogLoadFailed || isFocusedSearch()) ? "אין תוצאות בחלק שנטען" : "טוען תוצאות חיפוש...";
       el.resultsSummary.textContent = directSummary;
       el.mobileResultsCount.textContent = directSummary;
       if (el.mobileDrawerDoneBtn) el.mobileDrawerDoneBtn.textContent = directCount ? `הצג ${directSummary}` : "אין תוצאות — חזרה ✕";
       el.resultsList.innerHTML = "";
-      el.emptyState.classList.toggle("hidden", directCount > 0);
+      el.emptyState.classList.toggle("hidden", directCount > 0 || !allDataChunksLoaded());
       el.paginationBar.innerHTML = "";
       return;
     }
@@ -6504,8 +6624,7 @@
     el.resumeBanner.classList.remove("hidden");
     el.resumeBanner.innerHTML = `
       <div>
-        <strong>${time ? "להמשך ההאזנה" : "נפתח לאחרונה"}</strong>
-        <span>${escHtml(formatCatalogHeadline(last))}${time ? " · " + formatTime(time) : ""}</span>
+        <span>${escHtml(formatCatalogHeadline(last))}</span>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button type="button" class="btn-primary btn-sm" id="resumePlayBtn">${time ? `המשך מ־${formatTime(time)}` : "פתח שוב"}</button>
@@ -6629,7 +6748,7 @@
         el.nativeAudio.load();
       } catch {}
       el.playerPlayPauseBtn.textContent = "▶";
-      showAudioError(it, `כתובת השמע של פריט זה אינה זמינה להפעלה ישירה בדפדפן. ניתן לפתוח ולהאזין בדף המקור:`);
+      showAudioError(it, `כתובת השמע של פריט זה אינה זמינה להפעלה ישירה בדפדפן. אפשר לפתוח את ההקלטה במקור.`);
       return;
     }
 
@@ -6648,7 +6767,7 @@
         el.nativeAudio.removeAttribute("src");
       } catch {}
       el.playerPlayPauseBtn.textContent = "▶";
-      showAudioError(it, `כתובת השמע אינה תקינה להפעלה ישירה. ניתן לפתוח ולהאזין בדף המקור:`);
+      showAudioError(it, `כתובת השמע אינה תקינה להפעלה ישירה. אפשר לפתוח את ההקלטה במקור.`);
       return;
     }
     el.nativeAudio.playbackRate = state.speeds[state.speedIdx];
@@ -7106,6 +7225,12 @@
 
     // Global Search -> switches cleanly to Catalog (Grouped Series view!) and streams chunks
     let searchTimer = null;
+    for (const id of ["catalogRetryBtn", "catalogExpandSearchBtn"]) {
+      $(id).addEventListener("click", () => {
+        el.resultsSummary.focus({ preventScroll: true });
+        startCatalogChunksStream(true);
+      });
+    }
     el.searchInput.addEventListener("input", () => {
       const val = el.searchInput.value.trim();
       el.clearSearchBtn.classList.toggle("hidden", !val);
@@ -7138,7 +7263,10 @@
       el.searchInput.value = "";
       el.clearSearchBtn.classList.add("hidden");
       state.filters.q = "";
-      if (state.view === "catalog") applyCatalogFilters(true, "push");
+      if (state.view === "catalog") {
+        applyCatalogFilters(true, "push");
+        startCatalogChunksStream();
+      }
       el.searchInput.focus();
     });
     document.addEventListener("keydown", (e) => {
@@ -7311,6 +7439,7 @@
         const browseFocusNode = el.breadcrumbBar && !el.breadcrumbBar.classList.contains("hidden")
           ? el.breadcrumbBar
           : el.browseStepTitle;
+        el.browseStepTitle.focus({ preventScroll: true });
         scrollToRelevantContent(browseFocusNode);
         return;
       }
@@ -7357,6 +7486,7 @@
       el.clearSearchBtn.classList.add("hidden");
       el.sortSelect.value = "default";
       applyCatalogFilters(true, "push");
+      startCatalogChunksStream();
     };
     el.clearAllFiltersBtn.addEventListener("click", resetCatalogAll);
     el.emptyResetBtn.addEventListener("click", resetCatalogAll);
@@ -7379,6 +7509,7 @@
       else if (k === "showDuplicates") { state.filters.showDuplicates = false; if (el.showDuplicatesCheck) el.showDuplicatesCheck.checked = false; }
       else state.filters[k] = "all";
       applyCatalogFilters(true, "push");
+      if (k === "q") startCatalogChunksStream();
     });
 
     document.querySelectorAll(".vm-btn").forEach((btn) => btn.addEventListener("click", () => {
@@ -7416,6 +7547,7 @@
       });
       syncBrowseFilterPills();
       switchView("browse");
+      el.browseStepTitle.focus({ preventScroll: true });
       scrollToRelevantContent(el.breadcrumbBar || el.browseStepTitle);
     });
 

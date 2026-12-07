@@ -41,7 +41,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=29d20b5bce" />
+  <link rel="stylesheet" href="styles.css?v=a460fa2470" />
   <!-- Vercel Web Analytics -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -181,7 +181,7 @@
         <div class="step-head-row" id="browseStepHeader">
           <div class="step-head-titles">
             <span class="step-kicker" id="browseStepKicker">שלב 1</span>
-            <h2 class="step-title" id="browseStepTitle">בחר מדור לימוד</h2>
+            <h2 class="step-title" id="browseStepTitle" tabindex="-1">בחר מדור לימוד</h2>
             <p class="step-subtitle" id="browseStepSub">בחר קטגוריה וצעד אחר צעד עד לסדרת השיעורים</p>
           </div>
           <div class="step-tools-wrap">
@@ -305,7 +305,7 @@
             <div id="activeChipsBar" class="active-chips-bar hidden"></div>
 
             <div class="results-toolbar">
-              <div class="results-summary" id="resultsSummary">טוען שיעורים...</div>
+              <div class="results-summary" id="resultsSummary" tabindex="-1">טוען שיעורים...</div>
               <div class="toolbar-controls">
                 <div class="view-mode-switch" role="group" aria-label="תצוגת תוצאות">
                   <button type="button" class="vm-btn active" aria-pressed="true" data-mode="series">סדרות</button>
@@ -324,10 +324,13 @@
               </div>
             </div>
 
-            <div id="catalogLoadingBar" class="chunk-loading-inline hidden" role="status" aria-live="polite">
+            <div id="catalogLoadingBar" class="chunk-loading-inline hidden">
               <span class="loading-spinner sm"></span>
               <span id="catalogLoadingText">טוען שיעורים...</span>
             </div>
+            <div id="catalogAnnouncement" class="visually-hidden" role="status" aria-atomic="true"></div>
+            <button type="button" id="catalogRetryBtn" class="btn-outline hidden">נסה שוב</button>
+            <button type="button" id="catalogExpandSearchBtn" class="btn-outline hidden">חפש גם בכל המאגר</button>
             <div id="catalogDirectMatches" class="direct-matches-panel hidden" aria-label="ערכים מדויקים בספרים"></div>
             <div id="resultsList" class="results-flow"></div>
             <div id="emptyState" class="empty-state hidden">
@@ -510,9 +513,9 @@
 
   <div id="appToast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=29d20b5bce"></script>
-  <script src="data/boot.js?v=29d20b5bce"></script>
-  <script src="app.js?v=29d20b5bce"></script>
+  <script src="config.js?v=a460fa2470"></script>
+  <script src="data/boot.js?v=a460fa2470"></script>
+  <script src="app.js?v=a460fa2470"></script>
   <script>
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
       window.addEventListener("load", () => {

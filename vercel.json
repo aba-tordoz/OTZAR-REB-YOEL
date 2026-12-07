@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "trailingSlash": false,
+  "functions": {
+    "api/share.js": { "includeFiles": "{index.html,data/id_map.js,data/chunks/*.js}" }
+  },
+  "rewrites": [
+    { "source": "/share", "destination": "/api/share" }
+  ],
   "headers": [
     {
       "source": "/",

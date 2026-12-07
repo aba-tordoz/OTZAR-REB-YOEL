@@ -283,17 +283,28 @@ try:
         uncovered_hadran = page.locator("#bookContentsGrid button").filter(has_text='הדרן על מסכתות בני"ך')
         assert uncovered_hadran.is_disabled() and not uncovered_hadran.is_visible()
 
-        sichos_5749 = dict(hadranim, b="ספר השיחות ורשימות", v='ספר השיחות תשמ"ט')
+        sichos_5749 = dict(hadranim, b="ספר השיחות", v='ספר השיחות תשמ"ט')
         page.goto(f"{url}?{urlencode(sichos_5749)}", wait_until="domcontentloaded")
         nitzavim = page.locator("#bookContentsGrid button").filter(has_text="ש״פ נצו״י, כ״ג אלול")
         nitzavim.wait_for(timeout=8000)
-        assert nitzavim.is_enabled() and "עמ׳ 703" in nitzavim.inner_text() and "1 סדרה" in nitzavim.inner_text()
+        assert nitzavim.is_enabled() and "עמ׳ 703" in nitzavim.inner_text() and "2 סדרות" in nitzavim.inner_text()
         beracha = page.locator("#bookContentsGrid button").filter(has_text="ברכה, ערב ראש השנה")
         assert beracha.is_disabled() and not beracha.is_visible()
 
-        reshimot = dict(sichos_5749, v="רשימות")
+        hagadol = page.locator("#bookContentsGrid button").filter(has_text="שבת הגדול, ערב י״א ניסן")
+        assert hagadol.is_enabled() and "עמ׳ 384" in hagadol.inner_text()
+        hagadol.click()
+        assert page.locator("#browseStageContent [data-id='oz_8384']").count()
+        page.goto(f"{url}?{urlencode(sichos_5749)}", wait_until="domcontentloaded")
+        nitzavim.click()
+        assert page.locator("#browseStageContent [data-id='oz_8385']").count()
+
+        reshimot = dict(sichos_5749, b="רשימות", v="רשימות")
         page.goto(f"{url}?{urlencode(reshimot)}", wait_until="domcontentloaded")
         titles = page.locator("#bookContentsGrid .step-card-title")
+        titles.get_by_text("חוברת ג", exact=True).wait_for(timeout=8000)
+        legacy_reshimot = dict(reshimot, b="ספר השיחות ורשימות")
+        page.goto(f"{url}?{urlencode(legacy_reshimot)}", wait_until="domcontentloaded")
         titles.get_by_text("חוברת ג", exact=True).wait_for(timeout=8000)
         for title in ("חוברת ב", "חוברת ג", 'חוברת ל"ו'):
             card = titles.get_by_text(title, exact=True).locator("xpath=ancestor::button")
@@ -439,11 +450,13 @@ try:
         assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 25
         assert "(ס\"ו)" not in page.locator("#browseBreadcrumbs").inner_text()
 
-        # Melukat clean vols & By-Maamar check
-        page.locator(".crumb-btn[data-crumb='cat']").click()
-        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר']").click()
-        page.locator("[data-step-action='pick-book'][data-step-val='ספר המאמרים מלוקט']").click()
-        page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
+        # Open the printed Melukat index independently of preceding navigation.
+        melukat = dict(cat="ספרים", r='כ"ק אדמו"ר', b="ספר המאמרים מלוקט", bm="toc")
+        page.goto(f"{url}?{urlencode(melukat)}", wait_until="domcontentloaded")
+        page.wait_for_function(
+            """() => document.querySelectorAll("#bookContentsGrid [data-step-action='pick-vol']").length === 6""",
+            polling=200, timeout=25000,
+        )
         mlk_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
         assert mlk_vols == [f"מלוקט {letter}׳" for letter in "אבגדהו"]
         page.get_by_role("button", name="מלוקט א׳", exact=False).click()
@@ -598,7 +611,12 @@ try:
         siman49_card = page.locator(f"[data-step-action=pick-vol][data-step-val={siman49}]")
         assert "· 1 שיעור" in siman49_card.inner_text() and "2 בטווח" in siman49_card.inner_text()
         siman49_card.click()
-        assert page.locator("#browseStageContent .series-card.is-range-series").count() >= 1
+        range_cards = page.locator("#browseStageContent .series-card.is-range-series")
+        assert range_cards.count() == 2
+        assert page.locator("#browseStageContent .series-card").count() == 3
+        first_range = range_cards.first
+        first_range.locator("[data-action='toggle-series']").click()
+        assert first_range.locator(".series-track-row").count() == 2
         assert "סדרה הכוללת סימן זה" in page.locator("#browseStageContent").inner_text()
         page.locator(".crumb-btn[data-crumb='book']").click()
         siman = json.dumps('סימן שצ"ט', ensure_ascii=False)
@@ -644,6 +662,16 @@ try:
         assert "2 הקלטות (A/B)" in adam_card.inner_text()
         assert adam_card.locator(".series-track-row").count() == 1
         assert adam_card.locator(".series-track-row .play-chip-btn").count() == 2
+        sides = adam_card.locator(".series-track-row [data-action='play-audio']")
+        assert sides.count() == 2
+        first_id, next_id = sides.evaluate_all("buttons => buttons.map(button => button.dataset.id)")
+        sides.first.click()
+        assert parse_qs(urlsplit(page.url).query)["shiur"] == [first_id]
+        next_side = page.locator("#playerNextBtn")
+        assert "צד ב" in next_side.get_attribute("aria-label")
+        next_side.click()
+        assert parse_qs(urlsplit(page.url).query)["shiur"] == [next_id]
+        page.locator("#playerCloseBtn").click()
 
         # Duplicate unification UI check (unified by default, expandable drawer labeled כפילות + playable)
         dup_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תער\"ב (ע\"ב)', bm='vol', v='ועתה ישראל', sec='ועתה ישראל'))}"
@@ -839,6 +867,59 @@ try:
 
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))
+
+        # A cold exact reference loads its book first and leaves the full archive optional.
+        focused = browser.new_page(service_workers="block")
+        search_chunks = []
+        focused.on("request", lambda req: search_chunks.append(req.url) if "/data/chunks/" in req.url else None)
+        focused.goto(f"{url}?{urlencode(dict(view='catalog', q='תער״ב סימן מ״ט'))}", wait_until="domcontentloaded")
+        expand_search = focused.locator("#catalogExpandSearchBtn")
+        expand_search.wait_for(timeout=10000)
+        assert focused.locator(".direct-match-btn").count() == 1
+        assert len(search_chunks) == 1 and "/ayen_bet.js?" in search_chunks[0]
+        expand_search.click()
+        assert focused.locator("#resultsSummary").evaluate("node => document.activeElement === node")
+        focused.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
+        assert len(search_chunks) > 1
+        assert 'סימן מ"ט' in focused.locator(".direct-match-btn").first.inner_text()
+        focused.close()
+
+        # A cold exact title offers every indexed edition before loading the rest of the archive.
+        title_search = browser.new_page(service_workers="block")
+        title_chunks = []
+        title_search.on("request", lambda req: title_chunks.append(req.url) if "/data/chunks/" in req.url else None)
+        title_search.goto(f"{url}?{urlencode(dict(view='catalog', q='כי עמך מקור חיים'))}", wait_until="domcontentloaded")
+        title_search.locator("#catalogExpandSearchBtn").wait_for(timeout=10000)
+        assert title_search.locator(".direct-match-btn").count() == 2
+        assert 2 <= len(title_chunks) < 6
+        assert any("/samech_vov.js?" in chunk for chunk in title_chunks)
+        assert any("/rayatz.js?" in chunk for chunk in title_chunks)
+        title_search.close()
+
+        # Search remains useful when one file fails, and retries without clearing the query.
+        recovery = browser.new_page(service_workers="block")
+        missing_chunk = "**/data/chunks/samech_vov.js*"
+        recovery.route(missing_chunk, lambda route: route.abort())
+        recovery.goto(f"{url}?{urlencode(dict(view='catalog', q='כי עמך מקור חיים'))}", wait_until="domcontentloaded")
+        retry = recovery.locator("#catalogRetryBtn")
+        retry.wait_for(timeout=20000)
+        direct_matches = recovery.locator(".direct-match-btn")
+        assert "תוצאות חלקיות" in recovery.locator("#catalogLoadingText").inner_text()
+        assert "אפשר לנסות שוב" in recovery.locator("#catalogAnnouncement").text_content()
+        assert direct_matches.count() == 1
+        recovery.unroute(missing_chunk)
+        retry.click()
+        recovery.locator("#catalogLoadingBar").wait_for(state="hidden")
+        assert direct_matches.count() == 2
+        search = recovery.locator("#globalSearchInput")
+        for query in ('תער"ב סימן מ"ט', 'המשך תער״ב סימן מ״ט'):
+            search.fill(query)
+            search.press("Enter")
+            assert 'סימן מ"ט' in direct_matches.first.inner_text()
+            assert "1 שיעור" in direct_matches.first.inner_text()
+        direct_matches.first.click()
+        assert parse_qs(urlsplit(recovery.url).query)["v"] == ['סימן מ"ט']
+        recovery.close()
 
         browser.close()
 finally:
