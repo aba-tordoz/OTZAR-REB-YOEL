@@ -5269,6 +5269,14 @@
     return null;
   }
 
+  function formatSeriesOriginNoteText(note) {
+    if (!note) return "";
+    if (typeof note === "string") return note;
+    const segs = (note.folderSegs || []).join(" / ");
+    const head = [note.provider, segs].filter(Boolean).join(" / ");
+    return note.posLabel ? `${head} (${note.posLabel})` : head;
+  }
+
   function renderFolderSegmentsHtml(segs) {
     return (segs || []).map((seg, idx) =>
       `${idx > 0 ? '<span class="origin-seg-sep" aria-hidden="true">/</span>' : ""}<bdi class="origin-seg ${idx === segs.length - 1 ? "is-leaf" : "is-parent"}" dir="auto">${escHtml(seg)}</bdi>`
@@ -5676,17 +5684,15 @@
           ? `<div class="series-dir-units"><strong>${escHtml(e.dirNoun)} בסדרה (${e.unitLabels.length}):</strong> ${escHtml(e.unitLabels.slice(0, 10).join(" · "))}${e.unitLabels.length > 10 ? ` · ועוד ${e.unitLabels.length - 10}` : ""}</div>`
           : "";
         detailsHtml = `
-          <div class="series-details-panel is-clean-details">
-            ${unitsListHtml}
-            <div class="series-details-row">
-              ${metaBadges ? `<div class="series-details-meta">${metaBadges}</div>` : "<div></div>"}
+            <div class="series-details-panel is-clean-details is-dir-details">
+              ${unitsListHtml}
+              ${metaBadges ? `<div class="series-details-meta">${metaBadges}</div>` : ""}
               <div class="series-details-tools">
-                ${e.cardSrcUrl ? `<a class="btn-outline btn-sm details-source-btn" href="${escHtml(e.cardSrcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור">מקור: ${escHtml(e.srcName)} ↗</a>` : `<span class="badge">${escHtml(e.srcName)}</span>`}
+                ${e.cardSrcUrl ? `<a class="btn-outline btn-sm details-source-btn" href="${escHtml(e.cardSrcUrl)}" target="_blank" rel="noopener" title="${escHtml(`פתח דף מקור (${e.srcName})`)}">מקור: ${escHtml(e.srcShort || e.srcName)} ↗</a>` : `<span class="badge">${escHtml(e.srcShort || e.srcName)}</span>`}
                 <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(e.f0.id)}">שתף קישור</button>
                 ${reportLink(e.f0)}
               </div>
-            </div>
-          </div>`;
+            </div>`;
       }
 
       return `
@@ -5784,8 +5790,6 @@
       const locAlreadyShown = !f.loc
         || (!useCleanCards && (displayedHeading.includes(f.loc) || (f.loc === "שיעורי טלפון" && displayedHeading.includes("טלפון"))));
       const locBadge = !locAlreadyShown ? `<span class="badge badge-loc" title="ציבור / מקום אמירה">${escHtml(f.loc)}</span>` : "";
-      const missingSyBadge = !f.sy ? `<span class="badge badge-unknown" title="שנת אמירת השיעור אינה מצוינת במקור">שנת שיעור: לא ידוע</span>` : "";
-      const missingLocBadge = !f.loc ? `<span class="badge badge-unknown" title="ציבור או מקום אמירה אינם מצוינים במקור">ציבור/מקום: לא ידוע</span>` : "";
 
       const langTxt = getLangText(f);
       const cleanDurTxt = totalDur > 0 ? `${partialDur ? "לפחות " : ""}${formatTime(totalDur)}` : "";
@@ -5800,7 +5804,7 @@
       const cleanSummaryHtml = `<div class="series-clean-summary">${renderCleanSummaryHtml(cleanSummaryParts)}</div>`;
       const parentCtx = useCleanCards ? describeParentSeriesContext(f, units, grp) : null;
 
-      const buildCleanDetailsHtml = (itSingle = null, dlUrlSingle = "") => {
+      const buildCleanDetailsHtml = (itSingle = null, dlUrlSingle = "", hideSourceBtn = false) => {
         const folderSegs = extractSourceFolderTrail(f);
         const origFolderBtn = (!parentCtx && folderSegs.length)
           ? `<button type="button" class="badge badge-series badge-from-series is-clickable" data-action="open-origin-series" data-gid="${escHtml(grp.origGid || f.gid || f.id)}" data-id="${escHtml(f.id)}" title="לפתיחת כל השיעורים שבתיקייה זו באתר">${FOLDER_SVG_ICON}${srcShort ? `<bdi class="origin-badge-root" dir="auto">${escHtml(srcShort)}</bdi><span class="origin-seg-sep" aria-hidden="true">/</span>` : ""}<span class="origin-segs">${renderFolderSegmentsHtml(folderSegs)}</span> <span aria-hidden="true">←</span></button>`
@@ -5813,11 +5817,14 @@
           || folderSegs.some((seg) => seg === rawNorm || rawNorm === seg);
         const cleanTitleMeta = !isGenericOrShownRaw ? `<span class="badge">כותרת מקורית: ${escHtml(rawSeriesTitle)}</span>` : "";
         const serNorm = String(f.ser || "").replace(/^(?:Google\s+)?Drive:\s*/i, "").trim();
-        const showExtraSerBadge = !isMulti && f.ser && f.ser !== srcName && f.ser !== rawSeriesTitle
+        const showExtraSerBadge = !isMulti && f.ser && f.ser !== srcName && f.ser !== srcShort && f.ser !== rawSeriesTitle
           && !/^אוצר החסידות/.test(f.ser) && !folderSegs.some((seg) => serNorm.includes(seg));
-        const sourceBtnHtml = cardSrcUrl
-          ? `<a class="btn-outline btn-sm details-source-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור">מקור: ${escHtml(srcName)} ↗</a>`
-          : `<span class="badge">${escHtml(srcName)}</span>`;
+        const cleanSrcLbl = srcShort || srcName;
+        const sourceBtnHtml = hideSourceBtn
+          ? ""
+          : (cardSrcUrl
+            ? `<a class="btn-outline btn-sm details-source-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener" title="${escHtml(`פתח בדף המקור (${srcName})`)}">מקור: ${escHtml(cleanSrcLbl)} ↗</a>`
+            : `<span class="badge">${escHtml(cleanSrcLbl)}</span>`);
         const extraMetaItems = [
           origFolderBtn,
           hasPairs ? `<span class="badge">צדדי קלטת (A/B)</span>` : "",
@@ -5829,8 +5836,6 @@
           locBadge,
           showExtraSerBadge ? `<span class="badge">${escHtml(f.ser)}</span>` : "",
           cleanTitleMeta,
-          missingSyBadge,
-          missingLocBadge,
         ].filter(Boolean).join("");
         return `
           <div class="series-details-panel is-clean-details">
@@ -5841,14 +5846,12 @@
                 </button>
               </div>
             ` : ""}
-            <div class="series-details-row">
-              ${extraMetaItems ? `<div class="series-details-meta">${extraMetaItems}</div>` : "<div></div>"}
-              <div class="series-details-tools">
-                ${sourceBtnHtml}
-                ${dlUrlSingle ? `<a class="btn-ghost btn-sm" href="${escHtml(dlUrlSingle)}" target="_blank" rel="noopener">הורד</a>` : ""}
-                <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(itSingle ? itSingle.id : f.id)}">שתף קישור</button>
-                ${reportLink(itSingle || f)}
-              </div>
+            ${extraMetaItems ? `<div class="series-details-meta">${extraMetaItems}</div>` : ""}
+            <div class="series-details-tools">
+              ${sourceBtnHtml}
+              ${dlUrlSingle ? `<a class="btn-ghost btn-sm" href="${escHtml(dlUrlSingle)}" target="_blank" rel="noopener">הורד</a>` : ""}
+              <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(itSingle ? itSingle.id : f.id)}">שתף קישור</button>
+              ${reportLink(itSingle || f)}
             </div>
           </div>`;
       };
@@ -5872,6 +5875,7 @@
         const { btn: dupBtn, drawer: dupDrawer } = renderDuplicatesToggleAndDrawer(it.id, dups);
         const dupBadge = renderDuplicateBadge(it);
         const btns = buildTrackPlayButtons(it, grp.gid);
+        const btnsHasSource = Boolean(srcUrl && btns.some((b) => b.includes(`href="${escHtml(srcUrl)}"`)));
         if (dupBtn) btns.push(dupBtn);
 
         if (useCleanCards) {
@@ -5891,13 +5895,13 @@
                 <div class="track-actions">${btns.join("")}</div>
                 ${dupDrawer}
               </div>
-              ${isDetailsOpen ? buildCleanDetailsHtml(it, dlUrl) : ""}
+              ${isDetailsOpen ? buildCleanDetailsHtml(it, dlUrl, btnsHasSource) : ""}
             </article>`;
         }
 
         const links = [];
         links.push(`<button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(it.id)}">שתף קישור</button>`);
-        if (srcUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור (${escHtml(srcName)}) ↗</a>`);
+        if (srcUrl && !btnsHasSource) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור (${escHtml(srcShort || srcName)}) ↗</a>`);
         if (dlUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">הורד</a>`);
         links.push(reportLink(it));
         if (rawSeriesTitle && rawSeriesTitle !== displayedHeading) {
@@ -5943,6 +5947,7 @@
 
       // Quick primary play action visible immediately on the card
       let playAllBtn = "";
+      let playAllLinksToSource = false;
       if (isRangeOnly) {
         if (hasValidAu) {
           playAllBtn = `<button type="button" class="btn-outline btn-sm" data-action="play-series" data-gid="${escHtml(grp.gid)}">▶ פתח הקלטות (${tracks.length})</button>`;
@@ -5955,6 +5960,7 @@
         } else if (hasDr || hasVi) {
           playAllBtn = `<button type="button" class="series-play-all-btn" data-action="play-series-modal" data-gid="${escHtml(grp.gid)}">▶ פתח סדרה (${units.length})</button>`;
         } else if (hasRawAu && cardSrcUrl) {
+          playAllLinksToSource = true;
           playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(f, cardSrcUrl)} ↗</a>`;
         }
       } else if (singlePair && hasValidAu) {
@@ -5971,6 +5977,7 @@
       } else if (hasPd) {
         playAllBtn = `<button type="button" class="series-play-all-btn" data-action="open-pdf" data-id="${escHtml(f.id)}" data-gid="${escHtml(grp.gid)}">פתיחת הספר</button>`;
       } else if (hasRawAu && cardSrcUrl) {
+        playAllLinksToSource = true;
         playAllBtn = `<a class="series-play-all-btn" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(f, cardSrcUrl)} ↗</a>`;
       }
 
@@ -6016,18 +6023,16 @@
       `;
 
       const detailsPanel = useCleanCards
-        ? (isDetailsOpen ? buildCleanDetailsHtml(null, "") : "")
+        ? (isDetailsOpen ? buildCleanDetailsHtml(null, "", playAllLinksToSource) : "")
         : ((contextualBrowse && isCardOpen) ? `
         <div class="series-details-panel">
           <div class="series-details-meta">
             ${rawStable.originLink?.folderSegs?.length > 1 ? `<span class="badge"><bdi dir="auto">${escHtml(rawStable.originLink.folderSegs.join(" / "))}</bdi></span>` : ""}
             ${rawSeriesTitle && rawSeriesTitle !== displayedHeading ? `<span class="badge">כותרת מקורית: ${escHtml(rawSeriesTitle)}</span>` : ""}
             ${!isMulti && f.ser && f.ser !== (SOURCES[f.src]?.name) && f.ser !== rawSeriesTitle ? `<span class="badge">${escHtml(f.ser)}</span>` : ""}
-            ${missingSyBadge}
-            ${missingLocBadge}
-            ${cardSrcUrl
-              ? `<a class="badge badge-link" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">מקור: ${escHtml(srcName)} ↗</a>`
-              : `<span class="badge">${escHtml(srcName)}</span>`}
+            ${!playAllLinksToSource && cardSrcUrl
+              ? `<a class="badge badge-link" href="${escHtml(cardSrcUrl)}" target="_blank" rel="noopener">מקור: ${escHtml(srcShort || srcName)} ↗</a>`
+              : (!playAllLinksToSource ? `<span class="badge">${escHtml(srcShort || srcName)}</span>` : "")}
           </div>
           ${collapsibleCard ? `<div class="series-details-tools"><button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(f.id)}">שתף</button></div>` : ""}
         </div>
@@ -6259,9 +6264,10 @@
     const dupBadge = renderDuplicateBadge(it);
 
     const btns = buildTrackPlayButtons(it, gid);
+    const btnsHasSource = Boolean(srcUrl && btns.some((b) => b.includes(`href="${escHtml(srcUrl)}"`)));
     if (dupBtn) btns.push(dupBtn);
     const links = [];
-    if (srcUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור ↗</a>`);
+    if (srcUrl && !btnsHasSource) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור השיעור">מקור ↗</a>`);
     if (dlUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener" title="פתח / הורד קובץ">הורד</a>`);
     links.push(reportLink(it));
     btns.push(trackLinks(links));
@@ -6317,15 +6323,15 @@
         btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
       }
       if (dupBtn) btns.push(dupBtn);
+      const btnsHasSource = Boolean(srcUrl && btns.some((b) => b.includes(`href="${escHtml(srcUrl)}"`)));
       const links = [];
-      if (srcUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">מקור ↗</a>`);
       if (dlUrl) links.push(`<a class="btn-ghost btn-sm" href="${escHtml(dlUrl)}" target="_blank" rel="noopener">הורד</a>`);
       links.push(reportLink(it));
       btns.push(trackLinks(links));
 
       const flatHeadline = formatCatalogHeadline(it);
       const flatRawNote = flatHeadline !== it.t ? `<div class="raw-filename-note">${escHtml(it.t)}</div>` : "";
-      const flatSeriesNote = getSeriesOriginNote(it, 1);
+      const flatSeriesNote = formatSeriesOriginNoteText(getSeriesOriginNote(it, 1));
       return `
         <article class="track-flat-card ${it.dupOf ? "is-duplicate-row" : ""}">
           <div>
@@ -6342,7 +6348,7 @@
               ${it.y?.length ? `<span class="badge badge-year">תוכן: ${escHtml(it.y[0])}</span>` : ""}
               ${it.sy ? `<span class="badge">שנת השיעור: ${escHtml(it.sy)}</span>` : ""}
               ${it.loc ? `<span class="badge">${escHtml(it.loc)}</span>` : ""}
-              ${srcUrl
+              ${!btnsHasSource && srcUrl
                 ? `<a class="badge badge-link ${it.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${escHtml(srcName)} ↗</a>`
                 : `<span class="badge">${escHtml(srcName)}</span>`}
             </div>
@@ -7173,7 +7179,7 @@
     const playerHeadTitle = formatCatalogHeadline(it);
     el.playerTitle.textContent = (it.dupOf || it._isDup ? "[כפילות] " : "") + playerHeadTitle;
     const qPos = describeQueuePosition(tracks, idx);
-    const singleSeriesNote = tracks.length <= 1 ? getSeriesOriginNote(it, 1) : "";
+    const singleSeriesNote = tracks.length <= 1 ? formatSeriesOriginNoteText(getSeriesOriginNote(it, 1)) : "";
     const qNote = tracks.length > 1
       ? ` • שיעור ${qPos.lessonNum} מתוך ${qPos.totalLessons}${qPos.sideHeb ? ` · ${qPos.sideHeb}` : ""}${seriesLabel ? ` (${seriesLabel})` : ""}`
       : [qPos.sideHeb, singleSeriesNote].filter(Boolean).map((s) => ` • ${s}`).join("");

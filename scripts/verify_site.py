@@ -866,6 +866,27 @@ try:
         zh_expanded = page.locator("#browseStageContent .series-card").first.locator(".series-details-panel").inner_text()
         assert "מתוך סדרת השיעורים על מאמרים החודש הזה - אדם כי יקריב" in zh_expanded
         assert "מקור: היכל מנחם" in zh_expanded
+        assert "לא ידוע" not in zh_expanded
+        # Expanding track-links must never crush .track-main-info or put [object Object] anywhere
+        zh_tl = page.locator("#browseStageContent .series-card").first.locator("details.track-links summary").first
+        if zh_tl.count():
+            zh_tl.click()
+            track_widths = page.locator("#browseStageContent .track-main-info").evaluate_all("els => els.map(e => e.getBoundingClientRect().width)")
+            assert all(w >= 250 for w in track_widths), f"Crushed track-main-info: {track_widths}"
+        # Catalog search + flat mode + origin chips: zero [object Object], zero clipped origin-root
+        page.goto(f"{url}?{urlencode(dict(view='catalog', q='Hachodesh'))}", wait_until="domcontentloaded")
+        page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
+        page.locator("#resultsList .series-card").first.wait_for(timeout=8000)
+        for summ in page.locator("#resultsList details.track-links summary").all()[:4]:
+            summ.click()
+        assert "[object Object]" not in page.locator("#resultsList").inner_text()
+        cat_widths = page.locator("#resultsList .track-main-info, #resultsList .series-meta-col").evaluate_all("els => els.map(e => e.getBoundingClientRect().width)")
+        assert all(w >= 240 for w in cat_widths), f"Crushed catalog card info: {cat_widths}"
+        origin_roots = page.locator("#resultsList .origin-root").evaluate_all("els => els.map(e => [e.scrollWidth, e.clientWidth])")
+        assert all(sw <= cw + 2 for sw, cw in origin_roots), f"Clipped origin-root: {origin_roots}"
+        page.locator("[data-mode='flat']").click()
+        page.locator("#resultsList .track-flat-card").first.wait_for(timeout=8000)
+        assert "[object Object]" not in page.locator("#resultsList").inner_text()
 
         sy_items = [x for x in audit_items if not x.get("dupOf") and x.get("sy")]
         loc_items = [x for x in audit_items if not x.get("dupOf") and x.get("loc")]
