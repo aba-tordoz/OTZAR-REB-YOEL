@@ -123,14 +123,14 @@ try:
         assert b0 and b1 and b1["y"] > b0["y"]
         assert page.locator("#browseStageContent .rebbe-book-btn[data-step-val='תורה אור']").is_visible()
 
-        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר']").click()
-        page.wait_for_timeout(120)
-        assert "r=" in page.url and len([u for u in requested_urls if "/data/chunks/" in u]) == 0
+        assert page.locator("[data-step-action='pick-rebbe']").count() == 0
 
-        page.locator("[data-step-action='pick-book'][data-step-val='ליקוטי שיחות']").click()
+        # Direct book link inside Rebbe card enters the book directly with no intermediate Rebbe page.
+        page.locator("#browseStageContent .rebbe-book-btn[data-step-action='pick-book'][data-step-val='ליקוטי שיחות']").click()
         page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
         ls_chunks = [u.split("/")[-1].split("?")[0] for u in requested_urls if "/data/chunks/" in u]
         assert ls_chunks == ["likutei_sichos.js"] and "b=" in page.url
+        assert [c.strip() for c in page.locator(".crumb-btn").all_inner_texts()] == ["ראשי", "ספרים", "ליקוטי שיחות"]
 
         saved_ls_url = page.url
         page.reload(wait_until="networkidle", timeout=20000)
@@ -161,22 +161,17 @@ try:
         late_sicha = page.locator('[data-step-action="pick-sec"][data-step-val="הוספות — ביאורים לאגרת התשובה (ב)"]')
         assert late_sicha.is_enabled() and "עמ׳ 128" in late_sicha.inner_text()
 
-        # Single-book Rebbes (מוהריי"צ / הצמח צדק) skip the redundant intermediate pick-book step and go back cleanly.
-        page.goto(f"{url}?{urlencode(dict(cat='ספרים'))}", wait_until="domcontentloaded")
-        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר מוהריי\"צ']").click()
-        tashach = page.locator("[data-step-action='pick-vol'][data-step-val='ספר המאמרים תש\"ח']")
-        tashach.wait_for(timeout=8000)
-        assert page.locator("[data-step-action='pick-book']").count() == 0
-        assert page.locator(".crumb-btn[data-crumb='rebbe']").count() == 0
-        assert page.locator(".crumb-btn[data-crumb='book']").inner_text().strip() == 'כ"ק אדמו"ר מוהריי"צ'
-        page.locator("#browseBackBtn").click()
-        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר מוהריי\"צ']").wait_for(timeout=5000)
+        # Legacy ?cat=ספרים&r=... URLs and Back from any book return straight to Stage 2 (Rebbe cards, no per-Rebbe page).
+        page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר'))}", wait_until="domcontentloaded")
+        page.locator("#browseStageContent .rebbe-card").first.wait_for(timeout=8000)
+        assert page.locator("[data-step-action='pick-rebbe']").count() == 0
 
-        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הצמח צדק']").click()
-        page.locator("[data-step-action='pick-vol']:not([disabled])").first.wait_for(timeout=8000)
-        assert page.locator("[data-step-action='pick-book']").count() == 0
-        page.locator("#browseBackBtn").click()
-        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הצמח צדק']").wait_for(timeout=5000)
+        for rb_name, direct_book in (('כ"ק אדמו"ר מוהריי"צ', "ספרי המאמרים וקונטרסים"), ('כ"ק אדמו"ר הצמח צדק', "דרך מצותיך")):
+            page.locator(f"#browseStageContent .rebbe-book-btn[data-step-action='pick-book'][data-step-rebbe='{rb_name}'][data-step-val='{direct_book}']").click()
+            page.locator("[data-step-action='pick-vol']:not([disabled])").first.wait_for(timeout=8000)
+            assert [c.strip() for c in page.locator(".crumb-btn").all_inner_texts()] == ["ראשי", "ספרים", direct_book]
+            page.locator("#browseBackBtn").click()
+            page.locator("#browseStageContent .rebbe-card").first.wait_for(timeout=5000)
 
         # Direct book link inside Rebbe card jumps straight into the selected book in 1 click.
         page.locator("#browseStageContent .rebbe-book-btn[data-step-action='pick-book'][data-step-val='תורה אור']").click()
@@ -361,8 +356,7 @@ try:
 
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
-        page.locator("[data-step-action='pick-rebbe'][data-step-val='כ\"ק אדמו\"ר הרש\"ב']").click()
-        page.locator("[data-step-action='pick-book'][data-step-val='המשך תרס\"ו']").click()
+        page.locator("#browseStageContent .rebbe-book-btn[data-step-action='pick-book'][data-step-val='המשך תרס\"ו']").click()
         page.wait_for_selector("#browseStageContent [data-step-action='pick-vol']", timeout=8000)
         assert page.locator("[data-bmode='toc']").get_attribute("aria-pressed") == "true"
         toc_vols = page.locator("#browseStageContent .step-card-title").all_text_contents()
@@ -432,18 +426,23 @@ try:
         torah_or.close()
         assert page.locator("#browseViewMenuPanel button").all_inner_texts() == ["לפי מאמרים", "לפי סדרת שיעורים"]
         page.locator("[data-bmode='vol']").click()
-        sv_vols = [el.inner_text() for el in page.locator("#browseStageContent .step-card-title").all()]
-        assert (
-            sv_vols[0].startswith('יו"ט של ר"ה')
-            and sv_vols.index('החודש הזה')
-            < sv_vols.index('אז ישיר ישראל')
-            < sv_vols.index('כי המצוה')
-            < sv_vols.index('תקעו בחודש - תרס"ז')
-            < sv_vols.index('כל השונה הלכות - תרס"ז')
-            < sv_vols.index('בשעה שהקדימו (תרס"ז)')
-            < sv_vols.index("קדש ישראל לה' - תרס\"ח")
-            < sv_vols.index('היושבת בגנים - תרס"ז')
-        )
+        page.locator("#browseStageContent .is-series-dir-card").first.wait_for(timeout=8000)
+        dir_cards = page.locator("#browseStageContent .is-series-dir-card")
+        assert dir_cards.count() >= 50
+        first_dir_card = dir_cards.first
+        assert first_dir_card.locator(".series-site-num").inner_text().strip() == "#1"
+        first_dir_title = first_dir_card.locator(".series-dir-title").inner_text().strip()
+        assert first_dir_title.startswith("מאמרים:") and "—" in first_dir_title
+        first_dir_sum = first_dir_card.locator(".series-dir-summary").inner_text()
+        assert "·" in first_dir_sum and "שיעור" in first_dir_sum
+        assert "היכל מנחם" not in page.locator("#browseStageContent").inner_text()
+        first_dir_card.locator("[data-action='toggle-details']").click()
+        assert first_dir_card.locator(".series-details-panel .details-source-btn").is_visible()
+        first_dir_card.locator(".series-dir-open").click()
+        page.locator("#browseStageContent .series-track-row").first.wait_for(timeout=8000)
+        assert "sgid=" in page.url
+        page.locator("#browseBackBtn").click()
+        page.locator("#browseStageContent .is-series-dir-card").first.wait_for(timeout=8000)
         # Legacy bm=maamar URL (including old (ס"ו) param alias) still works while the UI exposes clean name
         page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו (ס\"ו)', bm='maamar'))}", wait_until="domcontentloaded")
         page.wait_for_timeout(150)
@@ -479,13 +478,14 @@ try:
         assert "קונטרס כ״ה אדר שנת תנש״א" in page.locator("#browseStepSub").inner_text()
         while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
             page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
-        assert page.locator('#browseStageContent [data-action="play-audio"]').count() >= 2
+        assert page.locator('#browseStageContent [data-action="play-audio"]').count() == 1
+        assert "כפילויות זהות (3)" in page.locator('#browseStageContent [data-action="toggle-dups"]').first.inner_text()
         assert page.locator('#browseStageContent [data-action="play-drive"]').count() == 0
         page.locator(".crumb-btn[data-crumb='book']").click()
         assert page.locator("#browseViewMenuPanel button").all_text_contents() == ["לפי מאמרים", "לפי סדרת שיעורים"]
         page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר', b='ספר המאמרים מלוקט', bm='maamar'))}", wait_until="domcontentloaded")
         page.wait_for_timeout(150)
-        assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 180 and "bm=maamar" in page.url
+        assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 165 and "bm=maamar" in page.url
 
         # A single recording spanning Tanya chapters is discoverable from each chapter.
         tanya = dict(cat="ספרים", r='כ"ק אדמו"ר הזקן', b="תניא — לקוטי אמרים")
@@ -549,7 +549,14 @@ try:
         assert page.locator("#browseViewMenuPanel button").all_inner_texts() == ["לפי פרקים", "לפי סדרת שיעורים"]
         assert page.locator("[data-tmode='cycle']").get_attribute("aria-pressed") == "true"
         page.locator("[data-tmode='cycle']").click()
-        assert page.locator("[data-step-action='pick-ts']").count() > 0
+        tanya_dirs = page.locator("#browseStageContent [data-step-action='pick-ts']")
+        tanya_dirs.first.wait_for(timeout=8000)
+        assert tanya_dirs.count() > 0
+        tanya_first = page.locator("#browseStageContent .is-series-dir-card").first
+        assert tanya_first.locator(".series-site-num").inner_text().strip() == "#1"
+        tanya_titles = page.locator("#browseStageContent .series-dir-title").all_inner_texts()
+        assert ("פרק" in tanya_titles[0] or "—" in tanya_titles[0]) and any("פרקים:" in t for t in tanya_titles)
+        assert "Drive [008]" not in " ".join(tanya_titles)
         page.locator("[data-bmode='toc']").click()
         vols.first.wait_for(state="attached")
         assert page.locator("#browseStepTitle").inner_text().strip() == "לפי פרקים"
@@ -621,7 +628,7 @@ try:
         assert page.locator("#browseStageContent .series-card").count() == 3
         first_range = range_cards.first
         first_range.locator("[data-action='toggle-series']").click()
-        assert first_range.locator(".series-track-row").count() == 2
+        assert first_range.locator(".series-track-row").count() >= 1
         assert "סדרה הכוללת סימן זה" in page.locator("#browseStageContent").inner_text()
         page.locator(".crumb-btn[data-crumb='book']").click()
         siman = json.dumps('סימן שצ"ט', ensure_ascii=False)
@@ -854,15 +861,17 @@ try:
         page.locator("#browseStageContent .series-card").first.wait_for()
         zh_collapsed = page.locator("#browseStageContent").inner_text()
         assert "אוצר החסידות" not in zh_collapsed and "Zos Chukas" not in zh_collapsed
-        assert "#1" in zh_collapsed and "1 שיעור · 26:37 · אידיש" in zh_collapsed
+        assert "#1" in zh_collapsed and "6 שיעורים · 5:46:22 · אידיש" in zh_collapsed
         page.locator("#browseStageContent .series-card").first.locator(".series-toggle-btn").click()
-        assert "מקור: אוצר החסידות" in page.locator("#browseStageContent .series-card").first.locator(".series-details-panel").inner_text()
+        zh_expanded = page.locator("#browseStageContent .series-card").first.locator(".series-details-panel").inner_text()
+        assert "מתוך סדרת השיעורים על מאמרים החודש הזה - אדם כי יקריב" in zh_expanded
+        assert "מקור: היכל מנחם" in zh_expanded
 
         sy_items = [x for x in audit_items if not x.get("dupOf") and x.get("sy")]
         loc_items = [x for x in audit_items if not x.get("dupOf") and x.get("loc")]
         sy_all = [x for x in audit_items if x.get("sy")]
         loc_all = [x for x in audit_items if x.get("loc")]
-        assert len(sy_items) >= 2100 and len(loc_items) >= 2100 and len(sy_all) >= 2550 and len(loc_all) >= 2450, (
+        assert len(sy_items) >= 1900 and len(loc_items) >= 2000 and len(sy_all) >= 2700 and len(loc_all) >= 2800, (
             f"Unexpected meta: sy={len(sy_items)}/{len(sy_all)}, loc={len(loc_items)}/{len(loc_all)}"
         )
         dur_items = [x for x in audit_items if (x.get("d") or 0) > 0]

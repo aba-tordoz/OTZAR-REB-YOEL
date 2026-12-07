@@ -310,7 +310,7 @@
     if ((br.cat === "פרשיות השבוע" || br.cat === "ענינא דיומא") && br.includeParshaBooks) {
       return ALL_DATA_CHUNKS.filter((cid) => !_loadedChunks.has(cid));
     }
-    if (!br.cat || (br.cat === "ספרים" && !br.r) || (!br.b && !br.sgid)) return [];
+    if (!br.cat || (!br.b && !br.sgid)) return [];
     const set = new Set();
     for (const row of STAGE_ROLLUPS) {
       if (row.cat !== br.cat) continue;
@@ -1772,21 +1772,21 @@
     const crumbs = [{ label: "ראשי", level: "root" }];
     if (br.cat) crumbs.push({ label: br.cat, level: "cat" });
     const singleBook = getAutoSingleBookForBrowse(br);
-    if (br.r && (!singleBook || br.b !== singleBook)) crumbs.push({ label: br.r, level: "rebbe" });
+    if (br.r && br.cat !== "ספרים" && (!singleBook || br.b !== singleBook)) crumbs.push({ label: br.r, level: "rebbe" });
     if (br.b) {
       if (br.cat === "ספרים" || !singleBook || br.b !== singleBook) {
-        const bookCrumbLabel = singleBook && br.b === singleBook && br.r ? br.r : br.b;
+        const bookCrumbLabel = br.cat !== "ספרים" && singleBook && br.b === singleBook && br.r ? br.r : br.b;
         crumbs.push({ label: bookCrumbLabel, level: "book" });
       }
     }
     if (br.b && br.b.startsWith("תניא") && br.tanyaMode === "cycle" && br.ts) {
-      crumbs.push({ label: br.ts, level: "ts" });
+      const tsTracks = ITEMS.filter((x) => !x.dupOf && x.cat === br.cat && (!br.r || x.r === br.r) && itemMatchesBook(x, br.b) && (x.ts || x.ser || "כללי") === br.ts);
+      const tsInfo = tsTracks.length ? computeSeriesDirectoryInfo(tsTracks, br.b, br.ts) : null;
+      crumbs.push({ label: tsInfo?.title || br.ts, level: "ts" });
     } else if (br.sgid) {
-      const sgItem = (GROUPS_MAP.get(br.sgid) || ITEMS.filter((x) => !x.dupOf && (x.gid || x.id) === br.sgid))[0];
-      const sgLabel = sgItem
-        ? (cleanOriginSeriesName(sgItem) || (sgItem.v && sgItem.v.startsWith("סימנים") ? sgItem.v : "") || sgItem.ser || sgItem.v || sgItem.t)
-        : "סדרת שיעורים";
-      crumbs.push({ label: sgLabel, level: "sgid" });
+      const sgTracks = (GROUPS_MAP.get(br.sgid) || ITEMS.filter((x) => !x.dupOf && (x.gid || x.id) === br.sgid)).filter((x) => !x.dupOf);
+      const sgInfo = sgTracks.length ? computeSeriesDirectoryInfo(sgTracks, br.b || sgTracks[0]?.b || "", br.sgid) : null;
+      crumbs.push({ label: sgInfo?.title || "סדרת שיעורים", level: "sgid" });
     } else if (br.b && !br.b.startsWith("תניא") && br.bookMode === "maamar" && br.ma) {
       crumbs.push({ label: br.ma, level: "ma" });
     } else {
@@ -1822,9 +1822,10 @@
       const autoBook = getAutoSingleBookForBrowse(br) || getAutoSingleBookForBrowse({ ...br, lang: "all", fmt: "all" });
       const wasSingleBook = autoBook === br.b;
       br.b = null; br.ma = null; br.sgid = null; br.bookMode = "toc"; br.includeParshaBooks = false;
-      if (wasSingleBook) {
-        if (br.cat === "ספרים") br.r = null;
-        else br.cat = null;
+      if (br.cat === "ספרים") {
+        br.r = null;
+      } else if (wasSingleBook) {
+        br.cat = null;
       }
     }
     else if (br.r) { br.r = null; }
@@ -1923,12 +1924,12 @@
     }
     const renderRebbeCard = (c) => `
       <div class="step-card rebbe-card">
-        <button type="button" class="rebbe-card-head" data-step-action="${c.action}" data-step-val="${escHtml(c.val)}">
+        <div class="rebbe-card-head">
           <span class="step-card-body">
             <span class="step-card-title">${escHtml(c.title)}</span>
             <span class="step-card-count">${escHtml(c.badge || "")}${c.foot ? `${c.badge ? " · " : ""}<span class="step-card-foot"><span>${escHtml(c.foot)}</span></span>` : ""}</span>
           </span>
-        </button>
+        </div>
         ${c.bookLinks?.length ? renderBookLinksHtml(c.bookLinks, `ספרי ${c.title}`) : ""}
       </div>`;
     const renderCardBtn = (c) => {
@@ -2014,12 +2015,7 @@
   }
 
   function getAutoSingleBookForBrowse(br) {
-    if (!br || !br.cat) return null;
-    if (br.cat === "ספרים") {
-      if (!br.r) return null;
-      const { finalBooks, chzCnt } = getRebbeBooksSummary(br.r, br.lang || "all", br.fmt || "all");
-      return finalBooks.length === 1 && !chzCnt ? finalBooks[0] : null;
-    }
+    if (!br || !br.cat || br.cat === "ספרים") return null;
     if (STAGE_ROLLUPS.length > 0) {
       const books = new Set();
       const key = `${br.lang || "all"}|${br.fmt || "all"}`;
@@ -2039,8 +2035,8 @@
   function renderBrowse() {
     placeSearch();
     const br = state.browse;
-    // Skip redundant single-book step (e.g. מוהריי"צ / הצמח צדק, חזרות / התוועדויות) directly to volumes/years
-    if (!br.b && ((br.cat === "ספרים" && br.r) || (br.cat && br.cat !== "ספרים"))) {
+    // Skip redundant single-book step (e.g. חזרות / התוועדויות) directly to volumes/years
+    if (!br.b && br.cat && br.cat !== "ספרים") {
       const singleBook = getAutoSingleBookForBrowse(br);
       if (singleBook) {
         br.b = singleBook;
@@ -2135,7 +2131,7 @@
       return;
     }
 
-    const catPool = pool.filter((x) => x.cat === br.cat);
+    const catPool = pool.filter((x) => x.cat === br.cat || !!x.dups?.some((d) => d.cat === br.cat));
 
     const buildRebbeBookEntries = (rb, finalBooks, bookStats, chzCnt) => {
       const tanyaItems = [];
@@ -2162,11 +2158,12 @@
       return { entries, logicalBookCount };
     };
 
-    // STAGE 2 in ספרים: Pick Rebbe
-    if (br.cat === "ספרים" && !br.r) {
+    // STAGE 2 in ספרים: Pick Book directly under each Rebbe card (no intermediate Rebbe page)
+    if (br.cat === "ספרים" && !br.b) {
+      br.r = null;
       el.browseStepKicker.textContent = "";
       el.browseStepTitle.textContent = "ספרי רבותינו נשיאינו";
-      el.browseStepSub.textContent = "בחר מחבר או עבור ישירות לספר הרצוי";
+      el.browseStepSub.textContent = "בחר ספר לעבור לחלקים / פרקים ולסדרות השיעורים";
 
       const cards = REBBE_ORDER.map((rb) => {
         let count = 0;
@@ -2179,7 +2176,6 @@
         const { finalBooks, bookStats, chzCnt } = getRebbeBooksSummary(rb, br.lang, br.fmt, useRollup ? null : catPool);
         const { entries, logicalBookCount } = buildRebbeBookEntries(rb, finalBooks, bookStats, chzCnt);
         return {
-          action: "pick-rebbe",
           val: rb,
           icon: "👑",
           badge: `${count.toLocaleString("he-IL")} שיעורים`,
@@ -2194,165 +2190,91 @@
       return;
     }
 
-    // STAGE 3 (Pick Book inside Rebbe, or sub-domain inside other Cat)
+    // STAGE 3 (Sub-domain inside non-ספרים categories)
     if (!br.b) {
-      if (br.cat === "ספרים") {
-        el.browseStepKicker.textContent = `שלב 3 — ${br.r}`;
-        el.browseStepTitle.textContent = `ספרי ${br.r}`;
-        el.browseStepSub.textContent = "בחר ספר לעבור לחלקים / פרקים ולסדרות השיעורים";
+      // Non-ספרים Category -> Step 2 (pick Chumash / Month / Chazaros vs Farbrengens / Topic Area / PDF group)
+      el.browseStepKicker.textContent = `שלב 2 — ${br.cat}`;
+      el.browseStepTitle.textContent = `בחר ${CAT_INFO[br.cat]?.nextLabel || "נושא"}`;
+      el.browseStepSub.textContent = CAT_INFO[br.cat]?.desc || "";
 
-        const { finalBooks, bookStats, chzCnt } = getRebbeBooksSummary(br.r, br.lang, br.fmt, useRollup ? null : catPool);
-        if (finalBooks.some((bk) => bk.startsWith("תניא"))) {
-          const { entries } = buildRebbeBookEntries(br.r, finalBooks, bookStats, chzCnt);
-          renderStepGrid(entries, { bookList: true, ariaLabel: `ספרי ${br.r}` });
-          return;
+      const counts = new Map();
+      const serCounts = new Map();
+      if (useRollup) {
+        for (const row of STAGE_ROLLUPS) {
+          if (row.cat !== br.cat) continue;
+          const st = row.stats && row.stats[`${br.lang}|${br.fmt}`];
+          if (!st) continue;
+          const bk = row.b || "כללי";
+          counts.set(bk, (counts.get(bk) || 0) + st[0]);
+          serCounts.set(bk, (serCounts.get(bk) || 0) + st[1]);
         }
-        const cards = finalBooks.map((bk) => {
-          const [cnt, serCnt] = bookStats.get(bk) || [0, 0];
-          const info = BOOK_INFO[bk] || ["חלק", "מאמר", ""];
-          return {
-            action: "pick-book",
-            val: bk,
-            icon: bk.includes("שיחות") ? "📜" : (bk.includes("תניא") ? "📘" : "📕"),
-            badge: `${cnt.toLocaleString("he-IL")} שיעורים`,
-            title: bk,
-            desc: info[2] || "",
-            foot: `${serCnt.toLocaleString("he-IL")} סדרות שיעורים`,
-          };
-        });
-        if (br.r === 'כ"ק אדמו"ר' && chzCnt) {
-          cards.push({
-            action: "jump-chazaros",
-            val: "chazaros",
-            icon: "🔄",
-            badge: `${chzCnt.toLocaleString("he-IL")} הקלטות`,
-            title: "חזרות על התוועדויות הרבי",
-            sub: "מפי ה'חוזר' ר' יואל",
-            desc: "מעבר ישיר להקלטות חזרה משבתות ומועדים לפי שנים",
-            foot: "דפדוף לפי שנים",
-          });
-        }
-        renderStepGrid(cards);
       } else {
-        // Non-ספרים Category -> Step 2 (pick Chumash / Month / Chazaros vs Farbrengens / Topic Area / PDF group)
-        el.browseStepKicker.textContent = `שלב 2 — ${br.cat}`;
-        el.browseStepTitle.textContent = `בחר ${CAT_INFO[br.cat]?.nextLabel || "נושא"}`;
-        el.browseStepSub.textContent = CAT_INFO[br.cat]?.desc || "";
-
-        const counts = new Map();
-        const serCounts = new Map();
-        if (useRollup) {
-          for (const row of STAGE_ROLLUPS) {
-            if (row.cat !== br.cat) continue;
-            const st = row.stats && row.stats[`${br.lang}|${br.fmt}`];
-            if (!st) continue;
-            const bk = row.b || "כללי";
-            counts.set(bk, (counts.get(bk) || 0) + st[0]);
-            serCounts.set(bk, (serCounts.get(bk) || 0) + st[1]);
-          }
-        } else {
-          const lessonSets = new Map();
-          const serSets = new Map();
-          catPool.forEach((x) => {
-            const bk = x.b || "כללי";
-            if (!lessonSets.has(bk)) lessonSets.set(bk, new Set());
-            lessonSets.get(bk).add(x.pk || x.id);
-            if (!serSets.has(bk)) serSets.set(bk, new Set());
-            serSets.get(bk).add(x.gid);
-          });
-          lessonSets.forEach((s, bk) => counts.set(bk, s.size));
-          serSets.forEach((s, bk) => serCounts.set(bk, s.size));
-        }
-        const sortedBs = sortValuesClean([...counts.keys()]);
-        const cards = sortedBs.map((bk) => ({
-          action: "pick-book",
-          val: bk,
-          icon: br.cat === "ניגונים" ? "🎵" : (br.cat === "פרשיות השבוע" ? "📖" : "📂"),
-          badge: `${counts.get(bk).toLocaleString("he-IL")} פריטים`,
-          title: bk,
-          foot: `${(serCounts.get(bk) || 0).toLocaleString("he-IL")} סדרות ושיעורים`,
-        }));
-        renderStepGrid(cards, { compact: sortedBs.length > 6 });
+        const lessonSets = new Map();
+        const serSets = new Map();
+        catPool.forEach((x) => {
+          const bk = x.b || "כללי";
+          if (!lessonSets.has(bk)) lessonSets.set(bk, new Set());
+          lessonSets.get(bk).add(x.pk || x.id);
+          if (!serSets.has(bk)) serSets.set(bk, new Set());
+          serSets.get(bk).add(x.gid);
+        });
+        lessonSets.forEach((s, bk) => counts.set(bk, s.size));
+        serSets.forEach((s, bk) => serCounts.set(bk, s.size));
       }
+      const sortedBs = sortValuesClean([...counts.keys()]);
+      const cards = sortedBs.map((bk) => ({
+        action: "pick-book",
+        val: bk,
+        icon: br.cat === "ניגונים" ? "🎵" : (br.cat === "פרשיות השבוע" ? "📖" : "📂"),
+        badge: `${counts.get(bk).toLocaleString("he-IL")} פריטים`,
+        title: bk,
+        foot: `${(serCounts.get(bk) || 0).toLocaleString("he-IL")} סדרות ושיעורים`,
+      }));
+      renderStepGrid(cards, { compact: sortedBs.length > 6 });
       return;
     }
 
-    // Dedicated full-series page reached via "מתוך <סדרה>" origin link
+    // Dedicated full-series page reached via "מתוך <סדרה>" origin link or Series Directory
     if (br.sgid) {
       const sgPool = pool.filter((x) => (x.gid || x.id) === br.sgid);
       const sgTracks = (sgPool.length ? sgPool : (GROUPS_MAP.get(br.sgid) || [])).filter((x) => !x.dupOf);
-      sgTracks.sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.t.localeCompare(b.t, "he"));
       if (sgTracks.length) {
-        const f0 = sgTracks[0];
-        const col = extractCollectionIdentity(f0);
-        const sgTitle = cleanOriginSeriesName(f0)
-          || (col && !col.isGenericRec ? col.label : "")
-          || (f0.v && f0.v.startsWith("סימנים") ? f0.v : "")
-          || f0.ser
-          || f0.v
-          || f0.t;
-        const sgLessons = countLogicalLessons(sgTracks);
-        const sgSrc = getShortSourceName(f0.src || "");
+        const info = computeSeriesDirectoryInfo(sgTracks, sgTracks[0].b || br.b || "", br.sgid);
+        const f0 = info.orderedTracks[0];
         if (br.cat === "ספרים") renderBookModeTools(false, "", false);
-        el.browseStepKicker.textContent = sgSrc
-          ? `תיקייה מתוך ${sgSrc} — ${br.b || br.cat}`
+        el.browseStepKicker.textContent = info.originLabel
+          ? `${br.b || br.cat} · ${info.originLabel}`
           : `סדרת שיעורים — ${br.b || br.cat}`;
-        el.browseStepTitle.textContent = sgTitle;
-        el.browseStepSub.textContent = `${sgLessons} ${sgLessons === 1 ? "שיעור" : "שיעורים"} — לחץ להאזנה רצופה`;
-        renderSeriesList(el.browseStageContent, [{ gid: `sg_${br.sgid}`, origGid: br.sgid, first: f0, tracks: sgTracks, customTitle: sgTitle }], { openAll: true, hidePath: true });
+        el.browseStepTitle.textContent = info.title;
+        el.browseStepSub.textContent = `${[info.langs, info.countTxt, info.durTxt].filter(Boolean).join(" · ")} — לחץ להאזנה רצופה`;
+        renderSeriesList(el.browseStageContent, [{ gid: `sg_${br.sgid}`, origGid: br.sgid, first: f0, tracks: info.orderedTracks, customTitle: info.title }], { openAll: true, hidePath: true });
         return;
       }
       br.sgid = null;
     }
 
     // Active pool inside chosen book
-    const bookPool = catPool.filter((x) => (!br.r || x.r === br.r) && itemMatchesBook(x, br.b));
+    const bookPool = catPool.filter((x) => (!br.r || x.r === br.r || !!x.dups?.some((d) => d.b === br.b && (!d.r || d.r === br.r))) && itemMatchesBook(x, br.b));
     const hasMaamarMode = bookHasMultiMaamar(bookPool);
 
     // Special handling for Tanya dual mode (By Perek OR By Complete Series)
     const isTanya = br.b && br.b.startsWith("תניא");
     if (isTanya && (br.tanyaMode === "cycle" || br.bookMode !== "toc")) {
-      renderBookModeTools(!br.ts && !br.v, "סנן פרק או סדרה...", false);
+      renderBookModeTools(!br.ts && !br.v, "סנן לפי פרק או שם סדרה...", false);
       if (br.tanyaMode === "cycle") {
         if (!br.ts) {
-          el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
-          el.browseStepTitle.textContent = "בחר סדרת שיעורים שלמה (מתחילה ועד סוף)";
-          el.browseStepSub.textContent = "כל כרטיס מאגד מחזור שיעורים שלם של התניא להאזנה";
-
-          const tsMap = new Map();
-          bookPool.forEach((x) => {
-            const k = x.ts || x.ser || "כללי";
-            if (!tsMap.has(k)) tsMap.set(k, []);
-            tsMap.get(k).push(x);
-          });
-          const keys = sortValuesClean([...tsMap.keys()]).filter((k) => !br.stageFilter || k.toLowerCase().includes(br.stageFilter.toLowerCase()));
-          const cards = keys.map((k) => {
-            const arr = tsMap.get(k);
-            const langs = [...new Set(arr.flatMap((a) => a.l || []))].map((c) => LANG_META[c]?.label || c).join(" • ");
-            return {
-              action: "pick-ts",
-              val: k,
-              icon: "🎬",
-              badge: `${countLogicalLessons(arr)} שיעורים`,
-              title: k,
-              sub: langs,
-              foot: "צפייה בסדרה והאזנה",
-            };
-          });
-          renderStepGrid(cards, { compact: true });
+          renderSeriesDirectoryBrowse(bookPool, br, true);
           return;
         }
         // Inside selected Tanya Series Cycle (br.ts) -> show all lessons grouped in chapter/part order!
         const tsPool = bookPool.filter((x) => (x.ts || x.ser || "כללי") === br.ts);
-        tsPool.sort((a, b) => {
-          const ka = drillSortKey(a.v), kb = drillSortKey(b.v);
-          return ka !== kb ? ka.localeCompare(kb, "en") : (a.ord || 0) - (b.ord || 0) || a.t.localeCompare(b.t, "he");
-        });
-        el.browseStepKicker.textContent = `סדרה שלמה — ${br.b}`;
-        el.browseStepTitle.textContent = br.ts;
-        const tsLessonCnt = countLogicalLessons(tsPool);
-        el.browseStepSub.textContent = `${tsLessonCnt} שיעורים — לחץ "נגן סדרה מההתחלה" להאזנה רצופה`;
-        renderSeriesList(el.browseStageContent, [{ gid: `ts_${br.b}_${br.ts}`, first: tsPool[0], tracks: tsPool, customTitle: br.ts }], { openAll: true, hidePath: true });
+        const info = computeSeriesDirectoryInfo(tsPool, br.b, br.ts);
+        el.browseStepKicker.textContent = info.originLabel
+          ? `${br.b} · ${info.originLabel}`
+          : `סדרה שלמה — ${br.b}`;
+        el.browseStepTitle.textContent = info.title;
+        el.browseStepSub.textContent = `${[info.langs, info.countTxt, info.durTxt].filter(Boolean).join(" · ")} — לחץ "נגן סדרה מההתחלה" להאזנה רצופה`;
+        renderSeriesList(el.browseStageContent, [{ gid: `ts_${br.b}_${br.ts}`, first: info.orderedTracks[0] || tsPool[0], tracks: info.orderedTracks, customTitle: info.title }], { openAll: true, hidePath: true });
         return;
       }
       // Exact groups include recording ranges and source packages.
@@ -2461,6 +2383,11 @@
       el.browseStepTitle.textContent = br.ma;
       el.browseStepSub.textContent = `נמצאו ${numberedGroups.length} ${numberedGroups.length === 1 ? "סדרה" : "סדרות"} על מאמר זה (${maLessonCnt} שיעורים סה"כ) — לחץ להאזנה`;
       renderSeriesList(el.browseStageContent, numberedGroups, { openAll: numberedGroups.length <= 12, hidePath: true, cleanCards: true });
+      return;
+    }
+
+    if (br.cat === "ספרים" && !isTanya && br.bookMode === "vol" && !br.v && !br.sec && !br.sgid) {
+      renderSeriesDirectoryBrowse(bookPool, br, false);
       return;
     }
 
@@ -5473,6 +5400,325 @@
     return null;
   }
 
+  function extractTanyaUnitsFromTrack(tr, bookName) {
+    const isIgeret = bookName === IGERET_HAKODESH;
+    const maxN = isIgeret ? 32 : (bookName && bookName.includes("שער היחוד") ? 12 : 53);
+    const nounWord = isIgeret ? "סימן" : "פרק";
+    const vols = bookVolumes(tr, bookName).filter((v) => v && !/^(?:כללי|פרקים שונים|כמה פרקים|שיעורים לפי פרשיות|כל הפרקים)/.test(v));
+    if (vols.length) return vols;
+    if (tr.v === "שיעורים לפי פרשיות" || /PHONE/i.test(tr.ts || tr.ser || "")) return [];
+    const rawT = String(tr.t || "").replace(/^\[[^\]]+\][^—–-]*[—–-]\s*/, "").trim();
+    if (/hakdama|הקדמה/i.test(rawT) && /\b0?01\b/.test(rawT)) return ["הקדמה"];
+    const nums = [];
+    const pushNum = (n) => { if (n >= 1 && n <= maxN && !nums.includes(n)) nums.push(n); };
+    for (const m of rawT.matchAll(/(?:Likutei Amarim|Shaar Haichud|TANIA|Igeres Hakodesh)\s*0?(\d{1,2})(?:\s*[-–,]+\s*0?(\d{1,2}))?/gi)) {
+      pushNum(Number(m[1]));
+      if (m[2]) pushNum(Number(m[2]));
+    }
+    if (!nums.length) {
+      const mLead = rawT.match(/^0?(\d{1,2})(?=\s|[a-d]?\b|\[|[-–,])/i);
+      if (mLead) pushNum(Number(mLead[1]));
+    }
+    if (!nums.length) return [];
+    nums.sort((a, b) => a - b);
+    return nums.map((n) => `${nounWord} ${numToHebOrder(n)}`);
+  }
+
+  function formatTanyaUnitEndpoint(label) {
+    const m = /^(פרק|סימן|סעיף)\s+(.+)$/.exec(String(label || "").trim());
+    if (!m) return { text: String(label || "").trim(), isNum: false, num: 9999 };
+    const n = bookUnitNumber(m[2]);
+    if (n && n > 0 && n < 100) return { text: numToHebOrder(n), full: `${m[1]} ${numToHebOrder(n)}`, isNum: true, num: n };
+    return { text: String(label || "").trim(), full: String(label || "").trim(), isNum: false, num: 9999 };
+  }
+
+  function computeSeriesDirectoryInfo(tracks, bookName, rawKey) {
+    const isTanya = Boolean(bookName && bookName.startsWith("תניא"));
+    const orderedTracks = [...(tracks || [])];
+    if (isTanya) {
+      const trackSortKey = (x) => {
+        const u = extractTanyaUnitsFromTrack(x, bookName);
+        if (u.length) {
+          const keys = u.map((lbl) => bookContentsSortKey(lbl)).sort();
+          return keys[0];
+        }
+        return drillSortKey(x.v || "כללי");
+      };
+      orderedTracks.sort((a, b) => {
+        const ka = trackSortKey(a), kb = trackSortKey(b);
+        return ka !== kb ? ka.localeCompare(kb, "en") : (a.ord || 0) - (b.ord || 0) || (a.t || "").localeCompare(b.t || "", "he");
+      });
+    } else {
+      orderedTracks.sort((a, b) => (
+        (a.mo ?? 9999999) - (b.mo ?? 9999999)
+        || (a.vo ?? 9999999) - (b.vo ?? 9999999)
+        || (bookSectionOrder(a) ?? 9999999) - (bookSectionOrder(b) ?? 9999999)
+        || (a.ord || 0) - (b.ord || 0)
+        || (a.t || "").localeCompare(b.t || "", "he")
+      ));
+    }
+
+    const f0 = orderedTracks[0] || {};
+    const units = groupTracksIntoLessons(orderedTracks);
+    const lessons = units.length || 1;
+    const hasPairs = units.length < orderedTracks.length;
+    const totalDur = orderedTracks.reduce((s, t) => s + (t.d || 0), 0);
+    const partialDur = orderedTracks.some((t) => !(t.d > 0));
+    const durTxt = totalDur > 0 ? `${partialDur ? "לפחות " : ""}${formatTime(totalDur)}` : "";
+    const langs = [...new Set(orderedTracks.flatMap((t) => t.l || []))].map((c) => LANG_META[c]?.label || c).filter(Boolean).join(" / ");
+    const countTxt = lessons === 1 ? "שיעור 1" : `${lessons.toLocaleString("he-IL")} שיעורים`;
+
+    const hasRawAu = orderedTracks.some((t) => !!getValidatedAudioUrl(t, { ignoreFailed: true }) || !!t.au);
+    const hasVi = orderedTracks.some((t) => !!t.vi);
+    const hasPd = orderedTracks.some((t) => !!t.pd);
+    const dirNoun = isTanya
+      ? (bookName === IGERET_HAKODESH ? "סימנים" : "פרקים")
+      : (f0.v?.startsWith("סימנים") ? "סימנים"
+        : (bookName === "דרך מצותיך" ? "מצוות"
+          : (bookName === "ליקוטי שיחות" || bookName === "ספר השיחות" ? "שיחות"
+            : (bookName === "רשימות" ? "חוברות" : "מאמרים"))));
+
+    let title = "";
+    let unitLabels = [];
+    let startOrder = 9999999;
+    let unitSpan = 1;
+
+    if (isTanya) {
+      const seen = new Set();
+      for (const tr of orderedTracks) {
+        for (const u of extractTanyaUnitsFromTrack(tr, bookName)) {
+          if (u && !seen.has(u)) {
+            seen.add(u);
+            unitLabels.push(u);
+          }
+        }
+      }
+      unitLabels.sort((a, b) => bookContentsSortKey(a).localeCompare(bookContentsSortKey(b), "en") || a.localeCompare(b, "he"));
+      unitSpan = Math.max(1, unitLabels.length);
+      if (unitLabels.length >= 2) {
+        const u0 = formatTanyaUnitEndpoint(unitLabels[0]);
+        const u1 = formatTanyaUnitEndpoint(unitLabels[unitLabels.length - 1]);
+        title = (u0.isNum && u1.isNum)
+          ? `${dirNoun}: ${u0.text} — ${u1.text}`
+          : `${u0.full || u0.text} — ${u1.full || u1.text}`;
+        startOrder = u0.isNum ? u0.num : (orderedTracks[0]?.vo ?? 0);
+      } else if (unitLabels.length === 1) {
+        const u0 = formatTanyaUnitEndpoint(unitLabels[0]);
+        title = u0.full || u0.text;
+        startOrder = u0.isNum ? u0.num : 500;
+      } else if (orderedTracks.some((t) => t.v === "שיעורים לפי פרשיות")) {
+        title = "שיעורים לפי פרשיות (שיעורי טלפון)";
+        startOrder = 8000;
+      } else if (orderedTracks.some((t) => t.v === "כמה פרקים")) {
+        title = `כמה ${dirNoun} (${orderedTracks[0]?.b === IGERET_HAKODESH ? "אגרת הקודש" : "אגרת התשובה"})`;
+        startOrder = 8100;
+      } else {
+        const cleanRaw = orderedTracks.length === 1 && /[\u0590-\u05FF]/.test(f0.t || "")
+          ? String(f0.t || "").trim()
+          : "";
+        title = cleanRaw || cleanOriginSeriesName(f0) || String(rawKey || f0.v || f0.t || "סדרה");
+        startOrder = 8500;
+      }
+    } else {
+      const explicitRangeMatch = /^(?:סימנים|פרקים)\s+([^–—-]+)\s*[–—-]\s*(.+)$/.exec(f0.v || "");
+      const seen = [];
+      for (const tr of orderedTracks) {
+        const list = (tr.mas && tr.mas.length)
+          ? tr.mas
+          : [(tr.ma || (tr.sec && !/^(?:Drive|0\d|Google Drive)/.test(tr.sec) ? tr.sec : "") || "")];
+        for (const rawU of list) {
+          let u = String(rawU || "").replace(/\s*[-–—]\s*כללי\s*$/, "").trim();
+          if (!u || /^(?:כללי|ללא ציון|תחילת ההמשך|המשך\s+(?:החודש|תרס|תער)|סימנים\s|פרקים\s)/.test(u)) continue;
+          if (!seen.includes(u)) seen.push(u);
+        }
+      }
+      unitLabels = seen;
+      startOrder = Math.min(...orderedTracks.map((t) => (typeof t.mo === "number" ? t.mo : (typeof t.vo === "number" ? t.vo : 9999999))));
+      if (startOrder >= 9999999) {
+        const secOrd = bookSectionOrder(f0);
+        startOrder = typeof secOrd === "number" ? secOrd : 9999999;
+      }
+      if (explicitRangeMatch) {
+        title = `${dirNoun}: ${explicitRangeMatch[1].trim()} — ${explicitRangeMatch[2].trim()}`;
+        unitSpan = Math.max(2, orderedTracks.length);
+      } else if (seen.length >= 2) {
+        const firstU = stripUnitNounPrefix(seen[0], dirNoun);
+        const lastU = stripUnitNounPrefix(seen[seen.length - 1], dirNoun);
+        title = `${dirNoun}: ${firstU} — ${lastU}`;
+        unitSpan = seen.length;
+      } else if (seen.length === 1) {
+        title = seen[0];
+        unitSpan = 1;
+      } else {
+        const fallback = (f0.v && !/^(?:כללי|שיעורים|פרקים שונים)/.test(f0.v) ? f0.v : "")
+          || extractTopicFromItem(f0)
+          || (/[\u0590-\u05FF]/.test(f0.t || "") ? f0.t : "")
+          || cleanOriginSeriesName(f0)
+          || f0.t
+          || "שיעור בודד";
+        title = String(fallback).trim();
+        unitSpan = 1;
+      }
+    }
+
+    const srcShort = getShortSourceName(f0.src || "");
+    const srcName = SOURCES[f0.src]?.name || f0.src || "";
+    const folderSegs = extractSourceFolderTrail(f0);
+    const originLabel = folderSegs.length
+      ? [srcShort, folderSegs.join(" / ")].filter(Boolean).join(" / ")
+      : (cleanExplicitSeriesName(f0) || srcName);
+    const sys = [...new Set(orderedTracks.map((t) => t.sy).filter(Boolean))];
+    const locs = [...new Set(orderedTracks.map((t) => t.loc).filter(Boolean))];
+    const vols = [...new Set(orderedTracks.map((t) => t.v).filter((v) => v && v !== title && !/^(?:כללי|פרקים שונים|כמה פרקים)/.test(v)))];
+    const searchParts = [
+      title, rawKey, originLabel, f0.v, f0.ser, f0.sub, srcName,
+      ...sys, ...locs, ...vols, ...unitLabels,
+      ...orderedTracks.slice(0, 6).map((t) => t.t),
+    ];
+
+    return {
+      key: rawKey,
+      orderedTracks,
+      f0,
+      title,
+      unitLabels,
+      unitSpan,
+      lessons,
+      tracksCount: orderedTracks.length,
+      startOrder,
+      langs,
+      countTxt,
+      durTxt,
+      hasPairs,
+      hasRawAu,
+      hasVi,
+      hasPd,
+      dirNoun,
+      srcShort,
+      srcName,
+      folderSegs,
+      originLabel,
+      cardSrcUrl: getSourceUrl(f0),
+      sys,
+      locs,
+      vols,
+      searchHaystack: normSearchText(searchParts.filter(Boolean).join(" ")),
+    };
+  }
+
+  function renderSeriesDirectoryBrowse(bookPool, br, isTanya) {
+    const map = new Map();
+    bookPool.forEach((x) => {
+      const matchedDup = (x.b !== br.b && x.dups) ? x.dups.find((d) => d.b === br.b) : null;
+      const viewX = matchedDup ? dupBookItemView(x, matchedDup) : x;
+      const k = isTanya ? (viewX.ts || viewX.ser || "כללי") : (x.gid || x.id);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(viewX);
+    });
+
+    const entries = [...map.entries()].map(([k, arr]) => computeSeriesDirectoryInfo(arr, br.b, k));
+    renderBookModeTools(entries.length > 6, "סנן לפי מאמר, פרק או שם סדרה...", false);
+
+    const qNorm = normSearchText(br.stageFilter || "");
+    const filtered = qNorm
+      ? entries.filter((e) => e.searchHaystack.includes(qNorm))
+      : entries;
+
+    const multiSeries = filtered
+      .filter((e) => e.lessons >= 2 || e.tracksCount >= 2)
+      .sort((a, b) => isTanya
+        ? (b.lessons - a.lessons || a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he"))
+        : (a.startOrder - b.startOrder || b.unitSpan - a.unitSpan || b.lessons - a.lessons || a.title.localeCompare(b.title, "he"))
+      );
+    const singleLessons = filtered
+      .filter((e) => e.lessons < 2 && e.tracksCount < 2)
+      .sort((a, b) => a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he"));
+
+    el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
+    el.browseStepTitle.textContent = isTanya ? "סדרות שיעורים שלמות" : "סדרות השיעורים";
+    el.browseStepSub.textContent = multiSeries.length
+      ? `נמצאו ${multiSeries.length} סדרות שיעורים${singleLessons.length ? ` ו־${singleLessons.length} שיעורים בודדים` : ""} — בחר סדרה להאזנה רצופה`
+      : `נמצאו ${singleLessons.length} שיעורים בודדים — לחץ להאזנה`;
+
+    if (!filtered.length) {
+      el.browseStageContent.innerHTML = `<div class="empty-state"><h3>לא נמצאו סדרות תואמות לחיפוש</h3></div>`;
+      return;
+    }
+
+    const action = isTanya ? "pick-ts" : "pick-sgid";
+    let seqNum = 0;
+
+    const renderDirCard = (e) => {
+      seqNum += 1;
+      const detailsId = `dir_${isTanya ? `${br.b}_${e.key}` : e.key}`;
+      const isDetailsOpen = state.expandedDetails.has(detailsId);
+      const summaryParts = [
+        e.langs ? { cls: "summary-lang", txt: e.langs } : null,
+        { cls: "summary-count", txt: e.countTxt },
+        e.durTxt ? { cls: "summary-dur", txt: e.durTxt } : null,
+      ].filter(Boolean);
+
+      let detailsHtml = "";
+      if (isDetailsOpen) {
+        const extraVols = !isTanya ? e.vols.filter((v) => v !== e.title && !e.originLabel?.includes(v)) : [];
+        const metaBadges = [
+          e.originLabel ? `<span class="badge badge-series">${FOLDER_SVG_ICON}<bdi dir="auto">${escHtml(e.originLabel)}</bdi></span>` : "",
+          extraVols.length && extraVols.length <= 2
+            ? `<span class="badge">${escHtml(extraVols.join(" · "))}</span>`
+            : "",
+          e.hasPairs ? `<span class="badge">צדדי קלטת (A/B)</span>` : "",
+          e.hasVi && !e.hasRawAu ? `<span class="badge badge-vid">וידאו</span>` : "",
+          e.hasPd && !e.hasRawAu ? `<span class="badge badge-pdf">PDF</span>` : "",
+          ...e.sys.map((sy) => `<span class="badge badge-shiur-year">שיעור: ${escHtml(sy)}</span>`),
+          ...e.locs.map((loc) => `<span class="badge badge-loc">${escHtml(loc)}</span>`),
+        ].filter(Boolean).join("");
+        const unitsListHtml = e.unitLabels.length >= 2 && !isTanya
+          ? `<div class="series-dir-units"><strong>${escHtml(e.dirNoun)} בסדרה (${e.unitLabels.length}):</strong> ${escHtml(e.unitLabels.slice(0, 10).join(" · "))}${e.unitLabels.length > 10 ? ` · ועוד ${e.unitLabels.length - 10}` : ""}</div>`
+          : "";
+        detailsHtml = `
+          <div class="series-details-panel is-clean-details">
+            ${unitsListHtml}
+            <div class="series-details-row">
+              ${metaBadges ? `<div class="series-details-meta">${metaBadges}</div>` : "<div></div>"}
+              <div class="series-details-tools">
+                ${e.cardSrcUrl ? `<a class="btn-outline btn-sm details-source-btn" href="${escHtml(e.cardSrcUrl)}" target="_blank" rel="noopener" title="פתח דף מקור">מקור: ${escHtml(e.srcName)} ↗</a>` : `<span class="badge">${escHtml(e.srcName)}</span>`}
+                <button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(e.f0.id)}">שתף קישור</button>
+                ${reportLink(e.f0)}
+              </div>
+            </div>
+          </div>`;
+      }
+
+      return `
+        <article class="series-card is-clean-card is-series-dir-card ${isDetailsOpen ? "is-expanded" : "is-collapsed"}">
+          <div class="series-card-head series-dir-head">
+            <button type="button" class="series-dir-open" data-step-action="${action}" data-step-val="${escHtml(e.key)}">
+              <span class="series-site-num" dir="ltr" aria-label="סדרה ${seqNum}">#${seqNum}</span>
+              <span class="series-dir-text">
+                <span class="series-dir-title">${escHtml(e.title)}</span>
+                <span class="series-clean-summary series-dir-summary">${renderCleanSummaryHtml(summaryParts)}</span>
+              </span>
+              <span class="series-dir-arrow" aria-hidden="true">←</span>
+            </button>
+            <div class="series-head-actions series-dir-actions">
+              <button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-details" data-gid="${escHtml(detailsId)}" aria-expanded="${isDetailsOpen}">${isDetailsOpen ? "סגור פרטים ▴" : "פרטים ▾"}</button>
+            </div>
+          </div>
+          ${detailsHtml}
+        </article>`;
+    };
+
+    const blocks = [];
+    if (multiSeries.length) {
+      blocks.push(`<div class="series-stack series-dir-stack">${multiSeries.map(renderDirCard).join("")}</div>`);
+    }
+    if (singleLessons.length) {
+      if (multiSeries.length) blocks.push(`<h3 class="contents-supplement">שיעורים בודדים (${singleLessons.length})</h3>`);
+      blocks.push(`<div class="series-stack series-dir-stack">${singleLessons.map(renderDirCard).join("")}</div>`);
+    }
+    el.browseStageContent.innerHTML = blocks.join("");
+  }
+
   function renderCleanSummaryHtml(parts) {
     return parts.map((p, idx) =>
       `${idx > 0 ? '<span class="summary-sep" aria-hidden="true"> · </span>' : ""}<span class="${escHtml(p.cls || "")}">${escHtml(p.txt)}</span>`
@@ -7639,6 +7885,10 @@
           state.browse.tanyaMode = "perek";
         }
         else if (act === "pick-ts") state.browse.ts = val;
+        else if (act === "pick-sgid") {
+          state.browse.sgid = val;
+          state.browse.bookMode = "vol";
+        }
         else if (act === "pick-ma") state.browse.ma = val;
         else if (act === "pick-vol") state.browse.v = val;
         else if (act === "pick-sec") state.browse.sec = val;

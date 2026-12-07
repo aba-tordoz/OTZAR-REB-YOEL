@@ -160,9 +160,8 @@ body.at-home #browseStageContent { margin-top: 0; }
 .step-card:hover { background: var(--bg-surface-alt); border-color: var(--border-strong); }
 .step-card.rebbe-card { display: flex; flex-direction: column; align-items: stretch; gap: 10px; break-inside: avoid; margin-bottom: 18px; padding: 18px 2px 6px; background: transparent; border: 0; border-radius: 0; border-block-start: 1px solid var(--border-strong); }
 .step-card.rebbe-card:hover { background: transparent; border-color: var(--border-strong); }
-.rebbe-card-head { display: flex; justify-content: flex-start; align-items: flex-start; width: 100%; padding: 2px 0; margin: 0; border: 0; background: transparent; font-family: inherit; text-align: start; cursor: pointer; }
+.rebbe-card-head { display: flex; justify-content: flex-start; align-items: flex-start; width: 100%; padding: 2px 0; margin: 0; border: 0; background: transparent; font-family: inherit; text-align: start; }
 .rebbe-card-head .step-card-title { font: 700 1.38rem/1.25 var(--font-serif); }
-.rebbe-card-head:hover .step-card-title,.rebbe-card-head:focus-visible .step-card-title { color: var(--primary); text-decoration: underline; text-underline-offset: 4px; }
 .rebbe-book-links { display: flex; flex-direction: column; gap: 0; width: 100%; }
 .rebbe-book-group { display: flex; flex-direction: column; border-block-start: 1px solid var(--border); padding-top: 8px; padding-bottom: 4px; }
 .rebbe-book-group:first-child { border-block-start: 0; padding-top: 2px; }
@@ -1655,6 +1654,116 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   }
   .series-clean-main { gap: 10px; }
   .series-clean-summary { font-size: 0.94rem; }
+}
+
+.series-dir-stack { gap: 10px; }
+.series-card.is-series-dir-card {
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
+.series-card.is-series-dir-card:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+.series-card.is-series-dir-card .series-dir-head {
+  padding: 0;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 0;
+  background: var(--bg-surface);
+  border-bottom: none;
+}
+.series-card.is-series-dir-card.is-expanded .series-dir-head {
+  border-bottom: 1px solid var(--border);
+}
+.series-dir-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 18px 14px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.series-dir-open:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.series-dir-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.series-dir-title {
+  font-family: var(--font-serif);
+  font-size: 1.13rem;
+  font-weight: 800;
+  line-height: 1.32;
+  color: var(--text-main);
+  word-break: break-word;
+}
+.series-dir-open:hover .series-dir-title,
+.series-dir-open:focus-visible .series-dir-title {
+  color: var(--primary);
+}
+.series-dir-summary {
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.series-dir-arrow {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  font-size: 1.05rem;
+  color: var(--text-light);
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+.series-dir-open:hover .series-dir-arrow,
+.series-dir-open:focus-visible .series-dir-arrow {
+  color: var(--primary);
+  transform: translateX(-3px);
+}
+.series-card.is-series-dir-card .series-dir-actions {
+  display: flex;
+  align-items: center;
+  padding: 12px 10px 12px 16px;
+  flex-shrink: 0;
+}
+.series-card.is-series-dir-card .series-details-panel.is-clean-details {
+  border-bottom: none;
+  background: var(--bg-surface-alt);
+}
+.series-dir-units {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.series-dir-units strong {
+  color: var(--text-main);
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .series-card.is-series-dir-card .series-dir-head {
+    flex-wrap: wrap;
+  }
+  .series-dir-open {
+    width: 100%;
+    padding: 12px 12px 8px;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .series-dir-title { font-size: 1.03rem; }
+  .series-dir-summary { font-size: 0.87rem; }
+  .series-card.is-series-dir-card .series-dir-actions {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 0 12px 10px 12px;
+  }
 }
 
 .direct-matches-panel {

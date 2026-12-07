@@ -5,7 +5,7 @@ import json
 import hashlib
 import shutil
 import urllib.parse
-from collections import OrderedDict, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -3167,6 +3167,7 @@ def build():
         gid_sizes_dup[x["gid"]] += 1
 
     dup_edge_meta = {}  # tuple(sorted([id1, id2])) -> (sim_pct, kind)
+    dup_pair_rows = {}  # tuple(sorted([id1, id2])) -> raw audio_dupes row
     dupes_json_path = os.path.join(BASE_DIR, "scripts", "audio_dupes.json")
     if os.path.exists(dupes_json_path):
         try:
@@ -3183,8 +3184,21 @@ def build():
                     prev = dup_edge_meta.get(k)
                     if not prev or (prev[1] == "partial_overlap" and knd != "partial_overlap") or (knd != "partial_overlap" and sim_pct > prev[0]):
                         dup_edge_meta[k] = (sim_pct, knd)
+                        dup_pair_rows[k] = row
         except Exception as e:
             print("WARN loading audio_dupes.json:", e)
+
+    contain_edges = {}  # (q, t) -> metrics dict
+    low_speech_tracks = {}  # id -> active speech seconds
+    contain_json_path = os.path.join(BASE_DIR, "scripts", "audio_containment.json")
+    if os.path.exists(contain_json_path):
+        try:
+            c_data = json.load(open(contain_json_path, encoding="utf-8"))
+            for ce in c_data.get("edges", []):
+                contain_edges[(ce["q"], ce["t"])] = ce
+            low_speech_tracks = c_data.get("low_speech", {})
+        except Exception as e:
+            print("WARN loading audio_containment.json:", e)
 
     media_seen = {}
     for x in unified:
@@ -3283,10 +3297,14 @@ def build():
         has_specific_sec = 1 if (sec and not re.match(r"^(?:מאמרי\s+ת|Drive|0\d{2}(?:$|\s*[-–])|\d{4}\b|[0-9-]+$|אוצר החסידות$)", sec)) else 0
         has_rashab_yr = bool(re.search(r"\b56(?:4\d|5\d|6\d|7\d|80)\b|תר(?:נ|ס|ע|מ)[״\"'׳]?[א-ת]", x.get("t") or ""))
         rebbe_match = 0 if (has_rashab_yr and x.get("r") == 'כ"ק אדמו"ר') else 1
+        s_rank = DUP_SRC_RANK.get(x.get("src", ""), 0)
+        # Among non-canonical tiers (Drive/Otzer/Video, s_rank <= 6), prefer full-length masters over half-cassettes
+        dur_tier = int((x.get("d") or 0) // 180) if s_rank <= 6 else 0
         return (
             1 if x.get("au") else 0,
             rebbe_match,
-            DUP_SRC_RANK.get(x.get("src", ""), 0),
+            s_rank,
+            dur_tier,
             has_specific_sec,
             1 if x.get("ma") else 0,
             1 if gid_sizes_dup[x["gid"]] >= 2 else 0,
@@ -3295,15 +3313,214 @@ def build():
             len(x.get("t") or ""),
         )
 
-    dup_unified_count = 0
-    for root_id, clus in dup_clusters.items():
+    # Phase A: Pick primary for each complete-linkage clique, then apply Series-Coherence + Whole-Segment Containment passes
+    def _series_key_dup(x):
+        if x.get("ts"):
+            return (x.get("b") or "", f"ts::{x['ts']}")
+        return (x.get("b") or "", f"gid::{x.get('gid') or x.get('ser') or x['id']}")
+
+    cluster_members = {}  # root_id -> list of dicts
+    node_root = {x["id"]: x["id"] for x in unified}
+    for _cid, clus in dup_clusters.items():
         if len(clus) < 2:
             continue
         clus.sort(key=dup_primary_score, reverse=True)
-        pri = clus[0]
+        root_x = clus[0]
+        cluster_members[root_x["id"]] = list(clus)
+        for m in clus:
+            node_root[m["id"]] = root_x["id"]
+    for x in unified:
+        if x["id"] not in node_root or (node_root[x["id"]] == x["id"] and x["id"] not in cluster_members):
+            cluster_members[x["id"]] = [x]
+            node_root[x["id"]] = x["id"]
+
+    # Pass B1: Series-coherence swap (fixes 1-2 zombie winners inside an otherwise swallowed small series)
+    ser_orig_dup = Counter(_series_key_dup(x) for x in unified)
+    ser_act_dup = Counter(_series_key_dup(by_id_dup[r]) for r in cluster_members)
+    for rid in list(cluster_members.keys()):
+        mem = cluster_members[rid]
+        if len(mem) < 2:
+            continue
+        ir = by_id_dup[rid]
+        rsk = _series_key_dup(ir)
+        if ser_act_dup[rsk] <= 3 and ser_orig_dup[rsk] >= 3:
+            cands = []
+            ir_rank = DUP_SRC_RANK.get(ir.get("src", ""), 0)
+            for m in mem:
+                if m["id"] == rid:
+                    continue
+                msk = _series_key_dup(m)
+                if (
+                    ser_act_dup[msk] >= max(5, 3 * ser_act_dup[rsk])
+                    and DUP_SRC_RANK.get(m.get("src", ""), 0) >= ir_rank
+                    and min(m.get("d") or 0, ir.get("d") or 0) >= 0.85 * max(1, m.get("d") or 0, ir.get("d") or 0)
+                ):
+                    cands.append((ser_act_dup[msk], DUP_SRC_RANK.get(m.get("src", ""), 0), m))
+            if cands:
+                cands.sort(key=lambda t: (t[0], t[1]), reverse=True)
+                best_m = cands[0][2]
+                cluster_members[best_m["id"]] = cluster_members.pop(rid)
+                for mm in mem:
+                    node_root[mm["id"]] = best_m["id"]
+                ser_act_dup[rsk] -= 1
+                ser_act_dup[_series_key_dup(best_m)] += 1
+
+    # Build neighbor index from dup_pair_rows + contain_edges
+    contain_adj = defaultdict(set)
+    for (ida, idb) in dup_pair_rows:
+        contain_adj[ida].add(idb)
+        contain_adj[idb].add(ida)
+    for (q, t) in contain_edges:
+        contain_adj[q].add(t)
+        contain_adj[t].add(q)
+
+    def _is_contained_in(q_id, p_id):
+        iq, ip = by_id_dup[q_id], by_id_dup[p_id]
+        dq, dp = iq.get("d") or 0, ip.get("d") or 0
+        if dq <= 0 or dp <= 0:
+            return (False, 0.0)
+        ce = contain_edges.get((q_id, p_id))
+        if ce:
+            qc, nq, nh = ce.get("qcov", 0), ce.get("nq", 0), ce.get("nh", 0)
+            fs, fe, after_s = ce.get("fs", 1.0), ce.get("fe", 0.0), ce.get("after_s", 999)
+            sim, zv = ce.get("sim", 0), ce.get("z", 0)
+            if qc >= 0.72 and (nh >= 2 or (nq <= 2 and sim >= 0.78 and zv >= 8.0)):
+                return (True, qc)
+            if 0.42 <= qc < 0.72 and fs <= 0.25 and fe >= 0.75 and nh >= 4 and sim >= 0.78:
+                return (True, qc)
+            if fs <= 0.15 and nh >= 2 and sim >= 0.75 and after_s <= 60 and dp >= dq * 1.15:
+                return (True, qc + 0.20)
+        k = (q_id, p_id) if q_id < p_id else (p_id, q_id)
+        pr = dup_pair_rows.get(k)
+        if pr and pr.get("anchors", 0) >= 2 and pr.get("kind") != "partial_overlap" and float(pr.get("sim", 0)) >= 0.72:
+            sp = float(pr.get("spd", 1.0) or 1.0)
+            off = float(pr.get("off_s", 0.0))
+            if q_id > p_id:
+                off = -off / sp
+                sp = 1.0 / sp
+            ov = max(0.0, min(float(dp), off + dq * sp) - max(0.0, off))
+            scov = ov / max(1.0, dq * sp)
+            if scov >= 0.78:
+                return (True, scov)
+        return (False, 0.0)
+
+    # Pass B2: Contained-segment leaf attachment directly onto active root P
+    for q_root in sorted(list(cluster_members.keys()), key=lambda r: by_id_dup[r].get("d") or 0):
+        mem_q = cluster_members.get(q_root)
+        if not mem_q or len(mem_q) > 2:
+            continue
+        iq = by_id_dup[q_root]
+        q_sk = _series_key_dup(iq)
+        dq = iq.get("d") or 0
+        q_rank = DUP_SRC_RANK.get(iq.get("src", ""), 0)
+        cand_prs = {node_root.get(nb) for nb in contain_adj.get(q_root, ())}
+        best_target = None
+        for p_root in cand_prs:
+            if not p_root or p_root == q_root or p_root not in cluster_members:
+                continue
+            ip = by_id_dup[p_root]
+            dp = ip.get("d") or 0
+            if _series_key_dup(ip) == q_sk and (max(dq, dp) / max(1, min(dq, dp))) > 1.30:
+                continue
+            p_rank = DUP_SRC_RANK.get(ip.get("src", ""), 0)
+            if q_rank > p_rank and not (q_rank <= 5 and dp >= dq * 1.15):
+                continue
+            if q_rank == p_rank and dp < dq * 0.90:
+                continue
+            ok, sc = _is_contained_in(q_root, p_root)
+            if not ok:
+                continue
+            score = (p_rank * 1000) + (sc * 100) + dp * 0.001
+            if best_target is None or score > best_target[0]:
+                best_target = (score, p_root)
+        if best_target:
+            p_root = best_target[1]
+            # Only attach extra sibling in mem_q if its pk differs from p_root's pk
+            p_pk = by_id_dup[p_root].get("pk")
+            for mm in cluster_members.pop(q_root):
+                if p_pk and mm.get("pk") == p_pk:
+                    continue
+                node_root[mm["id"]] = p_root
+                cluster_members[p_root].append(mm)
+
+    # Pass B3: Composite Drive/Video file L covered >= 80% by union of >= 2 canonical active tracks
+    for L_root in list(cluster_members.keys()):
+        mem_L = cluster_members.get(L_root)
+        if not mem_L or len(mem_L) > 2:
+            continue
+        iL = by_id_dup[L_root]
+        dL = iL.get("d") or 0
+        if dL <= 0 or DUP_SRC_RANK.get(iL.get("src", ""), 0) > 6:
+            continue
+        part_hits = []
+        for nb in contain_adj.get(L_root, ()):
+            P = node_root.get(nb)
+            if not P or P == L_root or P not in cluster_members:
+                continue
+            iP = by_id_dup[P]
+            dP = iP.get("d") or 0
+            if DUP_SRC_RANK.get(iP.get("src", ""), 0) < 6 or dP >= dL * 0.90:
+                continue
+            ce = contain_edges.get((P, L_root))
+            k = (P, L_root) if P < L_root else (L_root, P)
+            pr = dup_pair_rows.get(k)
+            ivs = []
+            if ce and (ce.get("qcov", 0) >= 0.70 or float(ce.get("sim", 0)) >= 0.80):
+                ivs = ce.get("t_ivs") or []
+            if not ivs and pr and pr.get("anchors", 0) >= 2 and pr.get("kind") != "partial_overlap" and float(pr.get("sim", 0)) >= 0.75:
+                sp = float(pr.get("spd", 1.0) or 1.0)
+                off = float(pr.get("off_s", 0.0))
+                if P > L_root:
+                    off = -off / sp
+                    sp = 1.0 / sp
+                s0, e0 = max(0.0, off), min(float(dL), off + dP * sp)
+                if (e0 - s0) / max(1.0, dP * sp) >= 0.75:
+                    ivs = [[s0, e0]]
+            if ivs:
+                part_hits.append((P, dP, ivs))
+        if len(part_hits) >= 2:
+            all_ivs = sorted([iv for _, _, sub in part_hits for iv in sub])
+            mrg = []
+            for s, e in all_ivs:
+                if not mrg or s > mrg[-1][1] + 120:
+                    mrg.append([s, e])
+                else:
+                    mrg[-1][1] = max(mrg[-1][1], e)
+            cov_s = sum(e - s for s, e in mrg)
+            if cov_s / dL >= 0.80:
+                P1 = sorted(part_hits, key=lambda t: -t[1])[0][0]
+                for mm in cluster_members.pop(L_root):
+                    node_root[mm["id"]] = P1
+                    cluster_members[P1].append(mm)
+
+    # Pass B4: Near-blank Side-B cassettes (<=60s real speech) whose Side-A pk mate already merged into a full master P
+    pk_active_mate_target = {}
+    for rid, mem in cluster_members.items():
+        if len(mem) >= 2:
+            for m in mem[1:]:
+                if m.get("pk") and DUP_SRC_RANK.get(by_id_dup[rid].get("src", ""), 0) >= 6:
+                    pk_active_mate_target[m["pk"]] = rid
+    for rid in list(cluster_members.keys()):
+        if len(cluster_members.get(rid) or []) != 1:
+            continue
+        ir = by_id_dup[rid]
+        if ir.get("pk") and ir["pk"] in pk_active_mate_target and rid in low_speech_tracks and low_speech_tracks[rid] <= 90:
+            p_root = pk_active_mate_target[ir["pk"]]
+            if p_root != rid and p_root in cluster_members and _series_key_dup(ir) != _series_key_dup(by_id_dup[p_root]):
+                for mm in cluster_members.pop(rid):
+                    node_root[mm["id"]] = p_root
+                    cluster_members[p_root].append(mm)
+
+    dup_unified_count = 0
+    for root_id, clus in cluster_members.items():
+        if len(clus) < 2:
+            continue
+        pri = by_id_dup[root_id]
         pri_label = pri.get("pt") or pri["t"]
         pri_dups = []
-        for d in clus[1:]:
+        for d in clus:
+            if d["id"] == pri["id"]:
+                continue
             if pri.get("pk") and pri["pk"] == d.get("pk"):
                 continue
             if not pri.get("sy") and d.get("sy"):
@@ -3321,12 +3538,17 @@ def build():
             d["dupSrc"] = pri["src"]
             if spct >= 85:
                 d["dupSim"] = spct
+            preserve_cross_book_s = (
+                d.get("cat") == "ספרים"
+                and d.get("b") in ("ספר המאמרים מלוקט", "מאמרים (בלתי מוגה ותורת מנחם)", "ספרי המאמרים וקונטרסים")
+            )
             cross_maamar_b = (
                 d.get("cat") == "ספרים" and pri.get("cat") == "ספרים" and d.get("r") == pri.get("r")
                 and {d.get("b"), pri.get("b")} == {"ספר המאמרים מלוקט", "מאמרים (בלתי מוגה ותורת מנחם)"}
             )
-            same_book_b = (d.get("b") == pri.get("b"))
-            keep_meta = same_book_b or cross_maamar_b
+            same_book_b = (d.get("b") == pri.get("b") and d.get("cat") == pri.get("cat"))
+            keep_meta = same_book_b or cross_maamar_b or preserve_cross_book_s
+            keep_cross_fields = cross_maamar_b or preserve_cross_book_s
             d_entry = {
                 ek: ev for ek, ev in (
                     ("id", d["id"]),
@@ -3340,10 +3562,12 @@ def build():
                     ("pg", d.get("pg", "")),
                     ("dl", d.get("dl", "")),
                     ("sim", spct if spct >= 85 else 0),
+                    ("cat", d.get("cat") if (keep_meta and d.get("cat") != pri.get("cat")) else ""),
+                    ("r", d.get("r") if (keep_meta and (d.get("r") != pri.get("r") or d.get("cat") != pri.get("cat"))) else ""),
                     ("b", d.get("b") if keep_meta else ""),
-                    ("v", d.get("v") if (cross_maamar_b or (same_book_b and d.get("v") != pri.get("v"))) else ""),
-                    ("sec", d.get("sec") if (cross_maamar_b or (same_book_b and d.get("sec") != pri.get("sec"))) else ""),
-                    ("ma", d.get("ma") if (cross_maamar_b or (same_book_b and d.get("ma") != pri.get("ma"))) else ""),
+                    ("v", d.get("v") if (keep_cross_fields or (same_book_b and d.get("v") != pri.get("v"))) else ""),
+                    ("sec", d.get("sec") if (keep_cross_fields or (same_book_b and d.get("sec") != pri.get("sec"))) else ""),
+                    ("ma", d.get("ma") if (keep_cross_fields or (same_book_b and d.get("ma") != pri.get("ma"))) else ""),
                 ) if ev not in ("", 0, None)
             }
             if d_entry.get("src") == "gdrive" and d_entry.get("dr") and d_entry.get("dl", "").startswith("https://drive.google.com/uc?export=download"):
@@ -3462,8 +3686,17 @@ def build():
         id_map_grouped[cid].append(x["id"])
         rollup_items[(x["cat"], x.get("r", ""), x.get("b", ""))].append((cid, x))
         if not x.get("dupOf"):
-            for extra_b in sorted({d.get("b") for d in x.get("dups", ()) if d.get("b") and d.get("b") != x.get("b")}):
-                rollup_items[(x["cat"], x.get("r", ""), extra_b)].append((cid, x))
+            seen_extra_keys = set()
+            for d in x.get("dups", ()):
+                db = d.get("b")
+                if not db:
+                    continue
+                dcat = d.get("cat") or x["cat"]
+                dr = d.get("r") or x.get("r", "")
+                key = (dcat, dr, db)
+                if key != (x["cat"], x.get("r", ""), x.get("b", "")) and key not in seen_extra_keys:
+                    seen_extra_keys.add(key)
+                    rollup_items[key].append((cid, x))
         if "pdf" in x.get("f", []) and not x.get("dupOf"):
             pdf_items_slim.append(sx)
 
