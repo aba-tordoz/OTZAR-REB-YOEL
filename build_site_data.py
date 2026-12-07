@@ -3160,7 +3160,7 @@ def build():
     for x in unified:
         gid_sizes_dup[x["gid"]] += 1
 
-    dup_edges = {}  # tuple(sorted([id1, id2])) -> sim_pct (0..100)
+    dup_edge_meta = {}  # tuple(sorted([id1, id2])) -> (sim_pct, kind)
     dupes_json_path = os.path.join(BASE_DIR, "scripts", "audio_dupes.json")
     if os.path.exists(dupes_json_path):
         try:
@@ -3173,7 +3173,10 @@ def build():
                         continue
                     k = (ida, idb) if ida < idb else (idb, ida)
                     sim_pct = int(round(min(1.0, float(row.get("sim", 0))) * 100))
-                    dup_edges[k] = max(dup_edges.get(k, 0), sim_pct)
+                    knd = row.get("kind", "")
+                    prev = dup_edge_meta.get(k)
+                    if not prev or (prev[1] == "partial_overlap" and knd != "partial_overlap") or (knd != "partial_overlap" and sim_pct > prev[0]):
+                        dup_edge_meta[k] = (sim_pct, knd)
         except Exception as e:
             print("WARN loading audio_dupes.json:", e)
 
@@ -3191,27 +3194,78 @@ def build():
             prev = media_seen.get(mk)
             if prev and prev["id"] != x["id"] and not (x.get("pk") and x["pk"] == prev.get("pk")):
                 k = (prev["id"], x["id"]) if prev["id"] < x["id"] else (x["id"], prev["id"])
-                dup_edges[k] = 100
+                dup_edge_meta[k] = (100, "exact_url")
             else:
                 media_seen[mk] = x
 
-    uf_parent = {}
-    def uf_find(nid):
-        while uf_parent.get(nid, nid) != nid:
-            uf_parent[nid] = uf_parent.get(uf_parent[nid], uf_parent[nid])
-            nid = uf_parent[nid]
-        return nid
-
+    # Complete-linkage clique clustering on full equivalent edges prevents transitive bridge collapses across compilation tapes
+    adj_full = defaultdict(set)
     pair_sims = {}
-    for (ida, idb), spct in dup_edges.items():
+    for (ida, idb), (spct, knd) in dup_edge_meta.items():
         pair_sims[(ida, idb)] = spct
-        ra, rb = uf_find(ida), uf_find(idb)
-        if ra != rb:
-            uf_parent[rb] = ra
+        if knd == "partial_overlap":
+            continue
+        da = by_id_dup[ida].get("d") or 0
+        db = by_id_dup[idb].get("d") or 0
+        if da > 0 and db > 0 and max(da, db) > 1.70 * min(da, db):
+            continue
+        adj_full[ida].add(idb)
+        adj_full[idb].add(ida)
 
-    dup_clusters = defaultdict(list)
-    for nid in {i for pair in dup_edges for i in pair}:
-        dup_clusters[uf_find(nid)].append(by_id_dup[nid])
+    def edge_tier(ida, idb):
+        da, db = by_id_dup[ida].get("d") or 0, by_id_dup[idb].get("d") or 0
+        if da <= 0 or db <= 0:
+            return 1
+        r = max(da, db) / min(da, db)
+        return 2 if r <= 1.15 else (1 if r <= 1.35 else 0)
+
+    sorted_edges = sorted(
+        dup_edge_meta.items(),
+        key=lambda kv: (
+            0 if kv[1][1] == "partial_overlap" else 1,
+            edge_tier(kv[0][0], kv[0][1]),
+            kv[1][0],
+            -abs((by_id_dup[kv[0][0]].get("d") or 0) - (by_id_dup[kv[0][1]].get("d") or 0)),
+        ),
+        reverse=True,
+    )
+
+    cid_of = {}
+    clique_ids = {}
+    next_cid = 0
+    for (ida, idb), (spct, knd) in sorted_edges:
+        if idb not in adj_full.get(ida, ()):
+            continue
+        ca, cb = cid_of.get(ida), cid_of.get(idb)
+        if ca is None and cb is None:
+            next_cid += 1
+            cid_of[ida] = cid_of[idb] = next_cid
+            clique_ids[next_cid] = [ida, idb]
+        elif ca is not None and cb is None:
+            mem = clique_ids[ca]
+            if all(idb in adj_full[u] and not (by_id_dup[idb].get("pk") and by_id_dup[idb]["pk"] == by_id_dup[u].get("pk")) for u in mem):
+                ds = [by_id_dup[u].get("d") or 0 for u in mem + [idb] if (by_id_dup[u].get("d") or 0) > 0]
+                if not ds or max(ds) <= 1.70 * min(ds):
+                    cid_of[idb] = ca
+                    mem.append(idb)
+        elif ca is None and cb is not None:
+            mem = clique_ids[cb]
+            if all(ida in adj_full[u] and not (by_id_dup[ida].get("pk") and by_id_dup[ida]["pk"] == by_id_dup[u].get("pk")) for u in mem):
+                ds = [by_id_dup[u].get("d") or 0 for u in mem + [ida] if (by_id_dup[u].get("d") or 0) > 0]
+                if not ds or max(ds) <= 1.70 * min(ds):
+                    cid_of[ida] = cb
+                    mem.append(ida)
+        elif ca != cb:
+            ma, mb = clique_ids[ca], clique_ids[cb]
+            if all(v in adj_full[u] and not (by_id_dup[u].get("pk") and by_id_dup[u]["pk"] == by_id_dup[v].get("pk")) for u in ma for v in mb):
+                ds = [by_id_dup[u].get("d") or 0 for u in ma + mb if (by_id_dup[u].get("d") or 0) > 0]
+                if not ds or max(ds) <= 1.70 * min(ds):
+                    for v in mb:
+                        cid_of[v] = ca
+                        ma.append(v)
+                    del clique_ids[cb]
+
+    dup_clusters = {cid: [by_id_dup[nid] for nid in nids] for cid, nids in clique_ids.items()}
 
     DUP_SRC_RANK = {
         "heichal": 10, "podcast_chazara": 9, "podcast_tanya": 9, "podcast_fabrenguen": 9,
@@ -3219,11 +3273,18 @@ def build():
         "gdrive": 5, "youtube": 4, "melukat": 3, "video_chasidut": 2, "hebrewbooks": 1,
     }
     def dup_primary_score(x):
+        sec = x.get("sec") or ""
+        has_specific_sec = 1 if (sec and not re.match(r"^(?:מאמרי\s+ת|Drive|0\d{2}(?:$|\s*[-–])|\d{4}\b|[0-9-]+$|אוצר החסידות$)", sec)) else 0
+        has_rashab_yr = bool(re.search(r"\b56(?:4\d|5\d|6\d|7\d|80)\b|תר(?:נ|ס|ע|מ)[״\"'׳]?[א-ת]", x.get("t") or ""))
+        rebbe_match = 0 if (has_rashab_yr and x.get("r") == 'כ"ק אדמו"ר') else 1
         return (
+            1 if x.get("au") else 0,
+            rebbe_match,
+            DUP_SRC_RANK.get(x.get("src", ""), 0),
+            has_specific_sec,
+            1 if x.get("ma") else 0,
             1 if gid_sizes_dup[x["gid"]] >= 2 else 0,
             1 if x.get("pk") else 0,
-            DUP_SRC_RANK.get(x.get("src", ""), 0),
-            1 if x.get("au") else 0,
             1 if x.get("y") else 0,
             len(x.get("t") or ""),
         )
@@ -3239,6 +3300,14 @@ def build():
         for d in clus[1:]:
             if pri.get("pk") and pri["pk"] == d.get("pk"):
                 continue
+            if not pri.get("sy") and d.get("sy"):
+                pri["sy"] = d["sy"]
+            if not pri.get("loc") and d.get("loc"):
+                pri["loc"] = d["loc"]
+            if not pri.get("vi") and d.get("vi"):
+                pri["vi"] = d["vi"]
+                if "video" not in pri.get("f", []):
+                    pri.setdefault("f", []).append("video")
             k = (pri["id"], d["id"]) if pri["id"] < d["id"] else (d["id"], pri["id"])
             spct = pair_sims.get(k, 0)
             d["dupOf"] = pri["id"]
@@ -3246,6 +3315,12 @@ def build():
             d["dupSrc"] = pri["src"]
             if spct >= 85:
                 d["dupSim"] = spct
+            cross_maamar_b = (
+                d.get("cat") == "ספרים" and pri.get("cat") == "ספרים" and d.get("r") == pri.get("r")
+                and {d.get("b"), pri.get("b")} == {"ספר המאמרים מלוקט", "מאמרים (בלתי מוגה ותורת מנחם)"}
+            )
+            same_book_b = (d.get("b") == pri.get("b"))
+            keep_meta = same_book_b or cross_maamar_b
             d_entry = {
                 ek: ev for ek, ev in (
                     ("id", d["id"]),
@@ -3259,6 +3334,10 @@ def build():
                     ("pg", d.get("pg", "")),
                     ("dl", d.get("dl", "")),
                     ("sim", spct if spct >= 85 else 0),
+                    ("b", d.get("b") if keep_meta else ""),
+                    ("v", d.get("v") if (cross_maamar_b or (same_book_b and d.get("v") != pri.get("v"))) else ""),
+                    ("sec", d.get("sec") if (cross_maamar_b or (same_book_b and d.get("sec") != pri.get("sec"))) else ""),
+                    ("ma", d.get("ma") if (cross_maamar_b or (same_book_b and d.get("ma") != pri.get("ma"))) else ""),
                 ) if ev not in ("", 0, None)
             }
             if d_entry.get("src") == "gdrive" and d_entry.get("dr") and d_entry.get("dl", "").startswith("https://drive.google.com/uc?export=download"):
@@ -3376,6 +3455,9 @@ def build():
         chunks_raw[cid].append(sx)
         id_map_grouped[cid].append(x["id"])
         rollup_items[(x["cat"], x.get("r", ""), x.get("b", ""))].append((cid, x))
+        if not x.get("dupOf"):
+            for extra_b in sorted({d.get("b") for d in x.get("dups", ()) if d.get("b") and d.get("b") != x.get("b")}):
+                rollup_items[(x["cat"], x.get("r", ""), extra_b)].append((cid, x))
         if "pdf" in x.get("f", []) and not x.get("dupOf"):
             pdf_items_slim.append(sx)
 

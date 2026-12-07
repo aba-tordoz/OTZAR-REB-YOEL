@@ -552,6 +552,13 @@
     return [...found].sort((a, b) => a - b);
   }
 
+  function rangeLabelsForBook(book) {
+    if (book === HEMSHECH_AYEN_BEIS) return simanLabels;
+    if (book === IGERET_HAKODESH) return IGERET_SIGNS;
+    if (book?.startsWith("תניא")) return chapterLabels;
+    return null;
+  }
+
   function buildRangeSeriesAnalysis(items) {
     const byGid = new Map();
     for (const item of items) {
@@ -564,9 +571,7 @@
       const lessonCnt = countLogicalLessons(tracks);
       const firstItem = tracks[0];
       const vol = printedBookVolume(firstItem.b, firstItem.v) || "";
-      const labelsMap = firstItem.b === HEMSHECH_AYEN_BEIS ? simanLabels
-        : (firstItem.b === IGERET_HAKODESH ? IGERET_SIGNS
-          : (firstItem.b?.startsWith("תניא") ? chapterLabels : null));
+      const labelsMap = rangeLabelsForBook(firstItem.b);
       const spec = labelsMap ? parseUnitRangeSpec(vol, labelsMap) : null;
       if (!spec || spec.last <= spec.first || lessonCnt < 2) return;
       // Propagate explicit numbers across A/B pairs sharing pk
@@ -592,10 +597,10 @@
     return analysis;
   }
 
-  function classifyBookVolumeUnits(item, rangeAnalysis) {
+  function classifyBookVolumeUnits(item, rangeAnalysis, forBook = item.b) {
     const gid = item.gid || item.id;
     const info = rangeAnalysis?.get(gid);
-    if (info) {
+    if (info && forBook === item.b) {
       const nums = info.explicitById.get(item.id);
       if (nums && nums.length) {
         return { exact: nums.map(n => `${info.spec.kind} ${bookNumberLabel(n)}`), rangeOnly: [] };
@@ -604,7 +609,7 @@
       // siblings have precise track titles.
       return { exact: [], rangeOnly: info.spec.labels };
     }
-    return { exact: bookVolumes(item), rangeOnly: [] };
+    return { exact: bookVolumes(item, forBook), rangeOnly: [] };
   }
 
   function groupBookUnitsWithRanges(items, getClassified, getOrder) {
@@ -678,11 +683,9 @@
     return [];
   }
 
-  function bookVolumes(it) {
-    let units = bookVolumeCache.get(it);
-    if (units) return units;
+  function bookVolumesSingle(it) {
     const volume = printedBookVolume(it.b, it.v) || "כללי";
-    units = [];
+    let units = [];
     if (it.b.startsWith("תניא")) units = tanyaBookVolumes(it, volume);
     else if (it.b === HEMSHECH_AYEN_BEIS) units = numberedBookUnits(volume, simanLabels);
     else if (it.b === "ספר המאמרים מלוקט") {
@@ -719,11 +722,52 @@
     if (isMaamarim5713Lesson(it)) units = [...units, maamarim5713Volume];
     const printedMaamar = rebbeMaamarRecording(it);
     if (printedMaamar) units = [...units, printedMaamar[0]];
-    bookVolumeCache.set(it, units);
     return units;
   }
 
-  function bookSections(it, volume = it.v) {
+  function itemMatchesBook(it, book) {
+    return book === "all" || it.b === book || !!it.dups?.some(d => d.b === book);
+  }
+
+  function dupBookItemView(it, d) {
+    const sameB = !d.b || d.b === it.b;
+    return {
+      ...it,
+      ...d,
+      b: d.b || it.b,
+      v: d.v || (sameB ? it.v : ""),
+      sec: d.sec || (sameB ? it.sec : ""),
+      ma: d.ma || (sameB ? it.ma : undefined),
+      mas: (sameB && !d.ma) ? it.mas : d.mas,
+    };
+  }
+
+  function bookVolumes(it, forBook = it.b) {
+    const isDefaultBook = !forBook || forBook === it.b;
+    let units = isDefaultBook ? bookVolumeCache.get(it) : null;
+    if (units) return units;
+    const merged = isDefaultBook ? [...bookVolumesSingle(it)] : [];
+    if (it.dups?.length) {
+      for (const d of it.dups) {
+        const dBook = d.b || it.b;
+        if (dBook === (forBook || it.b) && (d.b || d.v || d.sec || d.ma)) {
+          const dView = dupBookItemView(it, d);
+          const lMap = rangeLabelsForBook(dBook);
+          const rSpec = lMap && d.v ? parseUnitRangeSpec(printedBookVolume(dBook, d.v) || "", lMap) : null;
+          const dUnits = rSpec && rSpec.last > rSpec.first
+            ? extractExplicitTrackUnitNumbers(d, rSpec.first, rSpec.last).map(n => `${rSpec.kind} ${bookNumberLabel(n)}`)
+            : bookVolumesSingle(dView);
+          for (const u of dUnits) {
+            if (u && u !== "כללי" && !merged.includes(u)) merged.push(u);
+          }
+        }
+      }
+    }
+    if (isDefaultBook) bookVolumeCache.set(it, merged);
+    return merged;
+  }
+
+  function bookSectionsSingle(it, volume) {
     if (rebbeMaamarContents.has(volume)) {
       const recording = rebbeMaamarRecording(it);
       if (recording?.[0] === volume) return [recording[1]];
@@ -736,10 +780,8 @@
     if (it.b === "ספר המאמרים מלוקט" && volume !== it.v) {
       return (it.mas || [it.ma || it.sec || it.t]).map(label => melukatRecordingSection(it, volume, label));
     }
-    let units = bookSectionCache.get(it);
-    if (units) return units;
     const section = it.sec || it.t;
-    units = it.b === "קונטרסים" ? numberedBookUnits(section, sectionLabels) : [];
+    let units = it.b === "קונטרסים" ? numberedBookUnits(section, sectionLabels) : [];
     if (!units.length) units = it.mas || [it.ma || section];
     if (it.b === "ליקוטי שיחות" && it.v === 'חלק י"ז' && /^Parshas Tazriah-Hachodesh\b/i.test(it.t)) {
       units = ["תזריע — פרשת החודש"];
@@ -752,10 +794,32 @@
       if (/\[ZEH HAYOM\]/i.test(it.t)) units = ["זה היום תחילת מעשיך"];
       if (/\[SHIR H-END KI CHELK\]/i.test(it.t)) units = ["שיר המעלות ממעמקים", "כי חלק הוי׳ עמו"];
     }
-    units = units.map(label => it.b === "ספר המאמרים מלוקט"
+    return units.map(label => it.b === "ספר המאמרים מלוקט"
       ? melukatRecordingSection(it, it.v, label) : printedSection(it.b, label, it.v));
-    bookSectionCache.set(it, units);
-    return units;
+  }
+
+  function bookSections(it, volume = it.v, forBook = it.b) {
+    const isDefaultBook = !forBook || forBook === it.b;
+    let units = (isDefaultBook && volume === it.v) ? bookSectionCache.get(it) : null;
+    if (units) return units;
+    const out = isDefaultBook ? [...bookSectionsSingle(it, volume)] : [];
+    if (it.dups?.length) {
+      for (const d of it.dups) {
+        const dBook = d.b || it.b;
+        if (dBook === (forBook || it.b) && (d.b || d.v || d.sec || d.ma)) {
+          const dView = dupBookItemView(it, d);
+          const dv = dView.v;
+          if (dv === volume || printedBookVolume(dBook, dv) === volume || (!isDefaultBook && bookVolumesSingle(dView).includes(volume))) {
+            const extra = bookSectionsSingle(dView, volume);
+            for (const s of extra) {
+              if (s && !out.includes(s)) out.push(s);
+            }
+          }
+        }
+      }
+    }
+    if (isDefaultBook && volume === it.v) bookSectionCache.set(it, out);
+    return out;
   }
 
   function bookContentsSortKey(label) {
@@ -2221,7 +2285,7 @@
     }
 
     // Active pool inside chosen book
-    const bookPool = catPool.filter((x) => (!br.r || x.r === br.r) && x.b === br.b);
+    const bookPool = catPool.filter((x) => (!br.r || x.r === br.r) && itemMatchesBook(x, br.b));
     const hasMaamarMode = bookHasMultiMaamar(bookPool);
 
     // Special handling for Tanya dual mode (By Perek OR By Complete Series)
@@ -4729,24 +4793,24 @@
       : item.vo;
     const hasActiveFilter = br.lang !== "all" || br.fmt !== "all";
     const unfilteredBookPool = hasActiveFilter
-      ? ITEMS.filter(item => !item.dupOf && item.cat === br.cat && (!br.r || item.r === br.r) && item.b === br.b)
+      ? ITEMS.filter(item => !item.dupOf && item.cat === br.cat && (!br.r || item.r === br.r) && itemMatchesBook(item, br.b))
       : pool;
     const rangeAnalysis = buildRangeSeriesAnalysis(unfilteredBookPool);
     const matchesSamechVovSuccos = item =>
       br.b === HEMSHECH_SAMECH_VOV && br.v === 'בסוכות תשבו - ביום השמיני (תרס"ז)'
-      && bookVolumes(item).includes('בסוכות תשבו (תרס"ז)');
+      && bookVolumes(item, br.b).includes('בסוכות תשבו (תרס"ז)');
     const volumePool = br.v
       ? pool.filter(item => {
-        const cls = classifyBookVolumeUnits(item, rangeAnalysis);
+        const cls = classifyBookVolumeUnits(item, rangeAnalysis, br.b);
         return cls.exact.includes(br.v) || cls.rangeOnly.includes(br.v) || matchesSamechVovSuccos(item);
       })
       : pool;
     const printed = printedBookContents(br.b, br.v);
     let level = !br.v
-      ? groupBookUnitsWithRanges(pool, item => classifyBookVolumeUnits(item, rangeAnalysis), getVolumeOrder)
+      ? groupBookUnitsWithRanges(pool, item => classifyBookVolumeUnits(item, rangeAnalysis, br.b), getVolumeOrder)
       : null;
     if (br.v && !br.sec && !directToLessons) {
-      const sections = groupBookUnits(volumePool, item => bookSections(item, br.v), bookSectionOrder);
+      const sections = groupBookUnits(volumePool, item => bookSections(item, br.v, br.b), bookSectionOrder);
       if (printed || sections.labels.length > 1) level = sections;
     }
 
@@ -4758,15 +4822,15 @@
         if (!br.v) {
           unfilteredLevel = groupBookUnitsWithRanges(
             unfilteredBookPool,
-            item => classifyBookVolumeUnits(item, rangeAnalysis),
+            item => classifyBookVolumeUnits(item, rangeAnalysis, br.b),
             getVolumeOrder
           );
         } else {
           const unfilteredVolPool = unfilteredBookPool.filter(item => {
-            const cls = classifyBookVolumeUnits(item, rangeAnalysis);
+            const cls = classifyBookVolumeUnits(item, rangeAnalysis, br.b);
             return cls.exact.includes(br.v) || cls.rangeOnly.includes(br.v) || matchesSamechVovSuccos(item);
           });
-          unfilteredLevel = groupBookUnits(unfilteredVolPool, item => bookSections(item, br.v), bookSectionOrder);
+          unfilteredLevel = groupBookUnits(unfilteredVolPool, item => bookSections(item, br.v, br.b), bookSectionOrder);
         }
       }
 
@@ -4844,10 +4908,10 @@
     let exactTracks = [];
     let rangeOnlyTracks = [];
     if (br.sec) {
-      exactTracks = volumePool.filter(item => bookSections(item, br.v).includes(selectedSection));
+      exactTracks = volumePool.filter(item => bookSections(item, br.v, br.b).includes(selectedSection));
     } else {
       for (const item of volumePool) {
-        const cls = classifyBookVolumeUnits(item, rangeAnalysis);
+        const cls = classifyBookVolumeUnits(item, rangeAnalysis, br.b);
         if (cls.exact.includes(br.v) || matchesSamechVovSuccos(item)) exactTracks.push(item);
         else if (cls.rangeOnly.includes(br.v)) rangeOnlyTracks.push(item);
       }
@@ -5164,8 +5228,24 @@
       };
     }
 
-    const standaloneLabel = [f.loc, srcShort || mediaLabel].filter(Boolean).join(" · ");
-    return { title: standaloneLabel || srcShort, topic, provider: "", hasOriginText: false, originLink: null };
+    // Clean fallback for standalone recordings: never show just the provider name ("אוצר החסידות" / "היכל מנחם") as the lesson title
+    let cleanRaw = String(rawSeriesTitle || f.t || "").trim()
+      .replace(/(?:\s*[-–—]\s*(?:חלק\s*[א-ת]['׳]?|#\d+|צד\s*[אב]['׳]?))+$/g, "")
+      .replace(/^[\s\-–—·]+|[\s\-–—·]+$/g, "");
+    const activeCtx = [state.browse?.b, state.browse?.v, state.browse?.sec, state.browse?.ma, f.ma, f.sec, f.v]
+      .filter(Boolean)
+      .map((s) => String(s).trim());
+    let stripped = cleanRaw;
+    if (f.b) {
+      const escBook = String(f.b).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      stripped = stripped
+        .replace(new RegExp(`^${escBook}\\s*(?:פרשת\\s+[^\\s]+\\s*)?(?:ד"ה|ד״ה)?\\s*`), "")
+        .replace(/^[\s\-–—·]+|[\s\-–—·]+$/g, "");
+    }
+    const isRedundantTitle = !stripped || activeCtx.some((ctx) => stripped === ctx || ctx.includes(stripped));
+    const standaloneTitle = (!isRedundantTitle ? stripped : "")
+      || [f.loc === "שיעורי טלפון" ? "שיעורי טלפון" : "", mediaLabel || "שיעור בודד"].filter(Boolean).join(" · ");
+    return { title: standaloneTitle, topic, provider: srcShort, hasOriginText: false, originLink: null };
   }
 
   function describeQueuePosition(tracks, idx) {
@@ -5898,9 +5978,9 @@
       if (f.toc && f.sec !== "all" && f.sec !== e.sec) continue;
       const byRebbe = new Map();
       for (const it of facetItems) {
-        if (it.cat !== "ספרים" || it.b !== e.book || (e.r && it.r !== e.r)) continue;
-        if (e.v && !matchesCatalogBookUnit(it, e.v, "vol", true)) continue;
-        if (e.sec && !bookSections(it, e.v).includes(e.sec)) continue;
+        if (it.cat !== "ספרים" || !itemMatchesBook(it, e.book) || (e.r && it.r !== e.r)) continue;
+        if (e.v && !matchesCatalogBookUnit(it, e.v, "vol", true, e.book)) continue;
+        if (e.sec && !bookSections(it, e.v, e.book).includes(e.sec)) continue;
         if (!byRebbe.has(it.r)) byRebbe.set(it.r, []);
         byRebbe.get(it.r).push(it);
       }
@@ -6000,9 +6080,9 @@
       if (f.format !== "all" && !(it.f || []).includes(f.format)) continue;
       if (f.cat !== "all" && it.cat !== f.cat) continue;
       if (f.rebbe !== "all" && it.r !== f.rebbe) continue;
-      if (f.book !== "all" && it.b !== f.book) continue;
-      if (f.vol !== "all" && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc)) continue;
-      if (f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc)) continue;
+      if (f.book !== "all" && !itemMatchesBook(it, f.book)) continue;
+      if (f.vol !== "all" && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc, f.book)) continue;
+      if (f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc, f.book)) continue;
       if (f.yearMode === "decades" && f.decade !== "all" && !(it.decs || []).includes(f.decade)) continue;
       if (f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) continue;
       if (f.shiurYear !== "all" && (f.shiurYear === "__unknown__" ? !!it.sy : it.sy !== f.shiurYear)) continue;
@@ -6080,19 +6160,26 @@
 
   let catalogRangeAnalysis;
   let analyzedItemCount = -1;
-  function catalogExactVolumes(item) {
+  function catalogExactVolumes(item, forBook = item.b) {
     if (analyzedItemCount !== ITEMS.length) {
       catalogRangeAnalysis = buildRangeSeriesAnalysis(ITEMS.filter(track => !track.dupOf));
       analyzedItemCount = ITEMS.length;
     }
-    return classifyBookVolumeUnits(item, catalogRangeAnalysis).exact;
+    return classifyBookVolumeUnits(item, catalogRangeAnalysis, forBook).exact;
   }
 
-  function matchesCatalogBookUnit(item, label, key, toc) {
-    if (!toc) return item[key === "vol" ? "v" : "sec"] === label;
-    if (key === "vol") return catalogExactVolumes(item).includes(label);
-    const volumes = item.b === "ספר המאמרים מלוקט" ? bookVolumes(item) : [item.v];
-    return volumes.some(volume => bookSections(item, volume).includes(printedSection(item.b, label, volume)));
+  function matchesCatalogBookUnit(item, label, key, toc, forBook = "all") {
+    const activeBook = forBook && forBook !== "all" ? forBook : item.b;
+    if (!toc) {
+      if (forBook && forBook !== "all" && forBook !== item.b) {
+        return !!item.dups?.some(d => d.b === forBook && (key === "vol" ? d.v === label : d.sec === label));
+      }
+      return item[key === "vol" ? "v" : "sec"] === label;
+    }
+    if (key === "vol") return catalogExactVolumes(item, activeBook).includes(label);
+    const volumes = activeBook === "ספר המאמרים מלוקט" || activeBook !== item.b
+      ? bookVolumes(item, activeBook) : [item.v];
+    return volumes.some(volume => bookSections(item, volume, activeBook).includes(printedSection(activeBook, label, volume)));
   }
 
   function renderSidebarFacets() {
@@ -6104,9 +6191,9 @@
       if (excludeKey !== "format" && f.format !== "all" && !(it.f || []).includes(f.format)) return false;
       if (excludeKey !== "cat" && f.cat !== "all" && it.cat !== f.cat) return false;
       if (excludeKey !== "rebbe" && f.rebbe !== "all" && it.r !== f.rebbe) return false;
-      if (excludeKey !== "book" && f.book !== "all" && it.b !== f.book) return false;
-      if (excludeKey !== "vol" && f.vol !== "all" && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc)) return false;
-      if (excludeKey !== "sec" && f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc)) return false;
+      if (excludeKey !== "book" && f.book !== "all" && !itemMatchesBook(it, f.book)) return false;
+      if (excludeKey !== "vol" && f.vol !== "all" && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc, f.book)) return false;
+      if (excludeKey !== "sec" && f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc, f.book)) return false;
       if (excludeKey !== "year" && f.yearMode === "decades" && f.decade !== "all" && !(it.decs || []).includes(f.decade)) return false;
       if (excludeKey !== "year" && f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) return false;
       if (excludeKey !== "shiurYear" && f.shiurYear !== "all" && (f.shiurYear === "__unknown__" ? !!it.sy : it.sy !== f.shiurYear)) return false;

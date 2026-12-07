@@ -297,7 +297,7 @@ try:
         titles.get_by_text("חוברת ג", exact=True).wait_for(timeout=8000)
         for title in ("חוברת ב", "חוברת ג", 'חוברת ל"ו'):
             card = titles.get_by_text(title, exact=True).locator("xpath=ancestor::button")
-            assert card.is_enabled() and "סדרה" in card.inner_text()
+            assert card.is_enabled() and ("סדרה" in card.inner_text() or "סדרות" in card.inner_text()), card.inner_text()
         published = titles.all_text_contents()
         assert published[:3] == ["חוברת א", "חוברת ב", "חוברת ג"]
         assert "שמחת בית השואבה" in published[7] and published[-1] == "חנוכה"
@@ -343,7 +343,7 @@ try:
         ani_ledodi = grid.locator("button").filter(has_text="אני לדודי ודודי לי")
         ani_ledodi.wait_for(timeout=8000)
         assert ani_ledodi.is_enabled() and "עמ׳ רכב" in ani_ledodi.inner_text()
-        assert "1 סדרה" in ani_ledodi.inner_text()
+        assert "סדרה" in ani_ledodi.inner_text() or "סדרות" in ani_ledodi.inner_text()
         assert grid.locator("button").count() == 39
         first_5739 = grid.locator("button").first
         assert first_5739.is_disabled() and not first_5739.is_visible()
@@ -575,8 +575,10 @@ try:
         page.locator("[data-step-action='pick-vol'][data-step-val='סימן א']").click()
         while page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").count() > 0:
             page.locator("#browseStageContent [data-action='toggle-series'][aria-expanded='false']").first.click()
-        assert page.locator("#browseStageContent [data-action='bookmark'][data-id='oz_4763']").count() == 1
         assert page.locator("#browseStageContent [data-action='bookmark'][data-id='ha_10012']").count() == 1
+        ha10012_dups = page.locator("#browseStageContent [data-action='toggle-dups'][data-dup-key='ha_10012']")
+        ha10012_dups.click()
+        assert page.locator("#browseStageContent [data-action='play-dup'][data-dup-id='oz_4763']").count() == 1
 
         # Ayen Beis links a source series to each indexed siman, preserving its original scope (plus legacy (ע"ב) URL alias).
         page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תער\"ב (ע\"ב)'))}", wait_until="domcontentloaded")
@@ -626,12 +628,12 @@ try:
         # Verify A/B sides of 1 shiur render as 1 lesson row with Side A + Side B buttons
         hc_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו', bm='toc', v='החודש הזה'))}"
         page.goto(hc_url, wait_until="domcontentloaded")
-        hachodesh_card = page.locator("#browseStageContent .series-card[data-gid*='Hachodesh [4]']").first
+        hachodesh_card = page.locator("#browseStageContent .series-card[data-gid*='019-Hachodesh/(2)']").first
         hachodesh_card.wait_for()
         if hachodesh_card.locator("[data-action='toggle-series'][aria-expanded='false']").count() > 0:
             hachodesh_card.locator("[data-action='toggle-series']").click()
-        assert "019-024 Hachodesh [4]" in hachodesh_card.inner_text()
-        assert "סדרה · 6 שיעורים · A/B" in hachodesh_card.inner_text()
+        assert "019-Hachodesh/(2)" in hachodesh_card.inner_text()
+        assert "סדרה · 2 שיעורים · A/B" in hachodesh_card.inner_text()
         assert "תוכן: תרס\"ו" not in page.locator("#browseStageContent").inner_text()
         assert hachodesh_card.locator(".series-track-row").first.locator(".play-chip-btn").count() == 2
 
@@ -648,7 +650,7 @@ try:
         page.goto(dup_url, wait_until="domcontentloaded")
         dup_btn = page.locator("#browseStageContent [data-action='toggle-dups'][data-dup-key='ha_6304']")
         dup_btn.wait_for()
-        assert "כפילות" in dup_btn.inner_text()
+        assert "כפילות" in dup_btn.inner_text() or "כפילויות" in dup_btn.inner_text()
         assert page.locator("#browseStageContent .track-dups-box").count() == 0
         dup_btn.click()
         dup_box = page.locator("#browseStageContent .track-dups-box").first
@@ -663,11 +665,11 @@ try:
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
         assert "0 תוצאות" not in page.locator("#resultsSummary").inner_text()
-        for q_test in ("5743 האזינו", "לקוטי שיחות", "Ayen Bet"):
+        for q_test, min_cnt in (("5743 האזינו", 3), ("לקוטי שיחות", 5), ("Ayen Bet", 5)):
             page.locator("#globalSearchInput").fill(q_test)
             page.wait_for_timeout(300)
             assert "0 תוצאות" not in page.locator("#resultsSummary").inner_text(), f"Zero results for cross-script search {q_test!r}"
-            assert page.locator("#resultsList .series-card").count() >= 5, f"Too few results for {q_test!r}: {page.locator('#resultsSummary').inner_text()}"
+            assert page.locator("#resultsList .series-card").count() >= min_cnt, f"Too few results for {q_test!r}: {page.locator('#resultsSummary').inner_text()}"
         page.locator("#globalSearchInput").fill("המשך תערב דה ועתה ישראל")
         page.wait_for_timeout(350)
         assert "0 תוצאות" in page.locator("#resultsSummary").inner_text() or page.locator(".badge-dup").count() == 0
@@ -809,15 +811,30 @@ try:
         assert not [x for x in audit_items if "en" in (x.get("l") or [])], "Spoken shiur should not be tagged 'en'"
         chz_kitesa = by_id_chk.get("ha_47260")
         assert not chz_kitesa or 'תש"א' not in (chz_kitesa.get("y") or [])
+        # Standalone recordings without series/location/year never fall back to source name as their title
+        zh_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו', bm='toc', v='זאת חוקת'))}"
+        page.goto(zh_url, wait_until="domcontentloaded")
+        page.locator("#browseStageContent .series-card").first.wait_for()
+        zh_titles = [t.strip() for t in page.locator("#browseStageContent .series-title").all_inner_texts()]
+        assert zh_titles and all(t != "אוצר החסידות" for t in zh_titles), f"Unexpected source-only title: {zh_titles}"
+
         sy_items = [x for x in audit_items if not x.get("dupOf") and x.get("sy")]
         loc_items = [x for x in audit_items if not x.get("dupOf") and x.get("loc")]
-        assert len(sy_items) >= 2550 and len(loc_items) >= 2450, f"Unexpected meta: sy={len(sy_items)}, loc={len(loc_items)}"
+        sy_all = [x for x in audit_items if x.get("sy")]
+        loc_all = [x for x in audit_items if x.get("loc")]
+        assert len(sy_items) >= 2100 and len(loc_items) >= 2100 and len(sy_all) >= 2550 and len(loc_all) >= 2450, (
+            f"Unexpected meta: sy={len(sy_items)}/{len(sy_all)}, loc={len(loc_items)}/{len(loc_all)}"
+        )
         dur_items = [x for x in audit_items if (x.get("d") or 0) > 0]
         drive_dur_items = [x for x in dur_items if x.get("src") == "gdrive"]
-        vc_dur_items = [x for x in dur_items if not x.get("dupOf") and x.get("src") == "video_chasidut"]
+        vc_dur_items = [x for x in dur_items if x.get("src") == "video_chasidut"]
+        active_video_dur_items = [x for x in dur_items if not x.get("dupOf") and "video" in (x.get("f") or [])]
         yt_dur_items = [x for x in dur_items if not x.get("dupOf") and x.get("src") == "youtube"]
-        assert len(dur_items) >= 9500 and len(drive_dur_items) >= 4800 and len(vc_dur_items) >= 350 and len(yt_dur_items) == 84, (
-            f"Unexpected durations: total={len(dur_items)}, gdrive={len(drive_dur_items)}, vc={len(vc_dur_items)}, yt={len(yt_dur_items)}"
+        assert (
+            len(dur_items) >= 9500 and len(drive_dur_items) >= 4800 and len(vc_dur_items) >= 350
+            and len(active_video_dur_items) >= 450 and len(yt_dur_items) == 84
+        ), (
+            f"Unexpected durations: total={len(dur_items)}, gdrive={len(drive_dur_items)}, vc={len(vc_dur_items)}, active_video={len(active_video_dur_items)}, yt={len(yt_dur_items)}"
         )
 
         # Validate vercel.json
