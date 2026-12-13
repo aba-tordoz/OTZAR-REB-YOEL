@@ -565,13 +565,29 @@ try:
         assert tanya_dirs.count() > 0
         tanya_first = page.locator("#browseStageContent .is-series-dir-card").first
         assert tanya_first.locator(".series-site-num").inner_text().strip() == "#1"
-        tanya_titles = page.locator("#browseStageContent .series-dir-title").all_inner_texts()
-        assert ("פרק" in tanya_titles[0] or "—" in tanya_titles[0]) and any("פרקים:" in t for t in tanya_titles)
-        assert "Drive [008]" not in " ".join(tanya_titles)
+        tanya_primary_titles = page.locator("#browseStageContent > .series-stack .series-dir-title").all_inner_texts()
+        assert ("פרק" in tanya_primary_titles[0] or "—" in tanya_primary_titles[0]) and any("פרקים:" in t for t in tanya_primary_titles)
+        assert len(set(tanya_primary_titles)) == len(tanya_primary_titles)
+        assert "Drive [008]" not in " ".join(tanya_primary_titles)
+        assert page.locator("#browseStageContent .series-overlap-archive .is-subsumed-dir").count() >= 5
+        ov_arch = page.locator("#browseStageContent .series-overlap-archive")
+        ov_arch.locator("summary").click()
+        ov_arch.locator("[data-action='toggle-details']").first.click()
+        assert ov_arch.evaluate("el => el.open")
+        assert ov_arch.locator(".badge-overlap").count() >= 1
+        assert "פרק נ" not in ov_arch.locator(".badge-overlap").first.inner_text()
         page.locator("[data-bmode='toc']").click()
         vols.first.wait_for(state="attached")
         assert page.locator("#browseStepTitle").inner_text().strip() == "לפי פרקים"
         assert page.locator("#browseViewMenuPanel [data-bmode='toc']").get_attribute("aria-pressed") == "true"
+
+        # Repeated series titles within a book (e.g. Derech Mitzvosecha Tzitzis/Milah) are cleanly disambiguated without provider clutter.
+        dm_cycle = dict(cat="ספרים", r='כ"ק אדמו"ר הצמח צדק', b="דרך מצותיך", bm="vol")
+        page.goto(f"{url}?{urlencode(dm_cycle)}", wait_until="domcontentloaded")
+        page.locator("#browseStageContent .is-series-dir-card").first.wait_for(timeout=8000)
+        dm_titles = page.locator("#browseStageContent > .series-stack .series-dir-title").all_inner_texts()
+        assert len(dm_titles) == len(set(dm_titles)) and any("סדרה #1" in t for t in dm_titles)
+        assert "היכל מנחם" not in page.locator("#browseStageContent").inner_text()
 
         # Expanding Details reveals parent-series context ("מתוך סדרת השיעורים על...") + Source button and jumps to the full series.
         page.goto(f"{url}?{urlencode(dict(tanya, v='דף השער והקדמה'))}", wait_until="domcontentloaded")

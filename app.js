@@ -18,6 +18,7 @@
   const BOOK_INFO = META.bookInfo || {};
   const CHUNKS_META = META.chunks || {};
   const STAGE_ROLLUPS = META.stageRollups || [];
+  const SERIES_DIR_META = META.seriesDirMeta || {};
   const ALL_DATA_CHUNKS = Object.keys(CHUNKS_META).filter((cid) => !CHUNKS_META[cid]?.aux);
 
   const ITEMS = [];
@@ -5614,6 +5615,85 @@
     };
   }
 
+  function extractSeriesDirectoryTag(entry) {
+    const f0 = entry.f0 || {};
+    const src = f0.src || "";
+    const ser = String(f0.ser || "").trim();
+    const sy = entry.sys?.length
+      ? (entry.sys.length === 1 ? entry.sys[0] : `${entry.sys[0]}–${entry.sys[entry.sys.length - 1]}`)
+      : "";
+    let tag = "";
+    const mYearSer = /^סדרה\s*\(([^)—]+?)(?:\s*[—-]\s*[^)]+)?\)$/.exec(ser);
+    const mNumSer = /^(סדרה\s*(?:#?\d+|[א-ת]['׳]?))(?:\s*\([^)]+\))?$/.exec(ser);
+    const mOtzRec = /^אוצר החסידות\s*—\s*(.+)$/.exec(ser);
+    if (mYearSer) {
+      const inner = mYearSer[1].trim();
+      if (!/^(?:היכל מנחם|Google Drive|חסידות\.נט|יוטיוב|אוצר החסידות)$/.test(inner)) {
+        tag = inner;
+      }
+    } else if (mNumSer) {
+      tag = mNumSer[1].trim();
+    } else if (mOtzRec) {
+      tag = mOtzRec[1].trim();
+    } else if (src === "video_chasidut" || /^סדרת וידאו\b/.test(ser)) {
+      tag = "וידאו";
+    } else if (src === "podcast_study") {
+      tag = "פודקאסט (באנגלית)";
+    } else if (src === "gdrive" && ser) {
+      const serTail = ser.replace(/^(?:Google\s+)?Drive:\s*/i, "").trim();
+      const mIdx = /(\[[0-9]+\]|\([1-9][0-9]?\))\s*$/.exec(serTail);
+      if (mIdx) tag = `סדרה ${mIdx[1]}`;
+      else if (/\bPHONE\b/i.test(serTail)) tag = "שיעורי טלפון";
+    }
+    if (!tag && entry.hasVi && !entry.hasRawAu) tag = "וידאו";
+    if (!tag && entry.ts && entry.ts !== entry.b && !/^(?:היכל מנחם|Google Drive|חסידות\.נט|יוטיוב|אוצר החסידות)$/.test(entry.ts)) {
+      tag = String(entry.ts).replace(/\s*\(היכל מנחם\)$/, "").trim();
+    }
+    if (sy && (!tag || !tag.includes(sy))) {
+      tag = tag ? `${tag} · ${sy}` : sy;
+    }
+    if (!tag) {
+      const mSubYear = /\b(תש[א-ת]["״']?[א-ת])\b/.exec(String(f0.sub || f0.t || ""));
+      if (mSubYear) tag = mSubYear[1];
+    }
+    return tag;
+  }
+
+  function applySeriesDirectoryDisambiguation(list) {
+    if (!list || list.length < 2) return;
+    const byTitle = new Map();
+    for (const e of list) {
+      if (!byTitle.has(e.title)) byTitle.set(e.title, []);
+      byTitle.get(e.title).push(e);
+    }
+    for (const group of byTitle.values()) {
+      if (group.length < 2) continue;
+      const rawTags = group.map((e) => extractSeriesDirectoryTag(e));
+      const tagFreq = new Map();
+      for (const t of rawTags) {
+        if (t) tagFreq.set(t, (tagFreq.get(t) || 0) + 1);
+      }
+      let nextHebIdx = 1;
+      const collisionIdx = new Map();
+      group.forEach((e, idx) => {
+        let tag = rawTags[idx];
+        if (!tag) {
+          let candidate = `סדרה ${numToHebOrder(nextHebIdx++)}`;
+          while (tagFreq.has(candidate)) {
+            candidate = `סדרה ${numToHebOrder(nextHebIdx++)}`;
+          }
+          tag = candidate;
+        } else if ((tagFreq.get(tag) || 0) > 1) {
+          const n = (collisionIdx.get(tag) || 0) + 1;
+          collisionIdx.set(tag, n);
+          tag = `${tag} · ${numToHebOrder(n)}`;
+        }
+        e.disambigTag = tag;
+        e.searchHaystack += ` ${normSearchText(tag)}`;
+      });
+    }
+  }
+
   function renderSeriesDirectoryBrowse(bookPool, br, isTanya) {
     const map = new Map();
     bookPool.forEach((x) => {
@@ -5624,7 +5704,22 @@
       map.get(k).push(viewX);
     });
 
-    const entries = [...map.entries()].map(([k, arr]) => computeSeriesDirectoryInfo(arr, br.b, k));
+    const entries = [...map.entries()].map(([k, arr]) => {
+      const info = computeSeriesDirectoryInfo(arr, br.b, k);
+      const dm = SERIES_DIR_META[`${br.b}\t${k}`] || null;
+      const srcId = info.f0?.src || "";
+      const isCanonSrc = srcId === "heichal" || srcId.startsWith("podcast_");
+      const isSubsumed = Boolean(
+        dm
+        && dm.d >= 2
+        && ((dm.d / Math.max(1, dm.o)) >= 0.60
+          || (!isCanonSrc && dm.d > dm.a && dm.o >= 4))
+      );
+      if (isSubsumed && dm.c?.length) {
+        info.searchHaystack += ` ${normSearchText(dm.c.join(" "))}`;
+      }
+      return { ...info, overlapMeta: dm, isSubsumed };
+    });
     renderBookModeTools(entries.length > 6, "סנן לפי מאמר, פרק או שם סדרה...", false);
 
     const qNorm = normSearchText(br.stageFilter || "");
@@ -5632,21 +5727,34 @@
       ? entries.filter((e) => e.searchHaystack.includes(qNorm))
       : entries;
 
-    const multiSeries = filtered
+    const primaryFiltered = filtered.filter((e) => !e.isSubsumed);
+    const subsumedSeries = filtered
+      .filter((e) => e.isSubsumed)
+      .sort((a, b) => a.startOrder - b.startOrder || b.lessons - a.lessons || a.title.localeCompare(b.title, "he"));
+
+    const multiSeries = primaryFiltered
       .filter((e) => e.lessons >= 2 || e.tracksCount >= 2)
       .sort((a, b) => isTanya
         ? (b.lessons - a.lessons || a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he"))
         : (a.startOrder - b.startOrder || b.unitSpan - a.unitSpan || b.lessons - a.lessons || a.title.localeCompare(b.title, "he"))
       );
-    const singleLessons = filtered
+    const singleLessons = primaryFiltered
       .filter((e) => e.lessons < 2 && e.tracksCount < 2)
       .sort((a, b) => a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he"));
 
+    applySeriesDirectoryDisambiguation([...multiSeries, ...singleLessons]);
+    applySeriesDirectoryDisambiguation(subsumedSeries);
+
+    const archiveSuffix = subsumedSeries.length
+      ? ` (ועוד ${subsumedSeries.length} סדרות חופפות מקוצרות בתחתית)`
+      : "";
     el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
     el.browseStepTitle.textContent = isTanya ? "סדרות שיעורים שלמות" : "סדרות השיעורים";
     el.browseStepSub.textContent = multiSeries.length
-      ? `נמצאו ${multiSeries.length} סדרות שיעורים${singleLessons.length ? ` ו־${singleLessons.length} שיעורים בודדים` : ""} — בחר סדרה להאזנה רצופה`
-      : `נמצאו ${singleLessons.length} שיעורים בודדים — לחץ להאזנה`;
+      ? `נמצאו ${multiSeries.length} סדרות שיעורים${singleLessons.length ? ` ו־${singleLessons.length} שיעורים בודדים` : ""} — בחר סדרה להאזנה רצופה${archiveSuffix}`
+      : (singleLessons.length
+        ? `נמצאו ${singleLessons.length} שיעורים בודדים — לחץ להאזנה${archiveSuffix}`
+        : `נמצאו ${subsumedSeries.length} סדרות ארכיון חופפות`);
 
     if (!filtered.length) {
       el.browseStageContent.innerHTML = `<div class="empty-state"><h3>לא נמצאו סדרות תואמות לחיפוש</h3></div>`;
@@ -5660,16 +5768,23 @@
       seqNum += 1;
       const detailsId = `dir_${isTanya ? `${br.b}_${e.key}` : e.key}`;
       const isDetailsOpen = state.expandedDetails.has(detailsId);
+      const ov = e.overlapMeta;
+      const ovPct = ov ? Math.round((ov.d / Math.max(1, ov.o)) * 100) : 0;
       const summaryParts = [
         e.langs ? { cls: "summary-lang", txt: e.langs } : null,
         { cls: "summary-count", txt: e.countTxt },
         e.durTxt ? { cls: "summary-dur", txt: e.durTxt } : null,
+        e.isSubsumed && ov ? { cls: "summary-overlap", txt: `${ovPct}% כלול בסדרות הראשיות` } : null,
       ].filter(Boolean);
 
       let detailsHtml = "";
       if (isDetailsOpen) {
         const extraVols = !isTanya ? e.vols.filter((v) => v !== e.title && !e.originLabel?.includes(v)) : [];
+        const ovBadge = ov
+          ? `<span class="badge badge-overlap">${ovPct}% כבר מאוחד (${ov.d} מתוך ${ov.o})${ov.c?.length ? ` · בעיקר ב: ${escHtml(ov.c.join(", "))}` : ""}</span>`
+          : "";
         const metaBadges = [
+          ovBadge,
           e.originLabel ? `<span class="badge badge-series">${FOLDER_SVG_ICON}<bdi dir="auto">${escHtml(e.originLabel)}</bdi></span>` : "",
           extraVols.length && extraVols.length <= 2
             ? `<span class="badge">${escHtml(extraVols.join(" · "))}</span>`
@@ -5696,12 +5811,12 @@
       }
 
       return `
-        <article class="series-card is-clean-card is-series-dir-card ${isDetailsOpen ? "is-expanded" : "is-collapsed"}">
+        <article class="series-card is-clean-card is-series-dir-card ${e.isSubsumed ? "is-subsumed-dir" : ""} ${isDetailsOpen ? "is-expanded" : "is-collapsed"}">
           <div class="series-card-head series-dir-head">
             <button type="button" class="series-dir-open" data-step-action="${action}" data-step-val="${escHtml(e.key)}">
               <span class="series-site-num" dir="ltr" aria-label="סדרה ${seqNum}">#${seqNum}</span>
               <span class="series-dir-text">
-                <span class="series-dir-title">${escHtml(e.title)}</span>
+                <span class="series-dir-title">${escHtml(e.title)}${e.disambigTag ? ` <span class="series-dir-qualifier">(${escHtml(e.disambigTag)})</span>` : ""}</span>
                 <span class="series-clean-summary series-dir-summary">${renderCleanSummaryHtml(summaryParts)}</span>
               </span>
               <span class="series-dir-arrow" aria-hidden="true">←</span>
@@ -5721,6 +5836,19 @@
     if (singleLessons.length) {
       if (multiSeries.length) blocks.push(`<h3 class="contents-supplement">שיעורים בודדים (${singleLessons.length})</h3>`);
       blocks.push(`<div class="series-stack series-dir-stack">${singleLessons.map(renderDirCard).join("")}</div>`);
+    }
+    if (subsumedSeries.length) {
+      const remLessons = subsumedSeries.reduce((acc, e) => acc + e.lessons, 0);
+      const ovKey = `overlap_dir_${br.b}`;
+      const autoOpen = Boolean((qNorm && !primaryFiltered.length) || state.expandedSeries.has(ovKey));
+      blocks.push(`
+        <details class="series-overlap-archive" data-overlap-key="${escHtml(ovKey)}" ${autoOpen ? "open" : ""}>
+          <summary class="series-overlap-summary">סדרות ארכיון חופפות שרובן כבר כלולות בסדרות הראשיות (${subsumedSeries.length} סדרות · ${remLessons} שיעורים נותרים)</summary>
+          <div class="series-stack series-dir-stack">
+            ${subsumedSeries.map(renderDirCard).join("")}
+          </div>
+        </details>
+      `);
     }
     el.browseStageContent.innerHTML = blocks.join("");
   }
@@ -8249,6 +8377,15 @@
         shareLink({ title: it.t, text: `${it.t} — אוצר שיעורי ר' יואל`, hash: `shiur=${encodeURIComponent(it.id)}` });
       }
     });
+
+    el.browseStageContent.addEventListener("toggle", (e) => {
+      const det = e.target;
+      if (!det || !det.matches || !det.matches("details.series-overlap-archive")) return;
+      const ovKey = det.dataset.overlapKey;
+      if (!ovKey) return;
+      if (det.open) state.expandedSeries.add(ovKey);
+      else state.expandedSeries.delete(ovKey);
+    }, true);
 
     // Modal Playlist Clicks & Close
     el.modalSeriesPlaylist.addEventListener("click", (e) => {

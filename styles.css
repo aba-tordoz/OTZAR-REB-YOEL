@@ -1719,6 +1719,12 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
   color: var(--text-main);
   word-break: break-word;
 }
+.series-dir-qualifier {
+  font-family: var(--font-sans);
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--text-muted);
+}
 .series-dir-open:hover .series-dir-title,
 .series-dir-open:focus-visible .series-dir-title {
   color: var(--primary);
@@ -1872,6 +1878,44 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
     min-width: 44px;
     min-height: 44px;
   }
+}
+
+.series-overlap-archive {
+  margin-top: 22px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-surface-alt) 55%, transparent);
+  padding: 10px 14px;
+}
+.series-overlap-summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 4px 2px;
+  list-style: revert;
+}
+.series-overlap-archive[open] > .series-overlap-summary {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-main);
+}
+.series-card.is-subsumed-dir {
+  opacity: 0.95;
+  border-inline-start-style: dashed;
+}
+.summary-overlap {
+  color: var(--dup-ink);
+  font-weight: 600;
+}
+.badge-overlap {
+  background: var(--dup-bg);
+  border-color: var(--dup-border);
+  color: var(--dup-ink);
+  white-space: normal;
+  text-align: start;
+  line-height: 1.4;
 }
 
 @media(prefers-reduced-motion: reduce) {
