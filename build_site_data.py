@@ -483,10 +483,10 @@ def extract_part_order(title, fn=""):
             if m.lastindex and m.lastindex >= 2 and m.group(2):
                 side = {'a': 0, 'b': 1, 'c': 2}.get(m.group(2).lower(), 0)
             return n * 10 + side
-    # 2. Check Hebrew letter parts (חלק א..י)
-    m_heb = re.search(r'(?:חלק|שיעור)\s+([א-י])[\'׳]?(?:\s|$)', t)
-    if m_heb and m_heb.group(1) in UNITS:
-        return UNITS[m_heb.group(1)] * 10
+    # 2. Check Hebrew letter parts (חלק א..י) — take the last part marker so book chelek (e.g. חלק ט) doesn't mask חלק א/ב
+    m_heb_all = list(re.finditer(r'(?:חלק|שיעור)\s+([א-י])[\'׳]?(?=\s|$|,|-)', t))
+    if m_heb_all and m_heb_all[-1].group(1) in UNITS:
+        return UNITS[m_heb_all[-1].group(1)] * 10
     # 3. Check side A / B
     if re.search(r'(?:^|\s|_)a(?:\s|$|\.)', t, re.I):
         return 10
@@ -503,6 +503,19 @@ def strip_part_for_series_stem(title):
     s = re.sub(r'\s*#\s*(?:\d+|Final)\b.*$', '', s, flags=re.I)
     s = re.sub(r'^\d+\s*\|\s*', '', s)
     return s.strip(" -–|")
+
+def vc_series_stem(title):
+    """Normalize video_chasidut titles to unite multi-part (חלק א..ו) series while keeping פרק numbers intact."""
+    s = (title or "").strip()
+    s = re.sub(r'^\s*מאמר\s+(?:מלוקט\s+)?ד["״\'׳]?ה\s+', '', s)
+    s = re.sub(r'\s*[-–|,]*\s*(?:הרב\s+(?:יואל\s+)?כהן|שליט["״]?א|ז["״]?ל|שמיעה)\s*$', '', s)
+    s = re.sub(r'\s*[-–|]*\s*חלק\s+[א-י\d"׳״]+(?:\s+(?:שנת\s+)?תש[א-ת"׳״]+|\s+לקראת\s+.*|\s+שמיעה|\s+הרב\s+(?:יואל\s+)?כהן)*\s*$', '', s)
+    s = re.sub(r'\s+שנת\s+תש[א-ת"׳״]{2,5}\s*$', '', s)
+    s = re.sub(r'\s*[-–|]*\s*חלק\s+[א-י\d"׳״]+(?:\s+הרב\s+(?:יואל\s+)?כהן|\s+שמיעה)*\s*$', '', s)
+    s = re.sub(r'\s*[-–|]*\s*(?:Part|Pt\.?)\s*\d+\s*$', '', s, flags=re.I)
+    s = re.sub(r'\s*#\s*(?:\d+|Final)\b.*$', '', s, flags=re.I)
+    s = re.sub(r'^\d+\s*\|\s*', '', s)
+    return re.sub(r'\s+', ' ', s.strip(" -–|,"))
 
 # ==============================================================================
 # Translators / Normalizers for Google Drive English Folders -> Hebrew
@@ -887,6 +900,7 @@ def build():
             tape_code = re.sub(r'^\d+-|_part_\d+$', '', fn)
 
         cat = "ספרים"
+        ha_ord_offset = 0
         r = ""
         b = ""
         v = "כללי"
@@ -962,6 +976,14 @@ def build():
                     v = raw_b
                     sec = p[3] if len(p) > 3 else title
                 gid_key = f"ha_rsb_{b}_{v}_{sec}_{tape_code}"
+                h72_c1 = {"rsb084": 1, "rsb085": 2, "rsb086": 3, "rsb087": 4, "rsb088": 5, "rsb089": 6}
+                h72_c2 = {"rsb090": 1, "rsb091": 2, "rsb044": 3}
+                if 'תער"ב' in raw_b and tape_code in h72_c1:
+                    gid_key = 'ha_rsb_המשך תער"ב_cycle_49_88_rsb084_089'
+                    ha_ord_offset = h72_c1[tape_code] * 10000
+                elif 'תער"ב' in raw_b and tape_code in h72_c2:
+                    gid_key = 'ha_rsb_המשך תער"ב_cycle_384_399_rsb090_044'
+                    ha_ord_offset = h72_c2[tape_code] * 10000
 
             elif raw_r == 'אדמו"ר הריי"צ':
                 r = REBBE_RAYYATZ
@@ -1102,7 +1124,7 @@ def build():
             "ser": ser,
             "ts": ts,
             "gid": gid_key,
-            "ord": extract_part_order(title, fn),
+            "ord": ha_ord_offset + extract_part_order(title, fn),
             "sub": sub,
             "l": ["yi"],
             "f": ["audio"],
@@ -1221,21 +1243,23 @@ def build():
         tags = v_item.get("tags", "")
         nt_vc = re.sub(r'\s+', ' ', title.strip())
         yrs_vc, _, _ = extract_years(title, desc)
-        # Only preserve multiple posts with identical title when they explicitly come from different teaching years (e.g. תשע"ג vs תשע"ד)
-        vc_sig = (nt_vc, yrs_vc[0] if (nt_vc == "פרשת החודש באור החסידות הרב יואל כהן" and yrs_vc) else "")
-        if vc_sig in seen_vc_sig:
-            continue
-        seen_vc_sig.add(vc_sig)
         blob = f"{title} {desc} {tags}"
         langs = []
         if "לשון הקודש" in blob or 'לה"ק' in blob or "עברית" in blob:
             langs.append("he")
         if "אידיש" in blob or "יידיש" in blob or not langs:
             langs.append("yi")
+        # Only preserve multiple posts with identical title when they explicitly differ by language or teaching year
+        vc_sig = (nt_vc, "_".join(langs), yrs_vc[0] if (nt_vc == "פרשת החודש באור החסידות הרב יואל כהן" and yrs_vc) else "")
+        if vc_sig in seen_vc_sig:
+            continue
+        seen_vc_sig.add(vc_sig)
         vc_tags_clean = re.sub(r'<[^>]+>', ' ', tags)
         vc_desc_head = desc.split("הרב יואל", 1)[0]
         vc_sy_tail = (desc.split("הרב יואל", 1)[1] if "הרב יואל" in desc else "") + " " + title + " " + vc_tags_clean
         m_vc_sy = re.search(r'שנת\s+(?:אידיש\s+)?(ת[רש][א-ת"\'״׳]{1,4})', vc_sy_tail)
+        if not m_vc_sy and "הרב יואל" in desc:
+            m_vc_sy = re.search(r'^\s*(?:ז["״]?ל\s+|שליט["״]?א\s+)?(?:הרב\s+(?:יואל\s+)?)?כהן\s+(?:(?:אידיש|לשון\s+הקודש|לה"ק|עברית|שמיעה|שיעור)\s+)*(תש[א-ת"\'״׳]{1,4})', vc_sy_tail)
         vc_sy_list, vc_syn, _ = extract_years(m_vc_sy.group(1) if m_vc_sy else "")
         vc_sy = vc_sy_list[0] if vc_sy_list else ""
         # Separate maamar year (before "הרב יואל") from shiur delivery year ("שנת ...")
@@ -1339,14 +1363,16 @@ def build():
             cat, b = "סוגיות בחסידות", "מושגים וסוגיות בחסידות"
             vol = stem
 
-        # Keep video_chasidut items from different years in separate titles/groups when sharing identical generic title
+        # Keep video_chasidut items from different years/languages in separate groups, while uniting multi-part (חלק א..ו) series
+        vc_stem = vc_series_stem(title)
+        vc_yr_key = vc_sy or (years[0] if years else "")
         yr_tag_vc = f"_{years[0]}" if (nt_vc == "פרשת החודש באור החסידות הרב יואל כהן" and years) else ""
         unified.append({
             "id": f"vc_{v_item['id']}",
             "t": f"{title} ({years[0]})" if yr_tag_vc else title,
             "cat": cat, "r": r, "b": b, "v": vol, "sec": sec,
             "ser": "סדרת וידאו (חסידות.נט)", "ts": ts,
-            "gid": f"vc_{stem}{yr_tag_vc}", "ord": extract_part_order(title),
+            "gid": f"vc_{vc_stem}_{vc_yr_key}_{'_'.join(langs)}{yr_tag_vc}", "ord": extract_part_order(title),
             "sub": (desc[:120] if desc else tags) or "וידאו חסידות.נט",
             "l": langs, "f": ["video"], "y": years, "yn": yn, "decs": decs, "sy": vc_sy, "syn": vc_syn, "p": parsha,
             "d": 0, "src": "video_chasidut", "vi": v_item.get("mp4") or "", "pg": v_item["url"],
@@ -1879,6 +1905,25 @@ def build():
                     vol = next((heb for prefix, heb in GD_RASHAB_66_MAP.items() if p2.startswith(prefix)), p2 or "כללי")
                     sec = path[3] if len(path) > 3 else vol
                     ser = f"Google Drive: {path[-1]}"
+                    if p2.startswith("019-024") and len(path) >= 4 and path[3].startswith("019-024 Hachodesh [2]"):
+                        ma_sub = path[4] if len(path) > 4 else ""
+                        m_sub = re.match(r'^0*(\d+)', ma_sub)
+                        if ord_n == 0:
+                            m_end = re.search(r'(\d+)\s*$', clean_name)
+                            if m_end: ord_n = int(m_end.group(1)) * 10
+                        ord_n = (int(m_sub.group(1)) if m_sub else 0) * 10000 + ord_n
+                        gid_key = "gd_dir_003-Rebbe rashab/5666/019-024 Hemshech Hachodesh/019-024 Hachodesh [2]"
+                        ser = f"Google Drive: {path[3]}"
+                    elif p2.startswith("053-56 Bshoah") and len(path) >= 4 and path[3] in ("001", "002"):
+                        ma_sub = path[4] if len(path) > 4 else ""
+                        m_sub = re.match(r'^0*(\d+)', ma_sub)
+                        if ord_n == 0:
+                            m_lead = re.match(r'^0*(\d+)\s*([ab])?', clean_name, re.I)
+                            if m_lead:
+                                ord_n = int(m_lead.group(1)) * 10 + {'a': 0, 'b': 1}.get((m_lead.group(2) or '').lower(), 0)
+                        ord_n = (int(m_sub.group(1)) if m_sub else 0) * 10000 + ord_n
+                        gid_key = f"gd_dir_003-Rebbe rashab/5666/{p2}/{path[3]}"
+                        ser = f"Google Drive: {p2} [{path[3]}]"
                 elif p1 == "5672":
                     b = 'המשך תער"ב'
                     p2 = path[2] if len(path) > 2 else ""
@@ -1893,6 +1938,15 @@ def build():
                     vol = ymap.get(p1, years[0] if years else (p1 or "מאמרים"))
                     sec = path[2] if len(path) > 2 else vol
                     ser = f"Google Drive: {path[-1]}"
+                    if p1 == "5665" and len(path) >= 3 and "5665 [003] Shavuos" in path[2]:
+                        ma_sub = path[3] if len(path) > 3 else ""
+                        m_sub = re.match(r'^0*(\d+)', ma_sub)
+                        if ord_n == 0:
+                            m_lead = re.match(r'^0*(\d+)\s+[א-ת]', clean_name)
+                            if m_lead: ord_n = int(m_lead.group(1)) * 10
+                        ord_n = (int(m_sub.group(1)) if m_sub else 0) * 10000 + ord_n
+                        gid_key = f"gd_dir_003-Rebbe rashab/5665/{path[2]}"
+                        ser = f"Google Drive: {path[2]}"
             elif top == "004-Friediker Rebbe":
                 cat, r, b = "ספרים", REBBE_RAYYATZ, 'ספרי המאמרים וקונטרסים'
                 p1 = path[1] if len(path) > 1 else ""
@@ -1924,11 +1978,14 @@ def build():
                         sec = translate_maamar_name(path[3], years)
                         ser = f"Google Drive: {path[-1]}"
                     else:
-                        # Files directly inside (Milukat 4-Ligirsa) etc.: group per Maamar name inside filename
+                        # Files directly inside (Milukat 4-Ligirsa) etc.: keep whole Ligirsa folder as one series, while indexing sec per maamar
                         lig_stem = re.sub(r'^\d+(?:-\d+)?[-\s]*(?:[AB]\b[-\s]*|(?:\d+\s*-\s*)?[AB]\b[-\s]*|\d+[-\s]+)', '', clean_name, flags=re.I)
                         sec = translate_maamar_name(lig_stem, years)
                         ser = f"Google Drive: {p2}"
-                        gid_key = f"gd_lig_{p2}_{sec}"
+                        gid_key = f"gd_lig_{p2}"
+                        m_lig_ord = re.match(r'^0*(\d+)(?:-(\d+))?\s*[-_]?\s*([ab])?(?:\b|\s|[-_])', clean_name, re.I)
+                        if m_lig_ord:
+                            ord_n = int(m_lig_ord.group(1)) * 1000 + int(m_lig_ord.group(2) or 0) * 10 + {'a': 0, 'b': 1}.get((m_lig_ord.group(3) or '').lower(), 0)
                 elif p1 == "bilty muga":
                     b = 'מאמרים (בלתי מוגה ותורת מנחם)'
                     vol = "מאמרים בלתי מוגה"
@@ -2606,7 +2663,7 @@ def build():
                 elif "019-024 Hachodesh [1(-old)]" in gid or ("019-Hachodesh" in gid and not ("hachodesh" in t.lower() or "pg 16" in t.lower())):
                     ma = 'המשך החודש הזה — כללי'
                 elif "053-56 Bshoah" in gid:
-                    ma = canon_h66_maamar(it.get("ser", "") or t)
+                    ma = canon_h66_maamar(t)
                 else:
                     # Standard single-maamar folder inside 5666
                     vname = it.get("v", "")
@@ -2663,10 +2720,10 @@ def build():
 
         elif bk == 'המשך תער"ב':
             h72_ord = {
-                'סימנים מ"ט–פ"ח': 1, 'מצה זו': 2, 'שופטים': 3, 'כי תצא': 4, 'כי תבא': 5,
-                'אתם נצבים': 6, 'ביום השמיני עצרת': 7, 'ויגש - העת"ר': 8, 'יהודה אתה - העת"ר': 9,
-                'ואלה שמות העת"ר': 10, 'ואלה שמות העת"ר - וידבר אלקים העת"ר': 10,
-                'וידבר אלקים העת"ר': 11, 'ועתה ישראל': 12, 'סימנים שפ"ד–שצ"ט': 13, 'כללי': 14,
+                'סימנים מ"ט–פ"ח': 1, 'מצה זו': 2, 'ועתה ישראל': 3, 'שופטים': 4, 'כי תצא': 5, 'כי תבא': 6,
+                'אתם נצבים': 7, 'ביום השמיני עצרת': 8, 'ויגש - העת"ר': 9, 'יהודה אתה - העת"ר': 10,
+                'ואלה שמות העת"ר': 11, 'ואלה שמות העת"ר - וידבר אלקים העת"ר': 11,
+                'וידבר אלקים העת"ר': 12, 'סימנים שפ"ד–שצ"ט': 13, 'כללי': 14,
             }
             if src == "heichal":
                 it["ma"] = re.sub(r'\s*-\s*\d+\s*$', '', t).strip()

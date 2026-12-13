@@ -871,7 +871,7 @@ try:
         audit_ids = {x["id"] for x in audit_items}
         assert len({"ha_47968", "ha_215"} & audit_ids) == 1
         assert len({"vc_10410", "vc_10349"} & audit_ids) == 1
-        assert len({"vc_8329", "vc_8305"} & audit_ids) == 1
+        assert {"vc_8329", "vc_8305"} <= audit_ids  # Hebrew (תשע"ב) & Yiddish (תשע"ג) are distinct languages/years
         by_gid_chk = {}
         for x in audit_items:
             by_gid_chk.setdefault(x["gid"], set())
@@ -884,6 +884,7 @@ try:
         attached_dups = sum(len(x.get("dups", [])) for x in audit_items)
         assert len(dups_marked) == boot_json["meta"]["dupCount"] == attached_dups
         by_id_chk = {x["id"]: x for x in audit_items}
+        assert by_id_chk["vc_8329"]["l"] == ["he"] and by_id_chk["vc_8305"]["l"] == ["yi"]
         for d in dups_marked:
             pri = by_id_chk.get(d["dupOf"])
             assert pri and not pri.get("dupOf"), f"Invalid dupOf target for {d['id']}: {d['dupOf']}"
@@ -945,6 +946,34 @@ try:
         ), (
             f"Unexpected durations: total={len(dur_items)}, gdrive={len(drive_dur_items)}, vc={len(vc_dur_items)}, active_video={len(active_video_dur_items)}, yt={len(yt_dur_items)}"
         )
+
+        # Unified multi-maamar/multi-part series display as single series in bm=vol while preserving bm=toc maamarim
+        ab_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תער\"ב', bm='vol'))}"
+        page.goto(ab_url, wait_until="domcontentloaded")
+        page.locator("#browseStageContent .series-dir-title").first.wait_for()
+        ab_txt = page.locator("#browseStageContent").inner_text()
+        assert "מאמרים: ועתה ישראל — ביום השמיני עצרת" in ab_txt and "32 שיעורים" in ab_txt
+        assert 'מאמרים: ויגש - העת"ר — וידבר אלקים העת"ר' in ab_txt and "17 שיעורים" in ab_txt
+        assert "#5" in ab_txt and "#6" not in ab_txt and "4 סדרות שיעורים" in page.locator("body").inner_text()
+        shoftim_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תער\"ב', bm='toc', v='שופטים'))}"
+        page.goto(shoftim_url, wait_until="domcontentloaded")
+        page.locator("#browseStageContent .series-card").first.wait_for()
+        page.locator("#browseStageContent .series-card").first.locator("[data-action='toggle-details']").click()
+        shoftim_det = page.locator("#browseStageContent .series-card").first.locator(".series-details-panel").inner_text()
+        assert "מתוך סדרת השיעורים על מאמרים ועתה ישראל - ביום השמיני עצרת (32 שיעורים)" in shoftim_det
+
+        sv_vol_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו', bm='vol'))}"
+        page.goto(sv_vol_url, wait_until="domcontentloaded")
+        page.locator("#browseStageContent .series-dir-title").first.wait_for()
+        sv_vol_txt = page.locator("#browseStageContent").inner_text()
+        assert 'מאמרים: בשעה שהקדימו (תרס"ז) — פנים בפנים (תרס"ז)' in sv_vol_txt
+        assert 'מאמרים: בשעה שהקדימו (תרס"ז) — אין עומדין (תרס"ז)' in sv_vol_txt
+
+        knt_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר', b='קונטרסים', bm='vol'))}"
+        page.goto(knt_url, wait_until="domcontentloaded")
+        page.locator("#browseStageContent .series-dir-title").first.wait_for()
+        knt_txt = page.locator("#browseStageContent").inner_text()
+        assert 'קונטרס ענינה של תורת החסידות (וידאו · תשע"ג)' in knt_txt and "6 שיעורים · 4:45:43" in knt_txt
 
         # Validate vercel.json
         json.load(open(os.path.join(SITE_DIR, "vercel.json"), encoding="utf-8"))
