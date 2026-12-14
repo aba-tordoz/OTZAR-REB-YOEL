@@ -968,6 +968,15 @@ try:
         sv_vol_txt = page.locator("#browseStageContent").inner_text()
         assert 'מאמרים: בשעה שהקדימו (תרס"ז) — פנים בפנים (תרס"ז)' in sv_vol_txt
         assert 'מאמרים: בשעה שהקדימו (תרס"ז) — אין עומדין (תרס"ז)' in sv_vol_txt
+        assert "מאמרים: החודש הזה — כל השונה הלכות" in sv_vol_txt and "30 שיעורים · 45:43:36" in sv_vol_txt
+        assert "מאמרים: החודש הזה — אדם כי יקריב" in sv_vol_txt and "29 שיעורים · 28:33:18" in sv_vol_txt
+        jem_det_btn = page.locator("#browseStageContent [data-action='toggle-dir-details'], #browseStageContent [data-action='toggle-details']").nth(5)
+        jem_det_btn.click()
+        assert 'שיעור: תשמ"ד' in page.locator("#browseStageContent").inner_text()
+
+        jem_all = [x for x in audit_items if "Hemshech Hachodesh-JEM" in x.get("gid", "")]
+        assert len(jem_all) == 60 and all(not x.get("dupOf") and x.get("sy") == 'תשמ"ד' for x in jem_all)
+        assert all(x.get("dupOf") and x.get("sy") == 'תשמ"ד' for x in audit_items if x.get("gid", "").endswith("_rsb037"))
 
         knt_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר', b='קונטרסים', bm='vol'))}"
         page.goto(knt_url, wait_until="domcontentloaded")

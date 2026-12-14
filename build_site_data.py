@@ -2954,6 +2954,17 @@ def build():
                 it["syn"] = yn_i
                 it["y"], it["yn"], it["decs"] = [], 0, []
 
+        # Hemshech Hachodesh (תשמ"ד / 5744) recordings lacking year in folder/Heichal metadata
+        gid_i = it.get("gid") or ""
+        if not it.get("sy") and (
+            "Hemshech Hachodesh-JEM" in gid_i
+            or "019-024 Hachodesh [4]" in gid_i
+            or "051-52Kal Hasone" in gid_i
+            or gid_i.endswith("_rsb037")
+        ):
+            it["sy"] = 'תשמ"ד'
+            it["syn"] = 5744
+
         # Separate explicit delivery years out of y when impossible for the content author:
         # 1) >= 5755 on non-PDF shiurim (after 5754) -> delivery year sy
         # 2) >= 5720 on pre-5710 books (Tanya / Torah Or / Rashab) -> delivery year sy (e.g. PHONE 5744)
@@ -3649,6 +3660,101 @@ def build():
                             cluster_members[top_t_root].append(mm)
             finally:
                 sconn.close()
+
+    # Pass B5a: Release single/pair lower-tier stubs (<=2 original tracks, e.g. 1-track otzer) that stole a track from a >=5-track series
+    ser_act_b5 = Counter(_series_key_dup(by_id_dup[r]) for r in cluster_members)
+    for rid in list(cluster_members.keys()):
+        mem = cluster_members.get(rid)
+        if not mem or len(mem) < 2:
+            continue
+        ir = by_id_dup[rid]
+        rsk = _series_key_dup(ir)
+        if ser_orig_dup[rsk] <= 2 and DUP_SRC_RANK.get(ir.get("src", ""), 0) <= 6:
+            cands = [
+                m for m in mem[1:]
+                if _series_key_dup(m) != rsk
+                and ser_orig_dup[_series_key_dup(m)] >= 5
+                and ser_act_b5[_series_key_dup(m)] >= 4
+                and (m.get("b") == ir.get("b") or (m.get("r") and m.get("r") == ir.get("r")))
+                and not (m.get("pk") and any(o["id"] != m["id"] and o.get("pk") == m["pk"] for o in mem))
+            ]
+            if cands:
+                cands.sort(key=lambda m: (ser_act_b5[_series_key_dup(m)], ser_orig_dup[_series_key_dup(m)], DUP_SRC_RANK.get(m.get("src", ""), 0)), reverse=True)
+                cand_m = cands[0]
+                msk = _series_key_dup(cand_m)
+                cluster_members[cand_m["id"]] = cluster_members.pop(rid)
+                for mm in mem:
+                    node_root[mm["id"]] = cand_m["id"]
+                ser_act_b5[rsk] -= 1
+                ser_act_b5[msk] += 1
+                print(f"[Pass B5a] Yielded stub {ir['id']} ({ir['t']}) -> {cand_m['id']} ({cand_m['t']})")
+
+    # Pass B5b: Preserve a complete continuous series Q when 100% of an incomplete series P's active tracks sit inside Q's clips while Q still has >=20 tracks uncovered
+    p_active_by_sk = defaultdict(list)
+    q_clusters_by_sk = defaultdict(set)
+    for rid, mem in cluster_members.items():
+        p_active_by_sk[_series_key_dup(by_id_dup[rid])].append(rid)
+        for m in mem:
+            q_clusters_by_sk[_series_key_dup(m)].add(rid)
+
+    for p_sk, p_rids in list(p_active_by_sk.items()):
+        if len(p_rids) < 5 or (p_rids and by_id_dup[p_rids[0]].get("cat") != "ספרים"):
+            continue
+        # Count how many of p_rids contain members of each candidate Q_sk
+        q_hit_counts = Counter()
+        for prid in p_rids:
+            seen_qsk = {_series_key_dup(m) for m in cluster_members.get(prid, [])}
+            for qsk in seen_qsk:
+                if qsk != p_sk and qsk[0] == p_sk[0]:
+                    q_hit_counts[qsk] += 1
+        for q_sk, hits in q_hit_counts.most_common():
+            if hits < len(p_rids):
+                continue
+            q_act_rids = p_active_by_sk.get(q_sk, [])
+            if len(q_act_rids) < 20 or ser_orig_dup[q_sk] < 2 * len(p_rids):
+                continue
+            # Swap each P_sk cluster root -> primary member of Q_sk (releasing any distinct-pk Side B of Q_sk!)
+            swapped = 0
+            for prid in list(p_rids):
+                mem = cluster_members.get(prid)
+                if not mem:
+                    continue
+                q_mems = sorted([m for m in mem if _series_key_dup(m) == q_sk], key=lambda x: (x.get("ord") or 0, x.get("t") or ""))
+                if not q_mems:
+                    continue
+                q_pri = q_mems[0]
+                released_mates = []
+                seen_pks = {q_pri.get("pk")} if q_pri.get("pk") else set()
+                kept = []
+                for mm in mem:
+                    if mm["id"] == q_pri["id"]:
+                        continue
+                    if _series_key_dup(mm) == q_sk and mm.get("pk") and mm["pk"] not in seen_pks:
+                        seen_pks.add(mm["pk"])
+                        released_mates.append(mm)
+                    else:
+                        kept.append(mm)
+                # Re-home Side-B duplicates (sd=="B") onto matching released Side-B mate when clean
+                b_mate = next((rm for rm in released_mates if rm.get("sd") == "B"), None)
+                kept_pri = [q_pri]
+                kept_b = [b_mate] if b_mate else []
+                for mm in kept:
+                    if b_mate and mm.get("sd") == "B" and (mm.get("src") == "gdrive") and (max(mm.get("d") or 0, b_mate.get("d") or 0) <= 1.15 * max(1, min(mm.get("d") or 0, b_mate.get("d") or 0))):
+                        kept_b.append(mm)
+                    else:
+                        kept_pri.append(mm)
+                cluster_members.pop(prid)
+                cluster_members[q_pri["id"]] = kept_pri
+                for km in kept_pri:
+                    node_root[km["id"]] = q_pri["id"]
+                for rm in released_mates:
+                    rm_mem = kept_b if (b_mate and rm["id"] == b_mate["id"]) else [rm]
+                    cluster_members[rm["id"]] = rm_mem
+                    for xm in rm_mem:
+                        node_root[xm["id"]] = rm["id"]
+                swapped += 1
+            print(f"[Pass B5b] Unified complete series {q_sk[1]} ({ser_orig_dup[q_sk]} tracks) over partial {p_sk[1]} ({len(p_rids)} tracks, swapped {swapped})")
+            break
 
     dup_unified_count = 0
     for root_id, clus in cluster_members.items():
