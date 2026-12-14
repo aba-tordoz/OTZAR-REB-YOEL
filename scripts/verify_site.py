@@ -1040,6 +1040,53 @@ try:
         assert parse_qs(urlsplit(recovery.url).query)["v"] == ['סימן מ"ט']
         recovery.close()
 
+        # Series directory sort selector (dur_desc, dur_asc, lessons_desc, year_desc, title_asc, URL sync)
+        page.goto(sv_vol_url, wait_until="domcontentloaded")
+        sort_sel = page.locator("#seriesDirSortSelect")
+        sort_sel.wait_for(state="visible")
+        assert sort_sel.input_value() == "default"
+        default_first = page.locator("#browseStageContent .is-series-dir-card").first.inner_text()
+        assert "45:43:36" not in default_first
+
+        sort_sel.select_option("dur_desc")
+        assert parse_qs(urlsplit(page.url).query).get("ss") == ["dur_desc"]
+        assert "45:43:36" in page.locator("#browseStageContent .is-series-dir-card").first.inner_text()
+
+        sort_sel.select_option("lessons_desc")
+        assert parse_qs(urlsplit(page.url).query).get("ss") == ["lessons_desc"]
+        import re as _re
+        cnt_matches = [
+            int(m.group(1))
+            for txt in page.locator("#browseStageContent .series-dir-stack").first.locator(".is-series-dir-card").all_inner_texts()
+            if (m := _re.search(r"(\d+)\s+שיעורים", txt))
+        ]
+        assert len(cnt_matches) >= 3 and cnt_matches == sorted(cnt_matches, reverse=True), cnt_matches
+
+        sort_sel.select_option("year_desc")
+        assert parse_qs(urlsplit(page.url).query).get("ss") == ["year_desc"]
+        year_first = page.locator("#browseStageContent .is-series-dir-card").first.inner_text()
+        page.reload(wait_until="domcontentloaded")
+        sort_sel.wait_for(state="visible")
+        assert sort_sel.input_value() == "year_desc"
+        assert page.locator("#browseStageContent .is-series-dir-card").first.inner_text() == year_first
+
+        for m in ("year_asc", "dur_asc", "lessons_asc", "title_asc"):
+            sort_sel.select_option(m)
+            assert parse_qs(urlsplit(page.url).query).get("ss") == [m]
+
+        sort_sel.select_option("default")
+        assert "ss" not in parse_qs(urlsplit(page.url).query)
+        assert page.locator("#browseStageContent .is-series-dir-card").first.inner_text() == default_first
+
+        # Sort selector hides when returning to TOC mode and reappears in Tanya full-series mode
+        page.locator('#browseStepTools [data-bmode="toc"]').click()
+        assert page.locator("#seriesDirSortWrap").is_hidden()
+        tanya_cyc_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הזקן', b='תניא — לקוטי אמרים', tm='cycle'))}"
+        page.goto(tanya_cyc_url, wait_until="domcontentloaded")
+        sort_sel.wait_for(state="visible")
+        sort_sel.select_option("dur_desc")
+        assert parse_qs(urlsplit(page.url).query).get("ss") == ["dur_desc"]
+
         browser.close()
 finally:
     server.shutdown()

@@ -940,6 +940,7 @@
       v: null,
       sec: null,
       stageFilter: "",
+      seriesSort: "default",
       includeParshaBooks: false,
     },
 
@@ -1038,6 +1039,8 @@
     browseStepTitle: $("browseStepTitle"),
     browseStepSub: $("browseStepSub"),
     browseStepTools: $("browseStepTools"),
+    seriesDirSortWrap: $("seriesDirSortWrap"),
+    seriesDirSortSelect: $("seriesDirSortSelect"),
     stageFilterInput: $("stageFilterInput"),
     browseStageContent: $("browseStageContent"),
 
@@ -1512,6 +1515,7 @@
       if (br.ma) p.set("ma", br.ma);
       if (br.v) p.set("v", br.v);
       if (br.sec) p.set("sec", br.sec);
+      if ((br.bookMode === "vol" || br.tanyaMode === "cycle") && br.seriesSort && br.seriesSort !== "default") p.set("ss", br.seriesSort);
       if (br.includeParshaBooks) p.set("cp", "1");
     }
     if (state.urlShiurId) p.set("shiur", state.urlShiurId);
@@ -1614,6 +1618,7 @@
           v: printedBookVolume(reqBook, p.get("v")) || null,
           sec: p.get("sec") || null,
           stageFilter: "",
+          seriesSort: ["default", "dur_desc", "dur_asc", "lessons_desc", "lessons_asc", "year_desc", "year_asc", "title_asc"].includes(p.get("ss")) ? p.get("ss") : "default",
           includeParshaBooks: p.get("cp") === "1",
         });
         syncBrowseFilterPills();
@@ -1822,7 +1827,7 @@
     else if (br.b) {
       const autoBook = getAutoSingleBookForBrowse(br) || getAutoSingleBookForBrowse({ ...br, lang: "all", fmt: "all" });
       const wasSingleBook = autoBook === br.b;
-      br.b = null; br.ma = null; br.sgid = null; br.bookMode = "toc"; br.includeParshaBooks = false;
+      br.b = null; br.ma = null; br.sgid = null; br.bookMode = "toc"; br.seriesSort = "default"; br.includeParshaBooks = false;
       if (br.cat === "ספרים") {
         br.r = null;
       } else if (wasSingleBook) {
@@ -1841,19 +1846,23 @@
     if (level === "root") {
       br.cat = br.r = br.b = br.ts = br.sgid = br.ma = br.v = br.sec = null;
       br.bookMode = "toc";
+      br.seriesSort = "default";
       br.includeParshaBooks = false;
     } else if (level === "cat") {
       br.r = br.b = br.ts = br.sgid = br.ma = br.v = br.sec = null;
       br.bookMode = "toc";
+      br.seriesSort = "default";
       br.includeParshaBooks = false;
     } else if (level === "rebbe") {
       br.b = br.ts = br.sgid = br.ma = br.v = br.sec = null;
       br.bookMode = "toc";
+      br.seriesSort = "default";
       br.includeParshaBooks = false;
     } else if (level === "book") {
       br.ts = br.sgid = br.ma = br.v = br.sec = null;
       br.bookMode = "toc";
       br.tanyaMode = "perek";
+      br.seriesSort = "default";
       br.includeParshaBooks = false;
     } else if (level === "ts" || level === "sgid" || level === "vol" || level === "ma") {
       br.sec = null;
@@ -2032,6 +2041,7 @@
   }
 
   let _stageFilterNeeded = false;
+  let _seriesSortNeeded = false;
   let _browseLoadToken = 0;
   function renderBrowse() {
     placeSearch();
@@ -2052,13 +2062,16 @@
     renderBrowseBreadcrumbs();
     el.browseStepTools.innerHTML = "";
     _stageFilterNeeded = false;
+    _seriesSortNeeded = false;
     if (el.stageFilterInput.value !== br.stageFilter) el.stageFilterInput.value = br.stageFilter;
+    if (el.seriesDirSortSelect && el.seriesDirSortSelect.value !== br.seriesSort) el.seriesDirSortSelect.value = br.seriesSort;
 
     // Stages 1-3 render instantaneously from tiny boot.js STAGE_ROLLUPS; Stage 4+ loads only that book's chunk!
     const missingChunks = getMissingBrowseChunks(br);
     if (missingChunks.length) {
       const myToken = ++_browseLoadToken;
       el.stageFilterInput.classList.add("hidden");
+      el.seriesDirSortWrap?.classList.add("hidden");
       el.browseStepKicker.textContent = `טוען — ${br.b || br.cat || ""}`;
       el.browseStepTitle.textContent = br.b || br.cat || "טוען שיעורים...";
       el.browseStepSub.textContent = "טוען את שיעורי המדור...";
@@ -2084,6 +2097,7 @@
       renderBrowseStage(pool, br);
     } finally {
       el.stageFilterInput.classList.toggle("hidden", !_stageFilterNeeded);
+      el.seriesDirSortWrap?.classList.toggle("hidden", !_seriesSortNeeded);
     }
   }
 
@@ -5441,6 +5455,59 @@
     return { text: String(label || "").trim(), full: String(label || "").trim(), isNum: false, num: 9999 };
   }
 
+  function parseShiurYearNum(t) {
+    if (t && typeof t.syn === "number" && t.syn > 0) return t.syn;
+    const raw = String(t?.sy || "").replace(/["'״׳\s]/g, "").replace(/^ה/, "");
+    if (!raw) return 0;
+    const mapped = HEB_YEAR_TO_NUM.get(raw);
+    if (mapped) return 5000 + mapped;
+    const cent = raw.startsWith("תר") ? 600 : (raw.startsWith("תש") ? 700 : 0);
+    if (!cent) return 0;
+    const tail = raw.slice(2);
+    const low = tail === "" ? 0 : chapterNumbers.get(tail);
+    return (tail === "" || low != null) ? (5000 + cent + low) : 0;
+  }
+
+  function makeSeriesDirComparator(sortMode, sectionKind, isTanya) {
+    const defaultCmp = (a, b) => {
+      if (sectionKind === "subsumed") {
+        return a.startOrder - b.startOrder || b.lessons - a.lessons || a.title.localeCompare(b.title, "he");
+      }
+      if (sectionKind === "single") {
+        return a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he");
+      }
+      return isTanya
+        ? (b.lessons - a.lessons || a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he"))
+        : (a.startOrder - b.startOrder || b.unitSpan - a.unitSpan || b.lessons - a.lessons || a.title.localeCompare(b.title, "he"));
+    };
+    if (!sortMode || sortMode === "default") return defaultCmp;
+    return (a, b) => {
+      let diff = 0;
+      if (sortMode === "dur_desc") {
+        diff = (b.totalDur || 0) - (a.totalDur || 0) || (b.lessons - a.lessons);
+      } else if (sortMode === "dur_asc") {
+        diff = ((a.totalDur > 0 ? 0 : 1) - (b.totalDur > 0 ? 0 : 1))
+          || ((a.totalDur || 0) - (b.totalDur || 0))
+          || (a.lessons - b.lessons);
+      } else if (sortMode === "lessons_desc") {
+        diff = (b.lessons - a.lessons) || ((b.totalDur || 0) - (a.totalDur || 0));
+      } else if (sortMode === "lessons_asc") {
+        diff = (a.lessons - b.lessons) || ((a.totalDur || 0) - (a.totalDur || 0));
+      } else if (sortMode === "year_desc") {
+        diff = ((a.maxSyn > 0 ? 0 : 1) - (b.maxSyn > 0 ? 0 : 1))
+          || ((b.maxSyn || 0) - (a.maxSyn || 0))
+          || ((b.minSyn || 0) - (a.minSyn || 0));
+      } else if (sortMode === "year_asc") {
+        diff = ((a.minSyn > 0 ? 0 : 1) - (b.minSyn > 0 ? 0 : 1))
+          || ((a.minSyn || 0) - (b.minSyn || 0))
+          || ((a.maxSyn || 0) - (b.maxSyn || 0));
+      } else if (sortMode === "title_asc") {
+        diff = (a.title || "").localeCompare(b.title || "", "he");
+      }
+      return diff || defaultCmp(a, b);
+    };
+  }
+
   function computeSeriesDirectoryInfo(tracks, bookName, rawKey) {
     const isTanya = Boolean(bookName && bookName.startsWith("תניא"));
     const orderedTracks = [...(tracks || [])];
@@ -5577,6 +5644,9 @@
       ? [srcShort, folderSegs.join(" / ")].filter(Boolean).join(" / ")
       : (cleanExplicitSeriesName(f0) || srcName);
     const sys = [...new Set(orderedTracks.map((t) => t.sy).filter(Boolean))];
+    const synNums = orderedTracks.map((t) => parseShiurYearNum(t)).filter((n) => n > 0);
+    const minSyn = synNums.length ? Math.min(...synNums) : 0;
+    const maxSyn = synNums.length ? Math.max(...synNums) : 0;
     const locs = [...new Set(orderedTracks.map((t) => t.loc).filter(Boolean))];
     const vols = [...new Set(orderedTracks.map((t) => t.v).filter((v) => v && v !== title && !/^(?:כללי|פרקים שונים|כמה פרקים)/.test(v)))];
     const searchParts = [
@@ -5595,6 +5665,10 @@
       lessons,
       tracksCount: orderedTracks.length,
       startOrder,
+      unitSpan,
+      totalDur,
+      minSyn,
+      maxSyn,
       langs,
       countTxt,
       durTxt,
@@ -5721,26 +5795,25 @@
       return { ...info, overlapMeta: dm, isSubsumed };
     });
     renderBookModeTools(entries.length > 6, "סנן לפי מאמר, פרק או שם סדרה...", false);
+    _seriesSortNeeded = entries.length > 1;
 
     const qNorm = normSearchText(br.stageFilter || "");
     const filtered = qNorm
       ? entries.filter((e) => e.searchHaystack.includes(qNorm))
       : entries;
 
+    const sortMode = br.seriesSort || "default";
     const primaryFiltered = filtered.filter((e) => !e.isSubsumed);
     const subsumedSeries = filtered
       .filter((e) => e.isSubsumed)
-      .sort((a, b) => a.startOrder - b.startOrder || b.lessons - a.lessons || a.title.localeCompare(b.title, "he"));
+      .sort(makeSeriesDirComparator(sortMode, "subsumed", isTanya));
 
     const multiSeries = primaryFiltered
       .filter((e) => e.lessons >= 2 || e.tracksCount >= 2)
-      .sort((a, b) => isTanya
-        ? (b.lessons - a.lessons || a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he"))
-        : (a.startOrder - b.startOrder || b.unitSpan - a.unitSpan || b.lessons - a.lessons || a.title.localeCompare(b.title, "he"))
-      );
+      .sort(makeSeriesDirComparator(sortMode, "multi", isTanya));
     const singleLessons = primaryFiltered
       .filter((e) => e.lessons < 2 && e.tracksCount < 2)
-      .sort((a, b) => a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he"));
+      .sort(makeSeriesDirComparator(sortMode, "single", isTanya));
 
     applySeriesDirectoryDisambiguation([...multiSeries, ...singleLessons]);
     applySeriesDirectoryDisambiguation(subsumedSeries);
@@ -7919,6 +7992,7 @@
         v: null,
         sec: null,
         stageFilter: "",
+        seriesSort: "default",
         includeParshaBooks: false,
       });
       renderBrowse();
@@ -8008,6 +8082,11 @@
       state.browse.stageFilter = el.stageFilterInput.value;
       renderBrowse();
     });
+    el.seriesDirSortSelect?.addEventListener("change", () => {
+      state.browse.seriesSort = el.seriesDirSortSelect.value || "default";
+      renderBrowse();
+      syncUrlState(true);
+    });
 
     // Browse Stage Card Clicks
     el.browseStageContent.addEventListener("click", (e) => {
@@ -8023,6 +8102,7 @@
         else if (act === "pick-book") {
           if (card.dataset.stepRebbe) state.browse.r = card.dataset.stepRebbe;
           state.browse.b = val;
+          state.browse.seriesSort = "default";
           state.browse.ts = null;
           state.browse.ma = null;
           state.browse.v = null;
@@ -8154,6 +8234,7 @@
         v: entry.v || null,
         sec: entry.sec || null,
         stageFilter: "",
+        seriesSort: "default",
         includeParshaBooks: false,
       });
       syncBrowseFilterPills();

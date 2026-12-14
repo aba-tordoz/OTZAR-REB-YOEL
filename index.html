@@ -186,6 +186,19 @@
           </div>
           <div class="step-tools-wrap">
             <div id="browseStepTools" class="step-tools"></div>
+            <div id="seriesDirSortWrap" class="sort-wrap series-dir-sort-wrap hidden">
+              <label for="seriesDirSortSelect">מיון:</label>
+              <select id="seriesDirSortSelect">
+                <option value="default">סדר הספר והסדרות</option>
+                <option value="dur_desc">ארוכים תחילה</option>
+                <option value="dur_asc">קצרים תחילה</option>
+                <option value="lessons_desc">מספר שיעורים (מהרב למעט)</option>
+                <option value="lessons_asc">מספר שיעורים (מהמעט לרב)</option>
+                <option value="year_desc">שנת שיעור (מהחדש לישן)</option>
+                <option value="year_asc">שנת שיעור (מהישן לחדש)</option>
+                <option value="title_asc">לפי א'-ב'</option>
+              </select>
+            </div>
             <input type="search" class="stage-filter-input hidden" id="stageFilterInput" aria-label="סינון בתוכן העניינים" placeholder="סנן ברשימה זו..." autocomplete="off" />
           </div>
         </div>
