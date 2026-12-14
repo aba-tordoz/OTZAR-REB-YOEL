@@ -1078,6 +1078,21 @@ try:
         assert "ss" not in parse_qs(urlsplit(page.url).query)
         assert page.locator("#browseStageContent .is-series-dir-card").first.inner_text() == default_first
 
+        # Tablet & mobile series directory cards never crush .series-dir-open between 601px and 760px
+        for vw in (580, 620, 700, 760, 800):
+            page.set_viewport_size({"width": vw, "height": 900})
+            geo = page.evaluate("""() => {
+                const c = document.querySelector('#browseStageContent .is-series-dir-card');
+                const o = document.querySelector('#browseStageContent .series-dir-open');
+                return {
+                    h: c ? Math.round(c.getBoundingClientRect().height) : 0,
+                    w: o ? Math.round(o.getBoundingClientRect().width) : 0,
+                    overflow: document.documentElement.scrollWidth > window.innerWidth,
+                };
+            }""")
+            assert not geo["overflow"] and geo["w"] >= 350 and geo["h"] <= 160, (vw, geo)
+        page.set_viewport_size({"width": 1280, "height": 800})
+
         # Sort selector hides when returning to TOC mode and reappears in Tanya full-series mode
         page.locator('#browseStepTools [data-bmode="toc"]').click()
         assert page.locator("#seriesDirSortWrap").is_hidden()
