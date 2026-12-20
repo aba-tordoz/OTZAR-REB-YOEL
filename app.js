@@ -5123,6 +5123,200 @@
     return trail.length ? trail.join(" / ") : cleanExplicitSeriesName(f);
   }
 
+  const EVENT_PARSHA_HEB = new Map([
+    ["bereishis", "בראשית"], ["bereshit", "בראשית"], ["noach", "נח"], ["lech lecha", "לך לך"],
+    ["vayeira", "וירא"], ["vayera", "וירא"], ["chayei sarah", "חיי שרה"], ["toldos", "תולדות"],
+    ["vayeitzei", "ויצא"], ["vayishlach", "וישלח"], ["vayeishev", "וישב"], ["mikeitz", "מקץ"],
+    ["vayigash", "ויגש"], ["vayechi", "ויחי"],
+    ["shemos", "שמות"], ["vaeira", "וארא"], ["vaera", "וארא"], ["bo", "בא"], ["beshalach", "בשלח"],
+    ["yisro", "יתרו"], ["mishpatim", "משפטים"], ["teruma", "תרומה"], ["terumah", "תרומה"],
+    ["tetzaveh", "תצוה"], ["tisa", "כי תשא"], ["ki tisa", "כי תשא"], ["ki sisa", "כי תשא"],
+    ["vayakhel", "ויקהל"], ["pekudei", "פקודי"],
+    ["vayikra", "ויקרא"], ["tzav", "צו"], ["shmini", "שמיני"], ["shemini", "שמיני"],
+    ["tazria", "תזריע"], ["metzora", "מצורע"], ["acharei", "אחרי מות"], ["kedoshim", "קדושים"],
+    ["emor", "אמור"], ["behar", "בהר"], ["bechukosai", "בחוקותי"], ["bechukotai", "בחוקותי"],
+    ["bamidbar", "במדבר"], ["nasso", "נשא"], ["naso", "נשא"], ["behaalosecha", "בהעלותך"],
+    ["shlach", "שלח"], ["shelach", "שלח"], ["korach", "קרח"], ["chukas", "חוקת"], ["chukat", "חוקת"],
+    ["balak", "בלק"], ["pinchas", "פנחס"], ["matos", "מטות"], ["masei", "מסעי"],
+    ["devarim", "דברים"], ["vaeschanan", "ואתחנן"], ["eikev", "עקב"], ["re'eh", "ראה"], ["reeh", "ראה"],
+    ["shoftim", "שופטים"], ["teitzei", "כי תצא"], ["ki teitzei", "כי תצא"],
+    ["tavo", "כי תבוא"], ["ki tavo", "כי תבוא"], ["nitzavim", "נצבים"],
+    ["vayeilech", "וילך"], ["haazinu", "האזינו"], ["vezos habracha", "וזאת הברכה"],
+  ]);
+
+  const EVENT_PHRASE_HEB = [
+    [/first\s+three\s+nights\s+of\s+sukkos/gi, "ג׳ לילות ראשונים דסוכות"],
+    [/first\s+two\s+nights\s+of\s+sukkos/gi, "ב׳ לילות ראשונים דסוכות"],
+    [/fifth\s+night\s+of\s+sukkos\s*\(shabbos\)/gi, "ליל ה׳ דסוכות (שבת)"],
+    [/first\s+night\s+of\s+sukkos\s*[-–—]\s*sicha\s+to\s+guests/gi, "ליל א׳ דסוכות — שיחה לאורחים"],
+    [/first\s+night\s+of\s+sukkos/gi, "ליל א׳ דסוכות"],
+    [/second\s+night\s+of\s+sukkos/gi, "ליל ב׳ דסוכות"],
+    [/acharon\s+shel\s+pesach/gi, "אחרון של פסח"],
+    [/simchas\s+torah/gi, "שמחת תורה"],
+    [/rosh\s+hashana/gi, "ראש השנה"],
+    [/yom\s+kippur/gi, "יום כיפור"],
+    [/shavuos|shavuot/gi, "שבועות"],
+    [/bosi\s+legani|basi\s+legani/gi, "באתי לגני"],
+    [/chazara\s*[-–—]\s*/gi, ""],
+    [/fabrenguen\s+rab\s+yoel\s+kahn\s*[-–—]\s*/gi, ""],
+    [/farbr\.?\s*r['׳]?\s*yoel\s*/gi, ""],
+    [/guimel\s+tamuz/gi, "ג׳ תמוז"],
+    [/jof\s+ov/gi, "כ׳ אב"],
+    [/12\s+de\s+tamuz/gi, 'י"ב תמוז'],
+    [/18\s+elul/gi, 'ח"י אלול'],
+    [/11\s+nissan/gi, 'י"א ניסן'],
+    [/r"c\s+kislev/gi, 'ר"ח כסלו'],
+    [/\btamuz\b/gi, "תמוז"],
+    [/\belul\b/gi, "אלול"],
+    [/\bkislev\b/gi, "כסלו"],
+    [/\bsivan\b/gi, "סיון"],
+    [/\bnissan\b/gi, "ניסן"],
+    [/\badar\b/gi, "אדר"],
+    [/\btishrei\b/gi, "תשרי"],
+    [/\bchanukah\b/gi, "חנוכה"],
+    [/\bpurim\b/gi, "פורים"],
+    [/\bpesach\b/gi, "פסח"],
+    [/\bsukkos\b/gi, "סוכות"],
+  ];
+
+  function translateEventTitleToHebrew(raw, browseVal) {
+    let s = String(raw || "").trim();
+    if (!s) return "";
+    const notes = [];
+    const noteRules = [
+      [/\[missing\s+beginning\]/gi, "חסר התחלה"],
+      [/\[missing\s+end\]/gi, "חסר סוף"],
+      [/\[missing\]/gi, "חסר"],
+      [/\[incomplete\]/gi, "לא שלם"],
+      [/\[mostly\s+inaudible\]/gi, "קשה לשמיעה"],
+      [/\[partial\]/gi, "חלקי"],
+      [/\(old\)/gi, "גרסה ישנה"],
+      [/\bbeginning\b/gi, "תחילה"],
+    ];
+    for (const [rx, lbl] of noteRules) {
+      if (rx.test(s)) {
+        notes.push(lbl);
+        s = s.replace(rx, " ");
+      }
+    }
+    let yrHeb = "";
+    s = s.replace(/\b(57\d\d)\b/g, (m, yStr) => {
+      const n = Number(yStr) - 5000;
+      const h = Math.floor(n / 100);
+      const low = HEB_NUM_TO_STR.get(n % 100) || "";
+      if (h === 7 && low) {
+        yrHeb = low.length >= 2 ? `תש${low.slice(0, -1)}"${low.slice(-1)}` : `תש"${low}`;
+      }
+      return " ";
+    });
+    s = s.replace(/\s*[-–—]?\s*(?:Rab|Reb)\s+Yoel\s+Kahn(?:\s+Farbreigen)?/gi, "")
+      .replace(/#\s*(?:Final|\d+)/gi, "")
+      .replace(/\s+/g, " ")
+      .replace(/^[\s\-–—·]+|[\s\-–—·]+$/g, "");
+
+    const segs = s.split(/\s*;\s*/).map((seg) => {
+      let out = seg.trim();
+      if (!out) return "";
+      if (/[\u0590-\u05FF]/.test(out)) return out;
+      const partMatch = out.match(/\s*\(([\d,\s]+|[abAB])\)\s*$/);
+      let partSuffix = "";
+      if (partMatch) {
+        const pv = partMatch[1].trim().toLowerCase();
+        partSuffix = pv === "a" ? " (א׳)" : (pv === "b" ? " (ב׳)" : ` (${pv})`);
+        out = out.slice(0, partMatch.index).trim();
+      }
+      const lowOut = out.toLowerCase();
+      if (lowOut.includes("-") && lowOut.split("-").every((p) => EVENT_PARSHA_HEB.has(p.trim()))) {
+        return `פרשת ${lowOut.split("-").map((p) => EVENT_PARSHA_HEB.get(p.trim())).join("–")}${partSuffix}`;
+      }
+      if (EVENT_PARSHA_HEB.has(lowOut)) {
+        return `פרשת ${EVENT_PARSHA_HEB.get(lowOut)}${partSuffix}`;
+      }
+      let replaced = out;
+      for (const [rx, heb] of EVENT_PHRASE_HEB) {
+        replaced = replaced.replace(rx, heb);
+      }
+      if (/[\u0590-\u05FF]/.test(replaced)) {
+        return replaced.replace(/\s+/g, " ").trim() + partSuffix;
+      }
+      return out + partSuffix;
+    }).filter(Boolean);
+
+    let res = segs.join("; ");
+    if (notes.length) res = `${res} (${notes.join(", ")})`.trim();
+    if (yrHeb && yrHeb !== browseVal && !res.includes(yrHeb)) res = res ? `${res} · ${yrHeb}` : yrHeb;
+    return res.trim();
+  }
+
+  function buildEventRecordingTitle(f, units, rawSeriesTitle, browseVal, isChazaros, mediaLabel) {
+    const stripPart = !units || units.length >= 2;
+    const normYr = (t) => String(t || "").replace(/["״”'׳’]/g, "");
+    const cleanYearSuffix = (txt) => {
+      let s = String(txt || "").trim()
+        .replace(/\s*[-–—]\s*#\d+\s*$/, "")
+        .replace(/\s+הרב\s+יואל\s+כהן(?:\s+(?:ע"ה|ז"ל|שליט"א))?(?:\s+שנת\s+תש[א-ת"'״׳”’]{1,4})?/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (stripPart) {
+        s = s.replace(/\s*\(?\s*(?:חלק|part)\s+[א-ת\d'׳”’]+\s*\)?\s*$/i, "").trim();
+      }
+      if (browseVal && /^תש[א-ת"'״׳]{1,4}$/.test(browseVal)) {
+        const escV = browseVal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/["״]/g, '["״”\'׳’]{0,2}');
+        s = s.replace(new RegExp(`\\s*(?:ה['׳’]?)?${escV}\\s*$`), "").trim();
+      }
+      return s.replace(/^[\s\-–—·,]+|[\s\-–—·,]+$/g, "").trim();
+    };
+
+    let base = "";
+    const rawT = String(units?.length === 1 ? (units[0].title || f.t || "") : (f.t || rawSeriesTitle || "")).trim();
+    const secStr = String(f.sec || "").trim();
+
+    if (isChazaros) {
+      if (f.src === "gdrive") {
+        const numMatch = rawT.match(/^(?:57\d\d|OTHER)\s*[-–—]\s*(.+)$/i);
+        const tail = (numMatch ? numMatch[1] : rawT).replace(/\s+[ab]$/i, "").trim();
+        if (/^\d+$/.test(tail)) base = `הקלטה ${tail}`;
+        else base = translateEventTitleToHebrew(tail, browseVal) || secStr || rawT;
+      } else if (f.src === "heichal") {
+        base = cleanYearSuffix(f.t || secStr);
+      } else if (rawT && !/[\u0590-\u05FF]/.test(rawT)) {
+        base = translateEventTitleToHebrew(rawT, browseVal);
+      } else if (secStr && secStr !== browseVal && /[\u0590-\u05FF]/.test(secStr)) {
+        base = cleanYearSuffix(secStr);
+      } else {
+        base = cleanYearSuffix(rawT || secStr);
+      }
+    } else {
+      const hasRichHebSec = secStr && /[\u0590-\u05FF]/.test(secStr)
+        && secStr !== browseVal
+        && !/^(?:התוועדות|התוועדויות|כללי|זכרונות חוזרים|שיחות וזכרונות|סיפורי חסידים וזכרונות)$/.test(secStr);
+      if (f.src === "podcast_fabrenguen" && hasRichHebSec) {
+        base = secStr;
+      } else if (hasRichHebSec && units?.length >= 2) {
+        base = cleanYearSuffix(secStr);
+      } else if (rawT && /[\u0590-\u05FF]/.test(rawT)) {
+        base = cleanYearSuffix(rawT);
+      } else if (hasRichHebSec) {
+        base = cleanYearSuffix(secStr);
+      } else if (rawT || secStr) {
+        const cand = (!/[\u0590-\u05FF]/.test(secStr) && secStr && secStr.length >= 4 && !/^\d+$/.test(secStr)) ? secStr : rawT;
+        base = translateEventTitleToHebrew(cand.replace(/^(?:Shonos|HaChozrim|Farbr_?\s*R_?\s*Yoel)\s*[-–—]?\s*/i, "").replace(/\.(?:wmv|mp3|mp4|wav|wma)$/i, ""), browseVal);
+      }
+    }
+    if (!base) return "";
+    const parts = [base];
+    const pushUniq = (txt) => {
+      if (!txt) return;
+      const cl = String(txt).replace(/\s+/g, " ").trim();
+      if (!cl || parts.some((p) => p.includes(cl) || cl.includes(p))) return;
+      parts.push(cl);
+    };
+    if (f.sy && f.sy !== browseVal && !normYr(base).includes(normYr(f.sy))) pushUniq(f.sy);
+    if (f.loc && f.loc !== "שיעורי טלפון" && f.loc !== "התוועדות חסידים" && !normYr(base).includes(normYr(f.loc))) pushUniq(f.loc);
+    if (mediaLabel && !parts.some((p) => p.includes(mediaLabel))) pushUniq(mediaLabel);
+    return parts.join(" · ");
+  }
+
   function buildStableRecordingTitle(grp, contextualBrowse, units, rawSeriesTitle) {
     const f = grp.first;
     const tracks = grp.tracks || [];
@@ -5145,6 +5339,15 @@
     const hasVi = tracks.some((t) => !!t.vi);
     const hasPd = tracks.some((t) => !!t.pd);
     const mediaLabel = (!hasAu && hasVi) ? "וידאו" : ((!hasAu && !hasVi && hasPd) ? "PDF" : "");
+
+    const isChazarosBrowse = state.browse?.cat === "חזרות על התוועדויות הרבי";
+    const isFabrengenBrowse = state.browse?.cat === "התוועדויות חסידים וזיכרונות";
+    if (isChazarosBrowse || isFabrengenBrowse) {
+      const evTitle = buildEventRecordingTitle(f, units, rawSeriesTitle, state.browse?.v || "", isChazarosBrowse, mediaLabel);
+      if (evTitle) {
+        return { title: evTitle, topic: "", provider: srcShort, hasOriginText: false, originLink: null };
+      }
+    }
 
     const parts = [];
     const pushUnique = (txt) => {
@@ -5987,8 +6190,10 @@
         || [f.b, f.v, f.sec, useCleanCards ? "" : displayedHeading, contextualBrowse ? state.browse.b : "", contextualBrowse ? state.browse.v : ""]
           .some((txt) => txt && String(txt).includes(y0));
       const yrBadge = !yrRedundant ? `<span class="badge badge-year" title="שנת המאמר / התוכן">תוכן: ${escHtml(y0)}</span>` : "";
-      const syBadge = (f.sy && (useCleanCards || !displayedHeading.includes(f.sy))) ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">שיעור: ${escHtml(f.sy)}</span>` : "";
+      const syBadge = (f.sy && (useCleanCards || (!displayedHeading.includes(f.sy) && !(contextualBrowse && state.browse.v === f.sy)))) ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">שיעור: ${escHtml(f.sy)}</span>` : "";
+      const isGenericEventLoc = f.loc === "התוועדות חסידים" && contextualBrowse && (state.browse.cat === "חזרות על התוועדויות הרבי" || state.browse.cat === "התוועדויות חסידים וזיכרונות");
       const locAlreadyShown = !f.loc
+        || isGenericEventLoc
         || (!useCleanCards && (displayedHeading.includes(f.loc) || (f.loc === "שיעורי טלפון" && displayedHeading.includes("טלפון"))));
       const locBadge = !locAlreadyShown ? `<span class="badge badge-loc" title="ציבור / מקום אמירה">${escHtml(f.loc)}</span>` : "";
 

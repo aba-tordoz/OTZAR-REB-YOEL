@@ -1102,6 +1102,24 @@ try:
         sort_sel.select_option("dur_desc")
         assert parse_qs(urlsplit(page.url).query).get("ss") == ["dur_desc"]
 
+        # Chazaros and Fabrengens display specific occasion/parsha titles instead of generic "תש\"מ · התוועדות חסידים"
+        chz_5740_url = f"{url}?{urlencode(dict(cat='חזרות על התוועדויות הרבי', v='תש\"מ'))}"
+        page.goto(chz_5740_url, wait_until="domcontentloaded")
+        page.locator("#browseStageContent .series-title").first.wait_for(state="visible")
+        chz_titles = page.locator("#browseStageContent .series-title").all_inner_texts()
+        assert len(chz_titles) >= 20 and len(chz_titles) == len(set(chz_titles)), chz_titles
+        assert all("התוועדות חסידים" not in t for t in chz_titles), chz_titles
+        assert "פרשת קרח" in chz_titles and "פרשת שלח" in chz_titles and "שבועות; פרשת נשא" in chz_titles
+        assert "פרשת כי תשא" in chz_titles and not any("תשנ" in t for t in chz_titles)
+
+        fab_tamuz_url = f"{url}?{urlencode(dict(cat='התוועדויות חסידים וזיכרונות', v='תמוז'))}"
+        page.goto(fab_tamuz_url, wait_until="domcontentloaded")
+        page.locator("#browseStageContent .series-title").first.wait_for(state="visible")
+        fab_titles = page.locator("#browseStageContent .series-title").all_inner_texts()
+        assert any('י"ב-י"ג תמוז' in t for t in fab_titles), fab_titles
+        assert not any('תשע”ד · תשע"ד' in t for t in fab_titles), fab_titles
+        assert any("(חלק 1)" in t for t in fab_titles) and any("(חלק 4)" in t for t in fab_titles), fab_titles
+
         browser.close()
 finally:
     server.shutdown()

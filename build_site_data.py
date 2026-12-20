@@ -165,7 +165,7 @@ PARSHIYOS = [
     ("משפטים", "ספר שמות", ["משפטים", "mishpatim", "mishpotim"]),
     ("תרומה", "ספר שמות", ["תרומה", "terumah", "teruma", "trumah", "trumoh"]),
     ("תצוה", "ספר שמות", ["תצוה", "תצווה", "tetzaveh", "tetsaveh"]),
-    ("כי תשא", "ספר שמות", ["כי תשא", "ki sisa", "ki tisa", "kisisa"]),
+    ("כי תשא", "ספר שמות", ["כי תשא", "ki sisa", "ki tisa", "kisisa", r"\btisa\b"]),
     ("ויקהל", "ספר שמות", ["ויקהל", "vayakhel"]),
     ("פקודי", "ספר שמות", ["פקודי", "pekudei", "pikudei"]),
     ("ויקרא", "ספר ויקרא", ["פרשת ויקרא", "vayikra"]),
@@ -179,7 +179,7 @@ PARSHIYOS = [
     ("בהר", "ספר ויקרא", ["בהר", "behar"]),
     ("בחוקותי", "ספר ויקרא", ["בחוקותי", "בחקתי", "בחוקתי", "bechukosai", "bechukotai", "bichukosay"]),
     ("במדבר", "ספר במדבר", ["פרשת במדבר", "bamidbar"]),
-    ("נשא", "ספר במדבר", ["פרשת נשא", "naso", "noso"]),
+    ("נשא", "ספר במדבר", ["פרשת נשא", "naso", "noso", r"\bnasso\b"]),
     ("בהעלותך", "ספר במדבר", ["בהעלותך", "בהעלתך", "behaalosecha", "beha'alosecha", "behalotcha"]),
     ("שלח", "ספר במדבר", ["שלח לך", "פרשת שלח", "shelach", "shlach"]),
     ("קרח", "ספר במדבר", ["קרח", "קורח", "korach"]),
@@ -1543,13 +1543,21 @@ def build():
         blob = f"{title} {series} {yt_desc}"
         low_blob = blob.lower()
         years, yn, decs = extract_years(title, series, yt_desc)
+        title_years, title_yn, _ = extract_years(title)
         parsha = detect_parsha_or_holiday(title, yt_desc)
         yt_sy = ""
         yt_syn = 0
-        if years and any(k in blob for k in ("נאומי ר' יואל", "כינוס", "מלוה מלכה", "מלווה מלכה", "התוועדות", "התועדות", "ב770")):
-            cand_syn = max((extract_years(tok)[1] for tok in years), default=0)
+        sy_pool = title_years if title_years else years
+        if sy_pool and any(k in blob for k in ("נאומי ר' יואל", "כינוס", "מלוה מלכה", "מלווה מלכה", "התוועדות", "התועדות", "ב770")):
+            cand_syn = max((extract_years(tok)[1] for tok in sy_pool), default=0)
             if cand_syn >= 5730:
                 yt_sy, yt_syn = num_to_hebrew_year(cand_syn), cand_syn
+        if "חזרות על התוועדויות" in series and title_years:
+            years = title_years
+            yn = title_yn
+            decs = list(OrderedDict.fromkeys(year_to_decade(y_i) for y_i in [extract_years(tok)[1] for tok in title_years] if year_to_decade(y_i)))
+            if title_yn >= 5730:
+                yt_sy, yt_syn = num_to_hebrew_year(title_yn), title_yn
         stem = strip_part_for_series_stem(title)
         gid_key = f"yt_{stem}"
         mlk_hit = next((m for m in YT_MELUKAT_MAAMARIM if m[0] in low_blob), None)
