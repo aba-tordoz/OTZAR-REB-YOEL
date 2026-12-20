@@ -26,6 +26,11 @@
   const ITEMS_BY_ID = new Map();
   const DUPS_BY_ID = new Map();
   const GROUPS_MAP = new Map(); // gid -> ordered array of tracks
+  const HE_COLLATOR = new Intl.Collator("he");
+  const EN_COLLATOR = new Intl.Collator("en");
+  const _catalogSearchCache = new Map();
+  const _indexedChaptersCache = new Map();
+  const _seriesDirCache = new Map();
 
   const chapterNumbers = new Map();
   for (let n = 1; n < 400; n++) {
@@ -123,7 +128,8 @@
   }
 
   function normSearchText(str, skipTranslit = false) {
-    let s = (str || "")
+    if (!str) return "";
+    let s = String(str)
       .toLowerCase()
       .replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, "")
       .replace(/([א-ת])["'״׳“”‘’`]+(?=[א-ת])/g, "$1")
@@ -147,11 +153,21 @@
   }
 
   function catalogSearchText(str, skipExpand = false) {
+    if (!str) return "";
+    if (!skipExpand) {
+      const cached = _catalogSearchCache.get(str);
+      if (cached !== undefined) return cached;
+    }
     const base = normSearchText(str, skipExpand).replace(/(^| )פרק ([א-ת]+|\d+)(?= |$)/g, (match, space, word) => {
       const n = chapterNumber(word);
       return n ? space + "פרק#" + n + "#" : match;
     });
-    return skipExpand ? base : expandYearSearchTokens(base);
+    const result = skipExpand ? base : expandYearSearchTokens(base);
+    if (!skipExpand) {
+      if (_catalogSearchCache.size > 20000) _catalogSearchCache.clear();
+      _catalogSearchCache.set(str, result);
+    }
+    return result;
   }
 
   function buildQueryTerms(rawQuery) {
@@ -174,12 +190,22 @@
 
   // The structured volume field also identifies recordings spanning several chapters.
   function indexedChapters(volume) {
+    if (!volume) return "";
+    const cached = _indexedChaptersCache.get(volume);
+    if (cached !== undefined) return cached;
     const range = /^פרקים (\S+) (\S+)$/.exec(normSearchText(volume));
-    if (!range) return catalogSearchText(volume);
-    const first = chapterNumber(range[1]);
-    const last = chapterNumber(range[2]);
-    if (!first || !last || last < first || last - first > 100) return "";
-    return Array.from({ length: last - first + 1 }, (_, i) => "פרק#" + (first + i) + "#").join(" ");
+    let result;
+    if (!range) {
+      result = catalogSearchText(volume);
+    } else {
+      const first = chapterNumber(range[1]);
+      const last = chapterNumber(range[2]);
+      if (!first || !last || last < first || last - first > 100) result = "";
+      else result = Array.from({ length: last - first + 1 }, (_, i) => "פרק#" + (first + i) + "#").join(" ");
+    }
+    if (_indexedChaptersCache.size > 10000) _indexedChaptersCache.clear();
+    _indexedChaptersCache.set(volume, result);
+    return result;
   }
 
   function termMatchesText(haystack, term) {
@@ -219,10 +245,30 @@
       const volume = catalogSearchText(it.v);
       const title = catalogSearchText(it.t);
       const chapters = indexedChapters(it.v);
-      const otherFields = [it.cat, it.r, it.sec, it.ser, it.ts, it.sub, it.p, it.ma, it.pt,
-        it.sy, it.loc, ...(it.mas || []), ...it.y, SOURCES[it.src]?.name];
-      const text = [book, volume, title, chapters, ...otherFields.map(field => catalogSearchText(field))].join(" ");
-      SEARCH_INDEX.push({ book, volume, title, chapters, text });
+      const parts = [book, volume, title, chapters];
+      const pushNorm = (val) => {
+        if (val) {
+          const norm = catalogSearchText(val);
+          if (norm) parts.push(norm);
+        }
+      };
+      pushNorm(it.cat);
+      pushNorm(it.r);
+      pushNorm(it.sec);
+      pushNorm(it.ser);
+      pushNorm(it.ts);
+      pushNorm(it.sub);
+      pushNorm(it.p);
+      pushNorm(it.ma);
+      pushNorm(it.pt);
+      pushNorm(it.sy);
+      pushNorm(it.loc);
+      const mas = it.mas;
+      if (mas) for (let j = 0; j < mas.length; j++) pushNorm(mas[j]);
+      const yrs = it.y;
+      if (yrs) for (let j = 0; j < yrs.length; j++) pushNorm(yrs[j]);
+      pushNorm(SOURCES[it.src]?.name);
+      SEARCH_INDEX.push({ book, volume, title, chapters, text: parts.join(" ") });
       const gid = it.gid || it.id;
       if (!GROUPS_MAP.has(gid)) GROUPS_MAP.set(gid, []);
       GROUPS_MAP.get(gid).push(it);
@@ -230,7 +276,7 @@
       added++;
     }
     touchedGids.forEach((gid) => {
-      GROUPS_MAP.get(gid).sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.t.localeCompare(b.t, "he"));
+      GROUPS_MAP.get(gid).sort((a, b) => (a.ord || 0) - (b.ord || 0) || HE_COLLATOR.compare(a.t, b.t));
     });
     return added;
   }
@@ -455,10 +501,10 @@
   }
 
   function sortValuesClean(arr) {
-    return [...arr].sort((a, b) => {
-      const ka = drillSortKey(a), kb = drillSortKey(b);
-      return ka !== kb ? ka.localeCompare(kb, "en") : a.localeCompare(b, "he");
-    });
+    if (arr.length < 2) return [...arr];
+    const keyed = arr.map((val) => [val, drillSortKey(val)]);
+    keyed.sort((a, b) => (a[1] !== b[1] ? EN_COLLATOR.compare(a[1], b[1]) : HE_COLLATOR.compare(a[0], b[0])));
+    return keyed.map((pair) => pair[0]);
   }
 
   function numToHebOrder(n) {
@@ -560,9 +606,11 @@
     return null;
   }
 
-  function buildRangeSeriesAnalysis(items) {
+  function buildRangeSeriesAnalysis(items, skipDups = false) {
     const byGid = new Map();
-    for (const item of items) {
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (skipDups && item.dupOf) continue;
       const gid = item.gid || item.id;
       if (!byGid.has(gid)) byGid.set(gid, []);
       byGid.get(gid).push(item);
@@ -641,7 +689,7 @@
       }
     }
     const labels = [...map.keys()].sort((a, b) =>
-      map.get(a).order - map.get(b).order || bookContentsSortKey(a).localeCompare(bookContentsSortKey(b), "en") || a.localeCompare(b, "he"));
+      map.get(a).order - map.get(b).order || EN_COLLATOR.compare(bookContentsSortKey(a), bookContentsSortKey(b)) || HE_COLLATOR.compare(a, b));
     return { map, labels };
   }
 
@@ -875,7 +923,9 @@
       if (pairArr && pairArr.length === 2) {
         if (consumedPk.has(t.pk)) continue;
         consumedPk.add(t.pk);
-        const sorted = [...pairArr].sort((a, b) => (a.sd === "B" ? 1 : 0) - (b.sd === "B" ? 1 : 0));
+        const p0 = pairArr[0], p1 = pairArr[1];
+        const swap = p0.sd === "B" && p1.sd !== "B";
+        const sorted = swap ? [p1, p0] : pairArr;
         units.push({
           type: "pair",
           pk: t.pk,
@@ -904,7 +954,7 @@
       }
     }
     const labels = [...map.keys()].sort((a, b) =>
-      map.get(a).order - map.get(b).order || bookContentsSortKey(a).localeCompare(bookContentsSortKey(b), "en") || a.localeCompare(b, "he"));
+      map.get(a).order - map.get(b).order || EN_COLLATOR.compare(bookContentsSortKey(a), bookContentsSortKey(b)) || HE_COLLATOR.compare(a, b));
     return { map, labels };
   }
 
@@ -1428,7 +1478,7 @@
     }
     const groups = [];
     map.forEach((tracks, gid) => {
-      tracks.sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.t.localeCompare(b.t, "he"));
+      tracks.sort((a, b) => (a.ord || 0) - (b.ord || 0) || HE_COLLATOR.compare(a.t, b.t));
       groups.push({ gid: scope ? `${scope}:${gid}` : gid, origGid: gid, first: tracks[0], tracks, scoped: !!scope });
     });
     return groups;
@@ -2350,7 +2400,7 @@
           const oa = maMap.get(a).minOrd, ob = maMap.get(b).minOrd;
           if (oa !== ob) return oa - ob;
           const ka = drillSortKey(a), kb = drillSortKey(b);
-          return ka !== kb ? ka.localeCompare(kb, "en") : a.localeCompare(b, "he");
+          return ka !== kb ? EN_COLLATOR.compare(ka, kb) : HE_COLLATOR.compare(a, b);
         });
         renderBookModeTools(maKeys.length > 6, "סנן לפי שם מאמר (לדוג' באתי לגני, פדה בשלום, כי עמך)...", true);
 
@@ -2421,7 +2471,7 @@
         const oa = vMap.get(a).minVo, ob = vMap.get(b).minVo;
         if (oa !== ob) return oa - ob;
         const ka = drillSortKey(a), kb = drillSortKey(b);
-        return ka !== kb ? ka.localeCompare(kb, "en") : a.localeCompare(b, "he");
+        return ka !== kb ? EN_COLLATOR.compare(ka, kb) : HE_COLLATOR.compare(a, b);
       });
 
       // Auto-advance if only 1 trivial volume exists (like ניגוני חב"ד or ממשנת רבינו)
@@ -2476,7 +2526,7 @@
         const oa = secMap.get(a).minMo, ob = secMap.get(b).minMo;
         if (oa !== ob) return oa - ob;
         const ka = drillSortKey(a), kb = drillSortKey(b);
-        return ka !== kb ? ka.localeCompare(kb, "en") : a.localeCompare(b, "he");
+        return ka !== kb ? EN_COLLATOR.compare(ka, kb) : HE_COLLATOR.compare(a, b);
       });
 
       // Skip Step 5 ONLY when sec === v OR when inside Chazaros / Nigunim / PDF singletons
@@ -3382,32 +3432,69 @@
       "והיה ביום ההוא יתקע": "והיה ביום ההוא יתקע בשופר גדול", "והיה ביום ההוא": "והיה ביום ההוא יתקע בשופר גדול" },
   ].map(entries => new Map(Object.entries(entries).map(([alias, title]) => [normSearchText(alias), normSearchText(title)])));
 
+  const MELUKAT_YEAR_PATTERN = /(?:^|[\s(–—-])(ת[אשנ][א-ת]{0,2}["״'׳][א-ת])(?=[)\s]|$)/;
+  const _melukatSectionIndexes = [];
+  function melukatYearKey(text) {
+    const year = text.match(MELUKAT_YEAR_PATTERN)?.[1].replace(/["״'׳]/g, "");
+    if (year === "תשמד") return "תשדמ";
+    if (year === "תשנא") return "תנשא";
+    return year || "";
+  }
+  function getMelukatSectionIndex(index) {
+    if (_melukatSectionIndexes[index]) return _melukatSectionIndexes[index];
+    const entries = melukatEntries[index];
+    if (!entries) return null;
+    const exactMap = new Map();
+    const byKeyYear = new Map();
+    const byKeyNoYear = new Map();
+    const addUnique = (map, key, heading) => {
+      if (!map.has(key)) map.set(key, heading);
+      else if (map.get(key) !== heading) map.set(key, null);
+    };
+    for (let i = 0; i < entries.length; i++) {
+      const [heading, , previous] = entries[i];
+      addUnique(exactMap, normSearchText(heading), heading);
+      const base = normSearchText(heading.replace(MELUKAT_YEAR_PATTERN, ""));
+      const disc = normSearchText(heading.replace(/\([^()]*\)/g, "").replace(MELUKAT_YEAR_PATTERN, ""));
+      const prevBase = previous ? normSearchText(previous.replace(MELUKAT_YEAR_PATTERN, "")) : "";
+      const yr = melukatYearKey(heading);
+      const keys = new Set([base, disc]);
+      if (prevBase) keys.add(prevBase);
+      keys.forEach((k) => {
+        addUnique(byKeyNoYear, k, heading);
+        if (yr) addUnique(byKeyYear, `${k}\0${yr}`, heading);
+      });
+    }
+    const idxObj = { exactMap, byKeyYear, byKeyNoYear, cache: new Map() };
+    _melukatSectionIndexes[index] = idxObj;
+    return idxObj;
+  }
+
   function melukatSection(volume, label) {
     const index = melukatVolumes.indexOf(volume);
-    const entries = melukatEntries[index];
-    if (!entries || !label) return label;
+    const idxObj = index >= 0 ? getMelukatSectionIndex(index) : null;
+    if (!idxObj || !label) return label;
+    const cached = idxObj.cache.get(label);
+    if (cached !== undefined) return cached;
     const normalized = normSearchText(label);
-    const exact = entries.filter(([title]) => normSearchText(title) === normalized);
-    if (exact.length === 1) return exact[0][0];
-
-    const yearPattern = /(?:^|[\s(–—-])(ת[אשנ][א-ת]{0,2}["״'׳][א-ת])(?=[)\s]|$)/;
-    const baseTitle = text => normSearchText(text.replace(yearPattern, ""));
-    const discourseTitle = text => baseTitle(text.replace(/\([^()]*\)/g, ""));
-    const normalizedYear = text => {
-      const year = text.match(yearPattern)?.[1].replace(/["״'׳]/g, "");
-      if (year === "תשמד") return "תשדמ";
-      if (year === "תשנא") return "תנשא";
-      return year;
-    };
-    // Both openings occur in volume III. The archive also uses the second as a label for the 5742 discourse.
-    if (index === 2 && normalized === "זה היום עשה ה תשמב") return melukatContents[2][0];
-    const sourceTitle = baseTitle(label);
-    const title = melukatAliases[index].get(sourceTitle) || sourceTitle;
-    const year = normalizedYear(label);
-    const matches = entries.filter(([heading, , previous]) =>
-      [baseTitle(heading), discourseTitle(heading), previous && baseTitle(previous)].includes(title)
-      && (!year || normalizedYear(heading) === year));
-    return matches.length === 1 ? matches[0][0] : label;
+    const exactHit = idxObj.exactMap.get(normalized);
+    let result;
+    if (exactHit) {
+      result = exactHit;
+    } else if (index === 2 && normalized === "זה היום עשה ה תשמב") {
+      // Both openings occur in volume III. The archive also uses the second as a label for the 5742 discourse.
+      result = melukatContents[2][0];
+    } else {
+      const sourceTitle = normSearchText(label.replace(MELUKAT_YEAR_PATTERN, ""));
+      const title = melukatAliases[index].get(sourceTitle) || sourceTitle;
+      const year = melukatYearKey(label);
+      const hit = year
+        ? idxObj.byKeyYear.get(`${title}\0${year}`)
+        : idxObj.byKeyNoYear.get(title);
+      result = hit || label;
+    }
+    if (idxObj.cache.size < 5000) idxObj.cache.set(label, result);
+    return result;
   }
 
   function melukatRecordingSection(item, volume, label) {
@@ -5568,7 +5655,7 @@
         const unitRe = f.b === IGERET_HAKODESH ? /^(?:סימן|קונטרס)\s/ : /^פרק\s/;
         const numbered = allLabels.filter((lbl) => unitRe.test(lbl));
         const chosen = (numbered.length >= 2 ? numbered : allLabels).sort(
-          (a, b) => bookContentsSortKey(a).localeCompare(bookContentsSortKey(b), "en") || a.localeCompare(b, "he")
+          (a, b) => EN_COLLATOR.compare(bookContentsSortKey(a), bookContentsSortKey(b)) || HE_COLLATOR.compare(a, b)
         );
         let rangeStr = "";
         if (chosen.length >= 2) {
@@ -5674,14 +5761,14 @@
   function makeSeriesDirComparator(sortMode, sectionKind, isTanya) {
     const defaultCmp = (a, b) => {
       if (sectionKind === "subsumed") {
-        return a.startOrder - b.startOrder || b.lessons - a.lessons || a.title.localeCompare(b.title, "he");
+        return a.startOrder - b.startOrder || b.lessons - a.lessons || HE_COLLATOR.compare(a.title, b.title);
       }
       if (sectionKind === "single") {
-        return a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he");
+        return a.startOrder - b.startOrder || HE_COLLATOR.compare(a.title, b.title);
       }
       return isTanya
-        ? (b.lessons - a.lessons || a.startOrder - b.startOrder || a.title.localeCompare(b.title, "he"))
-        : (a.startOrder - b.startOrder || b.unitSpan - a.unitSpan || b.lessons - a.lessons || a.title.localeCompare(b.title, "he"));
+        ? (b.lessons - a.lessons || a.startOrder - b.startOrder || HE_COLLATOR.compare(a.title, b.title))
+        : (a.startOrder - b.startOrder || b.unitSpan - a.unitSpan || b.lessons - a.lessons || HE_COLLATOR.compare(a.title, b.title));
     };
     if (!sortMode || sortMode === "default") return defaultCmp;
     return (a, b) => {
@@ -5705,7 +5792,7 @@
           || ((a.minSyn || 0) - (b.minSyn || 0))
           || ((a.maxSyn || 0) - (b.maxSyn || 0));
       } else if (sortMode === "title_asc") {
-        diff = (a.title || "").localeCompare(b.title || "", "he");
+        diff = HE_COLLATOR.compare(a.title || "", b.title || "");
       }
       return diff || defaultCmp(a, b);
     };
@@ -5725,7 +5812,7 @@
       };
       orderedTracks.sort((a, b) => {
         const ka = trackSortKey(a), kb = trackSortKey(b);
-        return ka !== kb ? ka.localeCompare(kb, "en") : (a.ord || 0) - (b.ord || 0) || (a.t || "").localeCompare(b.t || "", "he");
+        return ka !== kb ? EN_COLLATOR.compare(ka, kb) : (a.ord || 0) - (b.ord || 0) || HE_COLLATOR.compare(a.t || "", b.t || "");
       });
     } else {
       orderedTracks.sort((a, b) => (
@@ -5733,7 +5820,7 @@
         || (a.vo ?? 9999999) - (b.vo ?? 9999999)
         || (bookSectionOrder(a) ?? 9999999) - (bookSectionOrder(b) ?? 9999999)
         || (a.ord || 0) - (b.ord || 0)
-        || (a.t || "").localeCompare(b.t || "", "he")
+        || HE_COLLATOR.compare(a.t || "", b.t || "")
       ));
     }
 
@@ -5772,7 +5859,7 @@
           }
         }
       }
-      unitLabels.sort((a, b) => bookContentsSortKey(a).localeCompare(bookContentsSortKey(b), "en") || a.localeCompare(b, "he"));
+      unitLabels.sort((a, b) => EN_COLLATOR.compare(bookContentsSortKey(a), bookContentsSortKey(b)) || HE_COLLATOR.compare(a, b));
       unitSpan = Math.max(1, unitLabels.length);
       if (unitLabels.length >= 2) {
         const u0 = formatTanyaUnitEndpoint(unitLabels[0]);
@@ -5801,6 +5888,7 @@
     } else {
       const explicitRangeMatch = /^(?:סימנים|פרקים)\s+([^–—-]+)\s*[–—-]\s*(.+)$/.exec(f0.v || "");
       const seen = [];
+      const seenSet = new Set();
       for (const tr of orderedTracks) {
         const list = (tr.mas && tr.mas.length)
           ? tr.mas
@@ -5808,11 +5896,19 @@
         for (const rawU of list) {
           let u = String(rawU || "").replace(/\s*[-–—]\s*כללי\s*$/, "").trim();
           if (!u || /^(?:כללי|ללא ציון|תחילת ההמשך|המשך\s+(?:החודש|תרס|תער)|סימנים\s|פרקים\s)/.test(u)) continue;
-          if (!seen.includes(u)) seen.push(u);
+          if (!seenSet.has(u)) {
+            seenSet.add(u);
+            seen.push(u);
+          }
         }
       }
       unitLabels = seen;
-      startOrder = Math.min(...orderedTracks.map((t) => (typeof t.mo === "number" ? t.mo : (typeof t.vo === "number" ? t.vo : 9999999))));
+      startOrder = 9999999;
+      for (let i = 0; i < orderedTracks.length; i++) {
+        const t = orderedTracks[i];
+        const ordVal = typeof t.mo === "number" ? t.mo : (typeof t.vo === "number" ? t.vo : 9999999);
+        if (ordVal < startOrder) startOrder = ordVal;
+      }
       if (startOrder >= 9999999) {
         const secOrd = bookSectionOrder(f0);
         startOrder = typeof secOrd === "number" ? secOrd : 9999999;
@@ -5858,6 +5954,7 @@
       ...orderedTracks.slice(0, 6).map((t) => t.t),
     ];
 
+    const baseSearchHaystack = normSearchText(searchParts.filter(Boolean).join(" "));
     return {
       key: rawKey,
       orderedTracks,
@@ -5868,7 +5965,6 @@
       lessons,
       tracksCount: orderedTracks.length,
       startOrder,
-      unitSpan,
       totalDur,
       minSyn,
       maxSyn,
@@ -5888,7 +5984,8 @@
       sys,
       locs,
       vols,
-      searchHaystack: normSearchText(searchParts.filter(Boolean).join(" ")),
+      baseSearchHaystack,
+      searchHaystack: baseSearchHaystack,
     };
   }
 
@@ -5972,31 +6069,49 @@
   }
 
   function renderSeriesDirectoryBrowse(bookPool, br, isTanya) {
-    const map = new Map();
-    bookPool.forEach((x) => {
-      const matchedDup = (x.b !== br.b && x.dups) ? x.dups.find((d) => d.b === br.b) : null;
-      const viewX = matchedDup ? dupBookItemView(x, matchedDup) : x;
-      const k = isTanya ? (viewX.ts || viewX.ser || "כללי") : (x.gid || x.id);
-      if (!map.has(k)) map.set(k, []);
-      map.get(k).push(viewX);
-    });
-
-    const entries = [...map.entries()].map(([k, arr]) => {
-      const info = computeSeriesDirectoryInfo(arr, br.b, k);
-      const dm = SERIES_DIR_META[`${br.b}\t${k}`] || null;
-      const srcId = info.f0?.src || "";
-      const isCanonSrc = srcId === "heichal" || srcId.startsWith("podcast_");
-      const isSubsumed = Boolean(
-        dm
-        && dm.d >= 2
-        && ((dm.d / Math.max(1, dm.o)) >= 0.60
-          || (!isCanonSrc && dm.d > dm.a && dm.o >= 4))
-      );
-      if (isSubsumed && dm.c?.length) {
-        info.searchHaystack += ` ${normSearchText(dm.c.join(" "))}`;
+    const cacheKey = `${br.cat || ""}\0${br.r || ""}\0${br.b}\0${isTanya ? 1 : 0}\0${br.lang}\0${br.fmt}\0${ITEMS.length}\0${_loadedChunks.size}\0${bookPool.length}\0${bookPool[0]?.id || ""}\0${bookPool[bookPool.length - 1]?.id || ""}`;
+    let entries = _seriesDirCache.get(cacheKey);
+    if (!entries) {
+      const map = new Map();
+      for (let i = 0; i < bookPool.length; i++) {
+        const x = bookPool[i];
+        const matchedDup = (x.b !== br.b && x.dups) ? x.dups.find((d) => d.b === br.b) : null;
+        const viewX = matchedDup ? dupBookItemView(x, matchedDup) : x;
+        const k = isTanya ? (viewX.ts || viewX.ser || "כללי") : (x.gid || x.id);
+        let arr = map.get(k);
+        if (!arr) { arr = []; map.set(k, arr); }
+        arr.push(viewX);
       }
-      return { ...info, overlapMeta: dm, isSubsumed };
-    });
+
+      entries = [];
+      map.forEach((arr, k) => {
+        const info = computeSeriesDirectoryInfo(arr, br.b, k);
+        const dm = SERIES_DIR_META[`${br.b}\t${k}`] || null;
+        const srcId = info.f0?.src || "";
+        const isCanonSrc = srcId === "heichal" || srcId.startsWith("podcast_");
+        const isSubsumed = Boolean(
+          dm
+          && dm.d >= 2
+          && ((dm.d / Math.max(1, dm.o)) >= 0.60
+            || (!isCanonSrc && dm.d > dm.a && dm.o >= 4))
+        );
+        if (isSubsumed && dm.c?.length) {
+          info.baseSearchHaystack += ` ${normSearchText(dm.c.join(" "))}`;
+          info.searchHaystack = info.baseSearchHaystack;
+        }
+        info.overlapMeta = dm;
+        info.isSubsumed = isSubsumed;
+        entries.push(info);
+      });
+      if (_seriesDirCache.size >= 12) _seriesDirCache.clear();
+      _seriesDirCache.set(cacheKey, entries);
+    } else {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        e.disambigTag = "";
+        e.searchHaystack = e.baseSearchHaystack;
+      }
+    }
     renderBookModeTools(entries.length > 6, "סנן לפי מאמר, פרק או שם סדרה...", false);
     _seriesSortNeeded = entries.length > 1;
 
@@ -6967,7 +7082,7 @@
       for (const volume of catalogExactVolumes(item)) {
         const section = unit === "סעיף" && bookSections(item, volume).includes(label) ? label : null;
         if (volume !== label && !section) continue;
-        const key = JSON.stringify([item.b, item.r, volume, section]);
+        const key = `${item.b}\0${item.r}\0${volume}\0${section || ""}`;
         if (!output.has(key)) output.set(key, {
           book: item.b, r: item.r, v: volume, sec: section, displayTitle: label, normTitle: query,
         });
@@ -6981,21 +7096,43 @@
     const candidates = printedTitleMatches(qNorm);
     candidates.push(...numberedPrintedSearchEntries(qNorm, facetItems));
     if (!candidates.length) return [];
+    const itemsByBook = new Map();
+    for (let i = 0; i < facetItems.length; i++) {
+      const it = facetItems[i];
+      if (it.cat !== "ספרים") continue;
+      let arr = itemsByBook.get(it.b);
+      if (!arr) { arr = []; itemsByBook.set(it.b, arr); }
+      arr.push(it);
+      if (it.dups?.length) {
+        for (let j = 0; j < it.dups.length; j++) {
+          const db = it.dups[j].b;
+          if (db && db !== it.b) {
+            let dArr = itemsByBook.get(db);
+            if (!dArr) { dArr = []; itemsByBook.set(db, dArr); }
+            if (dArr[dArr.length - 1] !== it) dArr.push(it);
+          }
+        }
+      }
+    }
     const results = [];
     const seenKeys = new Set();
     for (const e of candidates) {
       if (f.toc && f.vol !== "all" && f.vol !== e.v) continue;
       if (f.toc && f.sec !== "all" && f.sec !== e.sec) continue;
+      const bookPool = itemsByBook.get(e.book);
+      if (!bookPool) continue;
       const byRebbe = new Map();
-      for (const it of facetItems) {
-        if (it.cat !== "ספרים" || !itemMatchesBook(it, e.book) || (e.r && it.r !== e.r)) continue;
+      for (let i = 0; i < bookPool.length; i++) {
+        const it = bookPool[i];
+        if ((e.r && it.r !== e.r) || !itemMatchesBook(it, e.book)) continue;
         if (e.v && !matchesCatalogBookUnit(it, e.v, "vol", true, e.book)) continue;
         if (e.sec && !bookSections(it, e.v, e.book).includes(e.sec)) continue;
-        if (!byRebbe.has(it.r)) byRebbe.set(it.r, []);
-        byRebbe.get(it.r).push(it);
+        let rArr = byRebbe.get(it.r);
+        if (!rArr) { rArr = []; byRebbe.set(it.r, rArr); }
+        rArr.push(it);
       }
       for (const [rebbe, matched] of byRebbe) {
-        const key = JSON.stringify([e.book, rebbe, e.v, e.sec]);
+        const key = `${e.book}\0${rebbe}\0${e.v}\0${e.sec || ""}`;
         if (seenKeys.has(key)) continue;
         seenKeys.add(key);
         results.push({
@@ -7010,7 +7147,7 @@
     const isLikuteiAmarim = match => match.book === "תניא — לקוטי אמרים";
     return results.sort((a, b) => Number(b.normTitle === qNorm) - Number(a.normTitle === qNorm)
       || (tanyaReference ? Number(isLikuteiAmarim(b)) - Number(isLikuteiAmarim(a)) : 0)
-      || b.lessonCount - a.lessonCount || a.book.localeCompare(b.book, "he"));
+      || b.lessonCount - a.lessonCount || HE_COLLATOR.compare(a.book, b.book));
   }
 
   function renderDirectPrintedMatches() {
@@ -7132,52 +7269,65 @@
 
     if (f.sort === "year_asc") filteredOut.sort((a, b) => (a.yn || 99999) - (b.yn || 99999) || (a.ord || 0) - (b.ord || 0));
     else if (f.sort === "year_desc") filteredOut.sort((a, b) => (b.yn || 0) - (a.yn || 0) || (a.ord || 0) - (b.ord || 0));
-    else if (f.sort === "title_asc") filteredOut.sort((a, b) => a.t.localeCompare(b.t, "he"));
+    else if (f.sort === "title_asc") filteredOut.sort((a, b) => HE_COLLATOR.compare(a.t, b.t));
     else if (f.sort === "dur_desc") filteredOut.sort((a, b) => (b.d || 0) - (a.d || 0));
     else if (relevance.size) {
       filteredOut.sort((a, b) =>
         (matchTiers.get(b) || 0) - (matchTiers.get(a) || 0)
         || (relevance.get(b) || 0) - (relevance.get(a) || 0)
-        || a.id.localeCompare(b.id)
+        || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
       );
     }
 
     state.filtered = filteredOut;
     state.directPrintedMatches = qNorm ? findExactPrintedMatches(qNorm, f, facetItems) : [];
-    const scope = f.toc ? JSON.stringify(["catalog-toc", f.book, f.vol, f.sec]) : "";
+    const scope = f.toc ? `catalog-toc\0${f.book}\0${f.vol}\0${f.sec}` : "";
     const groups = buildTracksSeriesGroups(filteredOut, scope);
     if (terms.length && f.sort === "default") {
-      const groupRank = (g) => {
+      const rankMap = new Map();
+      for (let i = 0; i < groups.length; i++) {
+        const g = groups[i];
         let bestTier = 0;
         let bestScore = 0;
-        for (const it of g.tracks) {
+        for (let j = 0; j < g.tracks.length; j++) {
+          const it = g.tracks[j];
           const t = matchTiers.get(it) || 0;
           const sc = relevance.get(it) || 0;
           if (t > bestTier) bestTier = t;
           if (sc > bestScore) bestScore = sc;
         }
-        return [bestTier, bestScore];
-      };
+        rankMap.set(g, [bestTier, bestScore]);
+      }
       groups.sort((a, b) => {
-        const [ta, sa] = groupRank(a);
-        const [tb, sb] = groupRank(b);
-        return tb - ta || sb - sa || b.tracks.length - a.tracks.length;
+        const ra = rankMap.get(a);
+        const rb = rankMap.get(b);
+        return rb[0] - ra[0] || rb[1] - ra[1] || b.tracks.length - a.tracks.length;
       });
     }
     state.groupedSeries = groups;
     if (resetPage) state.page = 1;
     if (state.view === "catalog") {
-      renderCatalog();
+      renderCatalog(terms);
       if (urlMode !== "none" && urlMode !== true) syncUrlState(urlMode === "push");
     }
   }
 
   let catalogRangeAnalysis;
   let analyzedItemCount = -1;
+  let catalogExactVolCache = new WeakMap();
   function catalogExactVolumes(item, forBook = item.b) {
     if (analyzedItemCount !== ITEMS.length) {
-      catalogRangeAnalysis = buildRangeSeriesAnalysis(ITEMS.filter(track => !track.dupOf));
+      catalogRangeAnalysis = buildRangeSeriesAnalysis(ITEMS, true);
+      catalogExactVolCache = new WeakMap();
       analyzedItemCount = ITEMS.length;
+    }
+    const isDefaultBook = !forBook || forBook === item.b;
+    if (isDefaultBook) {
+      const cached = catalogExactVolCache.get(item);
+      if (cached) return cached;
+      const result = classifyBookVolumeUnits(item, catalogRangeAnalysis, item.b).exact;
+      catalogExactVolCache.set(item, result);
+      return result;
     }
     return classifyBookVolumeUnits(item, catalogRangeAnalysis, forBook).exact;
   }
@@ -7196,27 +7346,158 @@
     return volumes.some(volume => bookSections(item, volume, activeBook).includes(printedSection(activeBook, label, volume)));
   }
 
-  function renderSidebarFacets() {
+  function renderSidebarFacets(precomputedTerms = null) {
     const f = state.filters;
-    const terms = buildQueryTerms(f.q);
-    const baseFor = (excludeKey) => ITEMS.filter((it, idx) => {
-      if (!f.showDuplicates && it.dupOf) return false;
-      if (excludeKey !== "lang" && f.lang !== "all" && !(it.l || []).includes(f.lang)) return false;
-      if (excludeKey !== "format" && f.format !== "all" && !(it.f || []).includes(f.format)) return false;
-      if (excludeKey !== "cat" && f.cat !== "all" && it.cat !== f.cat) return false;
-      if (excludeKey !== "rebbe" && f.rebbe !== "all" && it.r !== f.rebbe) return false;
-      if (excludeKey !== "book" && f.book !== "all" && !itemMatchesBook(it, f.book)) return false;
-      if (excludeKey !== "vol" && f.vol !== "all" && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc, f.book)) return false;
-      if (excludeKey !== "sec" && f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc, f.book)) return false;
-      if (excludeKey !== "year" && f.yearMode === "decades" && f.decade !== "all" && !(it.decs || []).includes(f.decade)) return false;
-      if (excludeKey !== "year" && f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) return false;
-      if (excludeKey !== "shiurYear" && f.shiurYear !== "all" && (f.shiurYear === "__unknown__" ? !!it.sy : it.sy !== f.shiurYear)) return false;
-      if (excludeKey !== "loc" && f.loc !== "all" && (f.loc === "__unknown__" ? !!it.loc : it.loc !== f.loc)) return false;
-      if (excludeKey !== "parsha" && f.parsha !== "all" && it.p !== f.parsha) return false;
-      if (excludeKey !== "source" && f.source !== "all" && it.src !== f.source) return false;
-      if (!matchesCatalog(SEARCH_INDEX[idx], terms)) return false;
-      return true;
-    });
+    const terms = precomputedTerms || buildQueryTerms(f.q);
+    const hasTerms = terms.length > 0;
+    const checkLang = f.lang !== "all";
+    const checkFmt = f.format !== "all";
+    const checkCat = f.cat !== "all";
+    const checkRebbe = f.rebbe !== "all";
+    const checkBook = f.book !== "all";
+    const checkVol = f.vol !== "all";
+    const checkSec = f.sec !== "all";
+    const isDecades = f.yearMode === "decades";
+    const yearVal = isDecades ? f.decade : f.year;
+    const checkYear = yearVal !== "all";
+    const checkSy = f.shiurYear !== "all";
+    const checkLoc = f.loc !== "all";
+    const checkParsha = f.parsha !== "all";
+    const checkSrc = f.source !== "all";
+    const showVol = f.book !== "all";
+    const showSec = f.book !== "all" && f.vol !== "all";
+    const showDups = f.showDuplicates;
+
+    const B_LANG = 1 << 0;
+    const B_FMT = 1 << 1;
+    const B_CAT = 1 << 2;
+    const B_REBBE = 1 << 3;
+    const B_BOOK = 1 << 4;
+    const B_VOL = 1 << 5;
+    const B_SEC = 1 << 6;
+    const B_YEAR = 1 << 7;
+    const B_SY = 1 << 8;
+    const B_LOC = 1 << 9;
+    const B_PARSHA = 1 << 10;
+    const B_SRC = 1 << 11;
+
+    let lPoolLen = 0, lYi = 0, lHe = 0;
+    let fPoolLen = 0, fAudio = 0, fVideo = 0;
+    let cPoolLen = 0;
+    const cCnt = new Map();
+    let rPoolLen = 0;
+    const rCnt = new Map();
+    let bPoolLen = 0;
+    const bCnt = new Map();
+    let vPoolLen = 0;
+    const vCnt = new Map();
+    let sPoolLen = 0;
+    const sCnt = new Map();
+    let yPoolLen = 0;
+    const yCnt = new Map();
+    let syPoolLen = 0, syUnk = 0;
+    const syCnt = new Map();
+    let locPoolLen = 0, locUnk = 0;
+    const locCnt = new Map();
+    let pPoolLen = 0;
+    const pCnt = new Map();
+    let srcPoolLen = 0;
+    const srcCnt = new Map();
+
+    const addUniqueLabels = (counts, labels) => {
+      const len = labels.length;
+      if (len === 0) return;
+      if (len === 1) {
+        const lbl = labels[0];
+        if (lbl) counts.set(lbl, (counts.get(lbl) || 0) + 1);
+        return;
+      }
+      const seen = new Set(labels);
+      seen.forEach((lbl) => {
+        if (lbl) counts.set(lbl, (counts.get(lbl) || 0) + 1);
+      });
+    };
+
+    for (let i = 0; i < ITEMS.length; i++) {
+      const it = ITEMS[i];
+      if (!showDups && it.dupOf) continue;
+      let failMask = 0;
+      if (checkLang && !(it.l || []).includes(f.lang)) failMask |= B_LANG;
+      if (checkFmt && !(it.f || []).includes(f.format)) failMask |= B_FMT;
+      if (failMask & (failMask - 1)) continue;
+      if (checkCat && it.cat !== f.cat) { failMask |= B_CAT; if (failMask & (failMask - 1)) continue; }
+      if (checkRebbe && it.r !== f.rebbe) { failMask |= B_REBBE; if (failMask & (failMask - 1)) continue; }
+      if (checkYear && !((isDecades ? it.decs : it.y) || []).includes(yearVal)) { failMask |= B_YEAR; if (failMask & (failMask - 1)) continue; }
+      if (checkSy && (f.shiurYear === "__unknown__" ? !!it.sy : it.sy !== f.shiurYear)) { failMask |= B_SY; if (failMask & (failMask - 1)) continue; }
+      if (checkLoc && (f.loc === "__unknown__" ? !!it.loc : it.loc !== f.loc)) { failMask |= B_LOC; if (failMask & (failMask - 1)) continue; }
+      if (checkParsha && it.p !== f.parsha) { failMask |= B_PARSHA; if (failMask & (failMask - 1)) continue; }
+      if (checkSrc && it.src !== f.source) { failMask |= B_SRC; if (failMask & (failMask - 1)) continue; }
+      if (checkBook && !itemMatchesBook(it, f.book)) { failMask |= B_BOOK; if (failMask & (failMask - 1)) continue; }
+      if (checkVol && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc, f.book)) { failMask |= B_VOL; if (failMask & (failMask - 1)) continue; }
+      if (checkSec && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc, f.book)) { failMask |= B_SEC; if (failMask & (failMask - 1)) continue; }
+      if (hasTerms && !matchesCatalog(SEARCH_INDEX[i], terms)) continue;
+
+      const allPass = failMask === 0;
+      if (allPass || failMask === B_LANG) {
+        lPoolLen++;
+        const ls = it.l;
+        if (ls) {
+          if (ls.includes("yi")) lYi++;
+          if (ls.includes("he")) lHe++;
+        }
+      }
+      if (allPass || failMask === B_FMT) {
+        fPoolLen++;
+        const fs = it.f;
+        if (fs) {
+          if (fs.includes("audio")) fAudio++;
+          if (fs.includes("video")) fVideo++;
+        }
+      }
+      if (allPass || failMask === B_CAT) {
+        cPoolLen++;
+        cCnt.set(it.cat, (cCnt.get(it.cat) || 0) + 1);
+      }
+      if (allPass || failMask === B_REBBE) {
+        rPoolLen++;
+        rCnt.set(it.r, (rCnt.get(it.r) || 0) + 1);
+      }
+      if (allPass || failMask === B_BOOK) {
+        bPoolLen++;
+        bCnt.set(it.b, (bCnt.get(it.b) || 0) + 1);
+      }
+      if (showVol && (allPass || failMask === B_VOL)) {
+        vPoolLen++;
+        addUniqueLabels(vCnt, f.toc ? catalogExactVolumes(it) : [it.v]);
+      }
+      if (showSec && (allPass || failMask === B_SEC)) {
+        sPoolLen++;
+        addUniqueLabels(sCnt, f.toc ? bookSections(it, f.vol) : [it.sec]);
+      }
+      if (allPass || failMask === B_YEAR) {
+        yPoolLen++;
+        const ys = isDecades ? it.decs : it.y;
+        for (let j = 0; j < ys.length; j++) yCnt.set(ys[j], (yCnt.get(ys[j]) || 0) + 1);
+      }
+      if (allPass || failMask === B_SY) {
+        syPoolLen++;
+        if (it.sy) syCnt.set(it.sy, (syCnt.get(it.sy) || 0) + 1);
+        else syUnk++;
+      }
+      if (allPass || failMask === B_LOC) {
+        locPoolLen++;
+        if (it.loc) locCnt.set(it.loc, (locCnt.get(it.loc) || 0) + 1);
+        else locUnk++;
+      }
+      if (allPass || failMask === B_PARSHA) {
+        pPoolLen++;
+        if (it.p) pCnt.set(it.p, (pCnt.get(it.p) || 0) + 1);
+      }
+      if (allPass || failMask === B_SRC) {
+        srcPoolLen++;
+        srcCnt.set(it.src, (srcCnt.get(it.src) || 0) + 1);
+      }
+    }
 
     const optBtn = (filterName, val, label, count, curVal) => `
       <button type="button" class="filter-opt-btn ${curVal === val ? "active" : ""}" aria-pressed="${curVal === val}" data-filter="${filterName}" data-val="${escHtml(val)}">
@@ -7224,124 +7505,89 @@
         <span class="opt-count">${count.toLocaleString("he-IL")}</span>
       </button>`;
 
-    const lPool = baseFor("lang");
     el.filterLangList.innerHTML =
-      optBtn("lang", "all", "כל השפות", lPool.length, f.lang) +
-      ["yi", "he"].map((k) => optBtn("lang", k, LANG_META[k].label, lPool.filter((x) => (x.l || []).includes(k)).length, f.lang)).join("");
+      optBtn("lang", "all", "כל השפות", lPoolLen, f.lang) +
+      optBtn("lang", "yi", LANG_META.yi.label, lYi, f.lang) +
+      optBtn("lang", "he", LANG_META.he.label, lHe, f.lang);
 
-    const fPool = baseFor("format");
     el.filterFormatList.innerHTML =
-      optBtn("format", "all", "הכל", fPool.length, f.format) +
-      ["audio", "video"].map((k) => optBtn("format", k, FMT_META[k].label, fPool.filter((x) => (x.f || []).includes(k)).length, f.format)).join("");
+      optBtn("format", "all", "הכל", fPoolLen, f.format) +
+      optBtn("format", "audio", FMT_META.audio.label, fAudio, f.format) +
+      optBtn("format", "video", FMT_META.video.label, fVideo, f.format);
 
-    const cPool = baseFor("cat");
     el.filterCatList.innerHTML =
-      optBtn("cat", "all", "כל המדורים", cPool.length, f.cat) +
+      optBtn("cat", "all", "כל המדורים", cPoolLen, f.cat) +
       CAT_ORDER.map((c) => {
-        const cnt = cPool.filter((x) => x.cat === c).length;
+        const cnt = cCnt.get(c) || 0;
         return cnt ? optBtn("cat", c, c, cnt, f.cat) : "";
       }).join("");
 
-    const rPool = baseFor("rebbe");
     const showRebbe = f.cat === "all" || f.cat === "ספרים";
     el.filterRebbeGroup.classList.toggle("hidden", !showRebbe);
     el.filterRebbeList.innerHTML =
-      optBtn("rebbe", "all", "כל רבותינו נשיאינו", rPool.length, f.rebbe) +
+      optBtn("rebbe", "all", "כל רבותינו נשיאינו", rPoolLen, f.rebbe) +
       REBBE_ORDER.map((rb) => {
-        const cnt = rPool.filter((x) => x.r === rb).length;
+        const cnt = rCnt.get(rb) || 0;
         return cnt ? optBtn("rebbe", rb, rb, cnt, f.rebbe) : "";
       }).join("");
 
-    const bPool = baseFor("book");
-    const bCnt = new Map();
-    bPool.forEach((x) => bCnt.set(x.b, (bCnt.get(x.b) || 0) + 1));
     const bKeys = sortValuesClean([...bCnt.keys()]);
     el.filterBookList.innerHTML =
-      optBtn("book", "all", "כל הספרים", bPool.length, f.book) +
+      optBtn("book", "all", "כל הספרים", bPoolLen, f.book) +
       bKeys.map((bk) => optBtn("book", bk, bk, bCnt.get(bk), f.book)).join("");
 
-    if (f.book !== "all") {
-      const vPool = baseFor("vol");
-      const vCnt = new Map();
-      for (const item of vPool) {
-        for (const label of new Set(f.toc ? catalogExactVolumes(item) : [item.v])) {
-          if (label) vCnt.set(label, (vCnt.get(label) || 0) + 1);
-        }
-      }
+    if (showVol) {
       const vKeys = sortValuesClean([...vCnt.keys()]);
       el.filterVolGroup.classList.toggle("hidden", vKeys.length < 2);
       el.filterVolTitle.textContent = (BOOK_INFO[f.book]?.[0]) || "חלק / פרק";
       el.filterVolList.innerHTML =
-        optBtn("vol", "all", "הכל", vPool.length, f.vol) +
+        optBtn("vol", "all", "הכל", vPoolLen, f.vol) +
         vKeys.map((vk) => optBtn("vol", vk, vk, vCnt.get(vk), f.vol)).join("");
     } else {
       el.filterVolGroup.classList.add("hidden");
       el.filterSecGroup.classList.add("hidden");
     }
 
-    if (f.book !== "all" && f.vol !== "all") {
-      const sPool = baseFor("sec");
-      const sCnt = new Map();
-      for (const item of sPool) {
-        for (const label of new Set(f.toc ? bookSections(item, f.vol === "all" ? item.v : f.vol) : [item.sec])) {
-          if (label) sCnt.set(label, (sCnt.get(label) || 0) + 1);
-        }
-      }
+    if (showSec) {
       const sKeys = sortValuesClean([...sCnt.keys()]);
       el.filterSecGroup.classList.toggle("hidden", sKeys.length < 2);
       el.filterSecTitle.textContent = (BOOK_INFO[f.book]?.[1]) || "שיחה / מאמר";
       el.filterSecList.innerHTML =
-        optBtn("sec", "all", "הכל", sPool.length, f.sec) +
+        optBtn("sec", "all", "הכל", sPoolLen, f.sec) +
         sKeys.map((sk) => optBtn("sec", sk, sk, sCnt.get(sk), f.sec)).join("");
     } else {
       el.filterSecGroup.classList.add("hidden");
     }
 
-    const yPool = baseFor("year");
-    const yCnt = new Map();
-    yPool.forEach((x) => (f.yearMode === "decades" ? x.decs : x.y).forEach((v) => yCnt.set(v, (yCnt.get(v) || 0) + 1)));
     const yKeys = sortValuesClean([...yCnt.keys()]);
+    const yFilterName = isDecades ? "decade" : "year";
     el.filterYearList.innerHTML =
-      optBtn(f.yearMode === "decades" ? "decade" : "year", "all", "כל השנים", yPool.length, f.yearMode === "decades" ? f.decade : f.year) +
-      yKeys.map((yk) => optBtn(f.yearMode === "decades" ? "decade" : "year", yk, yk, yCnt.get(yk), f.yearMode === "decades" ? f.decade : f.year)).join("");
+      optBtn(yFilterName, "all", "כל השנים", yPoolLen, yearVal) +
+      yKeys.map((yk) => optBtn(yFilterName, yk, yk, yCnt.get(yk), yearVal)).join("");
 
-    const syPool = baseFor("shiurYear");
-    const syCnt = new Map();
-    let syUnk = 0;
-    syPool.forEach((x) => { if (x.sy) syCnt.set(x.sy, (syCnt.get(x.sy) || 0) + 1); else syUnk++; });
     const syKeys = sortValuesClean([...syCnt.keys()]);
     if (el.filterShiurYearList) {
       el.filterShiurYearList.innerHTML =
-        optBtn("shiurYear", "all", "כל השנים", syPool.length, f.shiurYear) +
+        optBtn("shiurYear", "all", "כל השנים", syPoolLen, f.shiurYear) +
         syKeys.map((sk) => optBtn("shiurYear", sk, sk, syCnt.get(sk), f.shiurYear)).join("") +
         (syUnk ? optBtn("shiurYear", "__unknown__", "לא ידוע", syUnk, f.shiurYear) : "");
     }
 
-    const locPool = baseFor("loc");
-    const locCnt = new Map();
-    let locUnk = 0;
-    locPool.forEach((x) => { if (x.loc) locCnt.set(x.loc, (locCnt.get(x.loc) || 0) + 1); else locUnk++; });
     if (el.filterLocList) {
       el.filterLocList.innerHTML =
-        optBtn("loc", "all", "כל המקומות והציבורים", locPool.length, f.loc) +
+        optBtn("loc", "all", "כל המקומות והציבורים", locPoolLen, f.loc) +
         [...locCnt.entries()].sort((a, b) => b[1] - a[1]).map(([lk, cnt]) => optBtn("loc", lk, lk, cnt, f.loc)).join("") +
         (locUnk ? optBtn("loc", "__unknown__", "לא ידוע", locUnk, f.loc) : "");
     }
 
-    const pPool = baseFor("parsha");
-    const pCnt = new Map();
-    pPool.forEach((x) => { if (x.p) pCnt.set(x.p, (pCnt.get(x.p) || 0) + 1); });
     const pKeys = sortValuesClean([...pCnt.keys()]);
     el.filterParshaList.innerHTML =
-      optBtn("parsha", "all", "כל הפרשיות והמועדים", pPool.length, f.parsha) +
+      optBtn("parsha", "all", "כל הפרשיות והמועדים", pPoolLen, f.parsha) +
       pKeys.map((pk) => optBtn("parsha", pk, pk, pCnt.get(pk), f.parsha)).join("");
 
-    const sPool = baseFor("source");
-    const sCnt = new Map();
-    sPool.forEach((x) => sCnt.set(x.src, (sCnt.get(x.src) || 0) + 1));
     el.filterSourceList.innerHTML =
-      optBtn("source", "all", "כל המקורות", sPool.length, f.source) +
-      [...sCnt.entries()].sort((a, b) => b[1] - a[1]).map(([k, cnt]) => optBtn("source", k, SOURCES[k]?.name || k, cnt, f.source)).join("");
+      optBtn("source", "all", "כל המקורות", srcPoolLen, f.source) +
+      [...srcCnt.entries()].sort((a, b) => b[1] - a[1]).map(([k, cnt]) => optBtn("source", k, SOURCES[k]?.name || k, cnt, f.source)).join("");
   }
 
   function renderActiveChips() {
@@ -7374,8 +7620,8 @@
     `).join("") + `<button type="button" class="text-link-btn" id="chipsClearAll">נקה הכל</button>`;
   }
 
-  function renderCatalog() {
-    renderSidebarFacets();
+  function renderCatalog(precomputedTerms = null) {
+    renderSidebarFacets(precomputedTerms);
     renderActiveChips();
 
     renderCatalogLoadStatus();

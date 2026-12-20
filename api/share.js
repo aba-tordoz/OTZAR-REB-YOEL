@@ -4,6 +4,7 @@ const { join } = require("node:path");
 const root = process.cwd();
 const chunks = new Map();
 let idLookup;
+let cachedHtml;
 
 function findTrack(id) {
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(id || "")) return null;
@@ -34,7 +35,8 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => ({
 }[ch]));
 
 module.exports = (req, res) => {
-  const html = readFileSync(join(root, "index.html"), "utf8");
+  if (!cachedHtml) cachedHtml = readFileSync(join(root, "index.html"), "utf8");
+  const html = cachedHtml;
   const id = typeof req.query.shiur === "string" ? req.query.shiur : "";
   const start = typeof req.query.t === "string" && /^\d{1,6}$/.test(req.query.t) ? Number(req.query.t) : 0;
   let track;

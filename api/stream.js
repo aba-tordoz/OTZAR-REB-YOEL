@@ -144,6 +144,7 @@ module.exports = async (req, res) => {
 
     const rawCt = (upstream.headers.get("content-type") || "").toLowerCase();
     if (upstream.status >= 400 || rawCt.includes("text/html")) {
+      await upstream.body?.cancel().catch(() => {});
       sendJson(res, upstream.status >= 400 ? upstream.status : 502, {
         error: "Upstream media unavailable",
         status: upstream.status,
@@ -168,7 +169,7 @@ module.exports = async (req, res) => {
     res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800");
     if (contentRange) res.setHeader("Content-Range", contentRange);
-    if (contentLength) res.setHeader("Content-Length", contentLength);
+    if (req.method === "HEAD" && contentLength) res.setHeader("Content-Length", contentLength);
 
     res.statusCode = upstream.status;
     if (req.method === "HEAD") {
