@@ -29,8 +29,12 @@
   const HE_COLLATOR = new Intl.Collator("he");
   const EN_COLLATOR = new Intl.Collator("en");
   const _catalogSearchCache = new Map();
+  const _normSearchCache = new Map();
+  const _normSearchRawCache = new Map();
   const _indexedChaptersCache = new Map();
   const _seriesDirCache = new Map();
+  const _tanyaUnitsCache = new WeakMap();
+  const ASCII_LOWER_RE = /[a-z]/;
 
   const chapterNumbers = new Map();
   for (let n = 1; n < 400; n++) {
@@ -129,7 +133,11 @@
 
   function normSearchText(str, skipTranslit = false) {
     if (!str) return "";
-    let s = String(str)
+    const key = typeof str === "string" ? str : String(str);
+    const cache = skipTranslit ? _normSearchRawCache : _normSearchCache;
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    let s = key
       .toLowerCase()
       .replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, "")
       .replace(/([א-ת])["'״׳“”‘’`]+(?=[א-ת])/g, "$1")
@@ -140,11 +148,14 @@
       .replace(/["'״׳”’`\-–_.,:/\\()\[\]]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-    if (!s || skipTranslit) return s;
-    for (let i = 0; i < SEARCH_TRANSLIT_PAIRS.length; i++) {
-      const [pat, heb] = SEARCH_TRANSLIT_PAIRS[i];
-      if (pat.test(s)) s += " " + heb.replace(/\|/g, " ");
+    if (s && !skipTranslit && ASCII_LOWER_RE.test(s)) {
+      for (let i = 0; i < SEARCH_TRANSLIT_PAIRS.length; i++) {
+        const [pat, heb] = SEARCH_TRANSLIT_PAIRS[i];
+        if (pat.test(s)) s += " " + heb.replace(/\|/g, " ");
+      }
     }
+    if (cache.size > 20000) cache.clear();
+    cache.set(key, s);
     return s;
   }
 
@@ -1510,6 +1521,7 @@
   }
 
   function scrollToRelevantContent(targetEl) {
+    if (window.scrollY <= 12) return;
     const node = targetEl || document.querySelector(".main-content");
     if (!node) return;
     const stickyHeader = document.getElementById("siteHeader");
@@ -4047,6 +4059,32 @@
     return sichosContents[number - 1] || [];
   }
 
+  const _sichosSectionIndexes = new Map();
+  function getSichosSectionIndex(volume, contents) {
+    let idx = _sichosSectionIndexes.get(volume);
+    if (idx) return idx;
+    const exactTitles = new Set();
+    const byTopic = new Map();
+    const byTopicOrd = new Map();
+    const addTo = (map, key, title) => {
+      let arr = map.get(key);
+      if (!arr) { arr = []; map.set(key, arr); }
+      arr.push(title);
+    };
+    for (let i = 0; i < contents.length; i++) {
+      const title = contents[i][0];
+      exactTitles.add(title);
+      const [name, designation] = title.split(" — ");
+      const topic = normSearchText(name);
+      const ord = designation?.match(/^שיחה ([א-ט])(?:$|\s)/)?.[1];
+      addTo(byTopic, topic, title);
+      if (ord) addTo(byTopicOrd, `${topic}\0${ord}`, title);
+    }
+    idx = { exactTitles, byTopic, byTopicOrd };
+    _sichosSectionIndexes.set(volume, idx);
+    return idx;
+  }
+
   function sichosSection(volume, label) {
     if (!volume || !label) return label;
     const contents = sichosVolumeContents(volume);
@@ -4056,7 +4094,8 @@
       return "הוספות — ביאורים לאגרת התשובה (ב)";
     }
     if (volume === 'חלק ל"ט' && /אגהת .* חלק א/.test(raw)) return "הוספות — ביאורים לאגרת התשובה (א)";
-    if (contents.some(([title]) => title === label)) return label;
+    const idx = getSichosSectionIndex(volume, contents);
+    if (idx.exactTitles.has(label)) return label;
     const text = label.replace(/\s*\((?![א-ט]\)).+$/, "");
     const ordinal = text.match(/(?:שיחה\s+|\()([א-ט])(?:['׳]|\)|(?=\s|$))/)?.[1];
     const topicText = text
@@ -4071,13 +4110,12 @@
     if (ordinal && /^.+ (שבת חזון|נחמו)$/.test(topic)) {
       topicCandidates.add(topic.replace(/ (שבת חזון|נחמו)$/, ""));
     }
-    const parsed = contents.map(([title]) => {
-      const [name, designation] = title.split(" — ");
-      return { title, topic: normSearchText(name), ordinal: designation?.match(/^שיחה ([א-ט])(?:$|\s)/)?.[1] };
+    const matches = new Set();
+    topicCandidates.forEach((cand) => {
+      const hits = ordinal ? idx.byTopicOrd.get(`${cand}\0${ordinal}`) : idx.byTopic.get(cand);
+      if (hits) for (let i = 0; i < hits.length; i++) matches.add(hits[i]);
     });
-    const matches = parsed.filter(entry => topicCandidates.has(entry.topic)
-      && (!ordinal || entry.ordinal === ordinal));
-    return matches.length === 1 ? matches[0].title : label;
+    return matches.size === 1 ? matches.values().next().value : label;
   }
 
   const annualMaamarContents = new Map([
@@ -4387,19 +4425,37 @@
     ["ספר המאמרים קונטרסים ב", new Map([["למרבה המשרה כו תש", "למרבה המשרה"]])],
   ]);
 
+  const _annualMaamarIndexes = new Map();
+  function getAnnualMaamarIndex(volume, entries) {
+    let idx = _annualMaamarIndexes.get(volume);
+    if (idx) return idx;
+    const exactTitles = new Set();
+    const byBase = new Map();
+    const base = text => normSearchText(text.replace(/^ד["״]ה\s+/, "").replace(/^[א-ת]\.\s+/, ""));
+    for (let i = 0; i < entries.length; i++) {
+      const title = entries[i][0];
+      exactTitles.add(title);
+      const b = base(title);
+      if (!byBase.has(b)) byBase.set(b, title);
+      else if (byBase.get(b) !== title) byBase.set(b, null);
+    }
+    idx = { exactTitles, byBase, edition: normSearchText(volume.replace(/^ספר המאמרים\s+/, "")) };
+    _annualMaamarIndexes.set(volume, idx);
+    return idx;
+  }
+
   function annualMaamarSection(volume, label) {
     const entries = annualMaamarContents.get(volume);
-    if (!entries || !label || entries.some(([title]) => title === label)) return label;
+    if (!entries || !label) return label;
+    const idx = getAnnualMaamarIndex(volume, entries);
+    if (idx.exactTitles.has(label)) return label;
     const sourceTitle = label.startsWith(volume) ? label.slice(volume.length).trim() : label;
-    const base = text => normSearchText(text.replace(/^ד["״]ה\s+/, "").replace(/^[א-ת]\.\s+/, ""));
-    const edition = normSearchText(volume.replace(/^ספר המאמרים\s+/, ""));
     const withoutVolumeYear = sourceTitle.replace(/\s*\(([^()]*)\)$/, (suffix, value) =>
-      normSearchText(value) === edition ? "" : suffix);
-    const normalized = base(withoutVolumeYear);
+      normSearchText(value) === idx.edition ? "" : suffix);
+    const normalized = normSearchText(withoutVolumeYear.replace(/^ד["״]ה\s+/, "").replace(/^[א-ת]\.\s+/, ""));
     const alias = annualMaamarAliases.get(volume)?.get(normalized);
     if (alias) return alias;
-    const matches = entries.filter(([title]) => base(title) === normalized);
-    return matches.length === 1 ? matches[0][0] : label;
+    return idx.byBase.get(normalized) || label;
   }
 
   // Toras Menachem, Hadranim on Rambam and Shas, general index and chapter headings.
@@ -5714,27 +5770,44 @@
   }
 
   function extractTanyaUnitsFromTrack(tr, bookName) {
+    const isDefault = !bookName || bookName === tr.b;
+    if (isDefault) {
+      const cached = _tanyaUnitsCache.get(tr);
+      if (cached) return cached;
+    }
     const isIgeret = bookName === IGERET_HAKODESH;
     const maxN = isIgeret ? 32 : (bookName && bookName.includes("שער היחוד") ? 12 : 53);
     const nounWord = isIgeret ? "סימן" : "פרק";
     const vols = bookVolumes(tr, bookName).filter((v) => v && !/^(?:כללי|פרקים שונים|כמה פרקים|שיעורים לפי פרשיות|כל הפרקים)/.test(v));
-    if (vols.length) return vols;
-    if (tr.v === "שיעורים לפי פרשיות" || /PHONE/i.test(tr.ts || tr.ser || "")) return [];
-    const rawT = String(tr.t || "").replace(/^\[[^\]]+\][^—–-]*[—–-]\s*/, "").trim();
-    if (/hakdama|הקדמה/i.test(rawT) && /\b0?01\b/.test(rawT)) return ["הקדמה"];
-    const nums = [];
-    const pushNum = (n) => { if (n >= 1 && n <= maxN && !nums.includes(n)) nums.push(n); };
-    for (const m of rawT.matchAll(/(?:Likutei Amarim|Shaar Haichud|TANIA|Igeres Hakodesh)\s*0?(\d{1,2})(?:\s*[-–,]+\s*0?(\d{1,2}))?/gi)) {
-      pushNum(Number(m[1]));
-      if (m[2]) pushNum(Number(m[2]));
+    let result;
+    if (vols.length) {
+      result = vols;
+    } else if (tr.v === "שיעורים לפי פרשיות" || /PHONE/i.test(tr.ts || tr.ser || "")) {
+      result = [];
+    } else {
+      const rawT = String(tr.t || "").replace(/^\[[^\]]+\][^—–-]*[—–-]\s*/, "").trim();
+      if (/hakdama|הקדמה/i.test(rawT) && /\b0?01\b/.test(rawT)) {
+        result = ["הקדמה"];
+      } else {
+        const nums = [];
+        const pushNum = (n) => { if (n >= 1 && n <= maxN && !nums.includes(n)) nums.push(n); };
+        for (const m of rawT.matchAll(/(?:Likutei Amarim|Shaar Haichud|TANIA|Igeres Hakodesh)\s*0?(\d{1,2})(?:\s*[-–,]+\s*0?(\d{1,2}))?/gi)) {
+          pushNum(Number(m[1]));
+          if (m[2]) pushNum(Number(m[2]));
+        }
+        if (!nums.length) {
+          const mLead = rawT.match(/^0?(\d{1,2})(?=\s|[a-d]?\b|\[|[-–,])/i);
+          if (mLead) pushNum(Number(mLead[1]));
+        }
+        if (!nums.length) result = [];
+        else {
+          nums.sort((a, b) => a - b);
+          result = nums.map((n) => `${nounWord} ${numToHebOrder(n)}`);
+        }
+      }
     }
-    if (!nums.length) {
-      const mLead = rawT.match(/^0?(\d{1,2})(?=\s|[a-d]?\b|\[|[-–,])/i);
-      if (mLead) pushNum(Number(mLead[1]));
-    }
-    if (!nums.length) return [];
-    nums.sort((a, b) => a - b);
-    return nums.map((n) => `${nounWord} ${numToHebOrder(n)}`);
+    if (isDefault) _tanyaUnitsCache.set(tr, result);
+    return result;
   }
 
   function formatTanyaUnitEndpoint(label) {
@@ -5802,16 +5875,23 @@
     const isTanya = Boolean(bookName && bookName.startsWith("תניא"));
     const orderedTracks = [...(tracks || [])];
     if (isTanya) {
-      const trackSortKey = (x) => {
+      const sortKeys = new Map();
+      for (let i = 0; i < orderedTracks.length; i++) {
+        const x = orderedTracks[i];
         const u = extractTanyaUnitsFromTrack(x, bookName);
         if (u.length) {
-          const keys = u.map((lbl) => bookContentsSortKey(lbl)).sort();
-          return keys[0];
+          let best = bookContentsSortKey(u[0]);
+          for (let j = 1; j < u.length; j++) {
+            const k = bookContentsSortKey(u[j]);
+            if (k < best) best = k;
+          }
+          sortKeys.set(x, best);
+        } else {
+          sortKeys.set(x, drillSortKey(x.v || "כללי"));
         }
-        return drillSortKey(x.v || "כללי");
-      };
+      }
       orderedTracks.sort((a, b) => {
-        const ka = trackSortKey(a), kb = trackSortKey(b);
+        const ka = sortKeys.get(a), kb = sortKeys.get(b);
         return ka !== kb ? EN_COLLATOR.compare(ka, kb) : (a.ord || 0) - (b.ord || 0) || HE_COLLATOR.compare(a.t || "", b.t || "");
       });
     } else {
@@ -6909,9 +6989,12 @@
       || (bookQuery === "תניא" && normalized.startsWith("תניא "));
   }
 
+  let _printedSearchByNorm = null;
   function printedTitleMatches(query) {
     if (query.length < 3) return [];
-    return getPrintedSearchEntries().filter(entry => entry.normClean === query || entry.normTitle === query);
+    if (!_printedSearchByNorm) getPrintedSearchEntries();
+    const hits = _printedSearchByNorm.get(query);
+    return hits ? hits.slice() : [];
   }
 
   function focusedSearchChunks(query) {
@@ -6997,12 +7080,22 @@
   function getPrintedSearchEntries() {
     if (_printedSearchEntries) return _printedSearchEntries;
     const out = [];
+    const byNorm = new Map();
+    const indexKey = (key, entry) => {
+      if (!key) return;
+      let arr = byNorm.get(key);
+      if (!arr) { arr = []; byNorm.set(key, arr); }
+      arr.push(entry);
+    };
     const add = (book, rebbe, v, sec, displayTitle, page = "", year = "") => {
       const clean = cleanPrintedTitleForSearch(displayTitle);
       const normClean = catalogSearchText(clean);
-      const normTitle = catalogSearchText(displayTitle);
+      const normTitle = clean === displayTitle ? normClean : catalogSearchText(displayTitle);
       if (!normClean && !normTitle) return;
-      out.push({ book, r: rebbe || "", v: v || null, sec: sec || null, displayTitle, page, year, normClean, normTitle });
+      const entry = { book, r: rebbe || "", v: v || null, sec: sec || null, displayTitle, page, year, normClean, normTitle };
+      out.push(entry);
+      indexKey(normClean, entry);
+      if (normTitle !== normClean) indexKey(normTitle, entry);
     };
     const addPrintedRows = (book, rebbe, volume, entries, year = "") => {
       for (const [title, page] of entries) {
@@ -7065,6 +7158,7 @@
       addPrintedRows(maamarimBook, 'כ"ק אדמו"ר', vol, entries);
     }
     _printedSearchEntries = out;
+    _printedSearchByNorm = byNorm;
     return out;
   }
 
