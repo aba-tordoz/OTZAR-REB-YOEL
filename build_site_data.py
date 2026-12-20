@@ -116,14 +116,19 @@ def year_to_decade(yn):
     if yn < 5770: return 'תש"ס–תשס"ט'
     return 'תש"ע–תשפ"א'
 
+YEAR_QUOTE_TRANS = str.maketrans({"״": '"', "”": '"', "׳": "'", "’": "'"})
+KI_PREFIX_RE = re.compile(r'כי\s+$')
+AYEN_BEIS_YEAR_RE = re.compile(r'(?:המשך|תער"ב|מאמרי)\s+ע"ב|ע"ב\s*[-–]')
+SAMECH_VOV_YEAR_RE = re.compile(r'(?:המשך|מאמרי)\s+ס"ו|ס"ו\s*[-–]|ס"ו\s+שיעור')
+
 def extract_years(*texts):
     found = OrderedDict()
     blob = " ".join(t for t in texts if t)
-    norm_blob = blob.replace("''", '"').replace("״", '"').replace("׳", "'").replace("”", '"').replace("’", "'")
+    norm_blob = blob.replace("''", '"').translate(YEAR_QUOTE_TRANS)
     for m in YEAR_TOKEN_RE.finditer(norm_blob):
         raw_tok = m.group(1)
         clean = raw_tok.replace('"', "").replace("'", "")
-        if clean == "תשא" and '"' not in raw_tok and "'" not in raw_tok and re.search(r'כי\s+$', norm_blob[:m.start()]):
+        if clean == "תשא" and '"' not in raw_tok and "'" not in raw_tok and KI_PREFIX_RE.search(norm_blob, 0, m.start()):
             continue
         if clean in HEB_YEAR_MAP:
             yn, hy = HEB_YEAR_MAP[clean]
@@ -132,9 +137,9 @@ def extract_years(*texts):
         yn = int(m.group(1))
         if 5600 <= yn <= 5787:
             found[num_to_hebrew_year(yn)] = yn
-    if re.search(r'(?:המשך|תער"ב|מאמרי)\s+ע"ב|ע"ב\s*[-–]', norm_blob):
+    if AYEN_BEIS_YEAR_RE.search(norm_blob):
         found['תרע"ב'] = 5672
-    if re.search(r'(?:המשך|מאמרי)\s+ס"ו|ס"ו\s*[-–]|ס"ו\s+שיעור', norm_blob):
+    if SAMECH_VOV_YEAR_RE.search(norm_blob):
         found['תרס"ו'] = 5666
     years_list = list(found.keys())
     decs = list(OrderedDict.fromkeys(year_to_decade(yn) for yn in found.values() if year_to_decade(yn)))
@@ -230,24 +235,19 @@ HOLIDAYS = [
 HOLIDAY_TO_MONTH = {h[0]: h[1] for h in HOLIDAYS}
 HEB_MONTHS = ["תשרי", "חשון", "כסלו", "טבת", "שבט", "אדר", "ניסן", "אייר", "סיון", "תמוז", "אב", "אלול"]
 
+PARSHIYOS_COMPILED = [
+    (name, tuple((re.compile(k), True) if k.startswith("\\b") else (k, False) for k in keys))
+    for name, _, keys in PARSHIYOS
+]
+HOLIDAYS_FLAT = [(name, tuple(keys)) for name, _, keys in HOLIDAYS]
+
 def detect_parsha_or_holiday(*texts):
-    blob = (
-        " ".join(t for t in texts if t)
-        .lower()
-        .replace("''", '"')
-        .replace("״", '"')
-        .replace("”", '"')
-        .replace("׳", "'")
-        .replace("’", "'")
-    )
-    for name, _, keys in PARSHIYOS:
-        for k in keys:
-            if k.startswith("\\b"):
-                if re.search(k, blob):
-                    return name
-            elif k in blob:
+    blob = " ".join(t for t in texts if t).lower().replace("''", '"').translate(YEAR_QUOTE_TRANS)
+    for name, keys in PARSHIYOS_COMPILED:
+        for k, is_re in keys:
+            if (k.search(blob) is not None) if is_re else (k in blob):
                 return name
-    for name, _, keys in HOLIDAYS:
+    for name, keys in HOLIDAYS_FLAT:
         for k in keys:
             if k in blob:
                 return name
@@ -3658,9 +3658,11 @@ def build():
                         continue
                     band_stds = []
                     for c_idx in range(6):
-                        col = [arr_s[i] / 20.0 for i in range(c_idx, len(arr_s), 6)]
-                        mu = sum(col) / nf_s
-                        var = sum((v - mu) ** 2 for v in col) / nf_s
+                        col = arr_s[c_idx::6]
+                        s1 = sum(col)
+                        s2 = sum(v * v for v in col)
+                        mu = s1 / nf_s
+                        var = max(0.0, (s2 / nf_s) - (mu * mu)) / 400.0
                         band_stds.append(math.sqrt(var))
                     if (sum(band_stds) / 6.0) < 0.36:
                         for mm in cluster_members.pop(xid):
