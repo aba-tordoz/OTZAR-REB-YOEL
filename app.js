@@ -8522,6 +8522,18 @@
         ayenbeis: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_AYEN_BEIS, tanyaMode: "perek" },
         sichos: { cat: "ספרים", r: 'כ"ק אדמו"ר', b: "ליקוטי שיחות", tanyaMode: "perek" },
         chazaros: { cat: "חזרות על התוועדויות הרבי", r: null, b: "חזרות על התוועדויות הרבי", tanyaMode: "perek" },
+        basi5727: {
+          cat: "ספרים",
+          r: 'כ"ק אדמו"ר',
+          b: "ספר המאמרים מלוקט",
+          tanyaMode: "perek",
+          bookMode: "vol",
+          v: "לפי מועדי השנה",
+          sec: 'באתי לגני - תשכ"ז',
+          sgid: "gd_basi_legani_5727_he",
+          lang: "all",
+          fmt: "all",
+        },
       };
       const cfg = targetMap[btn.dataset.quickJump];
       if (!cfg) return;
@@ -8530,16 +8542,19 @@
         r: cfg.r,
         b: cfg.b,
         tanyaMode: cfg.tanyaMode,
-        bookMode: "toc",
+        bookMode: cfg.bookMode || "toc",
         ts: null,
-        sgid: null,
+        sgid: cfg.sgid || null,
         ma: null,
-        v: null,
-        sec: null,
+        v: cfg.v || null,
+        sec: cfg.sec || null,
         stageFilter: "",
         seriesSort: "default",
         includeParshaBooks: false,
       });
+      if (cfg.lang) state.browse.lang = cfg.lang;
+      if (cfg.fmt) state.browse.fmt = cfg.fmt;
+      if (cfg.lang || cfg.fmt) syncBrowseFilterPills();
       renderBrowse();
       syncUrlState(true);
       scrollToRelevantContent(el.breadcrumbBar || el.browseStepTitle);

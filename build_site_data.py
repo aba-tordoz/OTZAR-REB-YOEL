@@ -2392,6 +2392,45 @@ def build():
                 "pg": "https://drive.google.com/drive/folders/1rbQHr03k6IYpQLyB8hSwznrSIx_6i-Dr",
             })
 
+        # D. 1eIJ2a-E3RVdBWcrIGxv4DUD4zYiOokhp ("באתי לגני תשכ״ז") -> Complete 2-part Hebrew series
+        basi5727_folder = extra_gd.get("1eIJ2a-E3RVdBWcrIGxv4DUD4zYiOokhp") or {}
+        for idx_b, f in enumerate(basi5727_folder.get("files", []), start=1):
+            item_id = f"gd_{f['id']}"
+            if item_id in seen_ids_gd:
+                continue
+            seen_ids_gd.add(item_id)
+            rk_q = f"?resourcekey={f['rkey']}" if f.get("rkey") else ""
+            rk_amp = f"&resourcekey={f['rkey']}" if f.get("rkey") else ""
+            unified.append({
+                "id": item_id,
+                "t": f.get("disp") or re.sub(r"\.mp3$", "", f.get("title", ""), flags=re.I).strip(),
+                "cat": "ספרים",
+                "r": REBBE_LUBAVITCH,
+                "b": "ספר המאמרים מלוקט",
+                "v": "לפי מועדי השנה",
+                "vo": 21,
+                "sec": 'באתי לגני - תשכ"ז',
+                "ma": 'באתי לגני - תשכ"ז',
+                "mo": 572740,
+                "ser": 'באתי לגני תשכ"ז — עברית (Google Drive)',
+                "ts": "",
+                "gid": "gd_basi_legani_5727_he",
+                "ord": int(f.get("ord") or (idx_b * 10)),
+                "sub": 'שיעור הרב יואל כהן בעברית על ד"ה באתי לגני תשכ"ז (פרק י"ז)',
+                "l": ["he"],
+                "f": ["audio"],
+                "y": ['תשכ"ז'],
+                "yn": 5727,
+                "decs": ['תשי"א–תש"ל'],
+                "p": 'יו"ד שבט',
+                "d": int(f.get("d") or 0),
+                "src": "gdrive",
+                "pd": "",
+                "dr": f"https://drive.google.com/file/d/{f['id']}/preview{rk_q}",
+                "dl": f"https://drive.google.com/uc?export=download&id={f['id']}{rk_amp}",
+                "pg": "https://drive.google.com/drive/folders/1eIJ2a-E3RVdBWcrIGxv4DUD4zYiOokhp",
+            })
+
     # --------------------------------------------------------------------------
     # Split collided Otzer/Heichal series & disambiguate Part 1 / Part 2 titles
     # --------------------------------------------------------------------------
@@ -3831,6 +3870,31 @@ def build():
             dup_unified_count += 1
         if pri_dups:
             pri["dups"] = pri_dups
+
+    # Explicit verified acoustic link: uploaded Drive Part 1 == Otzer oz_8360 (sim=0.897, z=13.4)
+    # Keep our unified 2-part Drive series primary and copy fast direct Linode CDN URL onto Part 1.
+    gd_b5727_1 = by_id_dup.get("gd_1f_BQ_akldwIeYbzx37HAvcvZloim-Ijb")
+    oz_b5727_1 = by_id_dup.get("oz_8360")
+    if gd_b5727_1 and oz_b5727_1 and not gd_b5727_1.get("dupOf") and not oz_b5727_1.get("dupOf"):
+        if oz_b5727_1.get("au") and not gd_b5727_1.get("au"):
+            gd_b5727_1["au"] = oz_b5727_1["au"]
+        oz_b5727_1["dupOf"] = gd_b5727_1["id"]
+        oz_b5727_1["dupP"] = gd_b5727_1["t"]
+        oz_b5727_1["dupSrc"] = gd_b5727_1["src"]
+        oz_b5727_1["dupSim"] = 90
+        gd_b5727_1.setdefault("dups", []).append({
+            ek: ev for ek, ev in (
+                ("id", oz_b5727_1["id"]),
+                ("t", oz_b5727_1["t"]),
+                ("src", oz_b5727_1["src"]),
+                ("gid", oz_b5727_1["gid"]),
+                ("d", oz_b5727_1.get("d", 0)),
+                ("au", oz_b5727_1.get("au", "")),
+                ("pg", oz_b5727_1.get("pg", "")),
+                ("sim", 90),
+            ) if ev not in ("", 0, None)
+        })
+        dup_unified_count += 1
 
     sources_meta = {
         "heichal": {"name": "היכל מנחם (Chassidus App)", "url": "https://chassidus.com/rebyoel/"},
