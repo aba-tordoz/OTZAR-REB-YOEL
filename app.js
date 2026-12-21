@@ -1565,6 +1565,9 @@
       }
     } else {
       const br = state.browse;
+      if (!state.urlShiurId && br.cat === "ספרים" && br.b === "ספר המאמרים מלוקט" && br.sgid === "gd_basi_legani_5727_he" && br.lang === "all" && br.fmt === "all") {
+        return "go=basi5727";
+      }
       if (br.lang !== "all") p.set("lang", br.lang);
       if (br.fmt !== "all") p.set("fmt", br.fmt);
       if (br.cat) p.set("cat", br.cat);
@@ -1584,6 +1587,28 @@
     return p.toString();
   }
 
+  const SHORT_PATH_GO_KEYS = { "/basi5727": "basi5727" };
+  const SUPPORTS_SHORT_PATHS = window.location.origin === "https://otzar-reb-yoel.vercel.app";
+  const QUICK_JUMP_TARGETS = {
+    tanya: { cat: "ספרים", r: 'כ"ק אדמו"ר הזקן', b: "תניא — לקוטי אמרים", tanyaMode: "perek" },
+    samechvov: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_SAMECH_VOV, tanyaMode: "perek" },
+    ayenbeis: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_AYEN_BEIS, tanyaMode: "perek" },
+    sichos: { cat: "ספרים", r: 'כ"ק אדמו"ר', b: "ליקוטי שיחות", tanyaMode: "perek" },
+    chazaros: { cat: "חזרות על התוועדויות הרבי", r: null, b: "חזרות על התוועדויות הרבי", tanyaMode: "perek" },
+    basi5727: {
+      cat: "ספרים",
+      r: 'כ"ק אדמו"ר',
+      b: "ספר המאמרים מלוקט",
+      tanyaMode: "perek",
+      bookMode: "vol",
+      v: "לפי מועדי השנה",
+      sec: 'באתי לגני - תשכ"ז',
+      sgid: "gd_basi_legani_5727_he",
+      lang: "all",
+      fmt: "all",
+    },
+  };
+
   function syncUrlState(push = true) {
     if (_suppressUrlSync) return;
     const qs = buildStateParams();
@@ -1598,7 +1623,10 @@
         if (qs) window.location.hash = qs;
       }
     } else {
-      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      const basePath = SHORT_PATH_GO_KEYS[window.location.pathname] ? "/" : window.location.pathname;
+      const nextUrl = (SUPPORTS_SHORT_PATHS && qs === "go=basi5727")
+        ? "/basi5727"
+        : (qs ? `${basePath}?${qs}` : basePath);
       const curUrl = `${window.location.pathname}${window.location.search}`;
       if (curUrl === nextUrl && !window.location.hash) return;
       try {
@@ -1624,8 +1652,10 @@
   async function applyStateFromLocation() {
     const myRoute = ++_routeToken;
     const p = parseLocationParams();
+    const goKey = p.get("go") || SHORT_PATH_GO_KEYS[window.location.pathname] || null;
+    const goCfg = goKey && QUICK_JUMP_TARGETS[goKey] ? QUICK_JUMP_TARGETS[goKey] : null;
     const shiurId = p.get("shiur");
-    const hasExplicitBrowseCtx = p.has("cat") || p.has("r") || p.has("b") || p.has("v") || p.has("sec") || p.get("view") === "catalog";
+    const hasExplicitBrowseCtx = Boolean(goCfg) || p.has("cat") || p.has("r") || p.has("b") || p.has("v") || p.has("sec") || p.get("view") === "catalog";
 
     if (!shiurId && el.mediaModal && !el.mediaModal.classList.contains("hidden")) {
       closeMediaModal(true);
@@ -1662,6 +1692,26 @@
           cat: resolvedItem.cat || null, r: resolvedItem.r || null, b: resolvedItem.b || null,
           tanyaMode: "perek", bookMode: "vol", ts: null, sgid: null, ma: null,
           v: resolvedItem.v || null, sec: resolvedItem.sec || null, stageFilter: "", includeParshaBooks: false,
+        });
+        syncBrowseFilterPills();
+        switchView("browse");
+      } else if (view === "browse" && goCfg) {
+        Object.assign(state.browse, {
+          lang: goCfg.lang || "all",
+          fmt: goCfg.fmt || "all",
+          cat: goCfg.cat,
+          r: goCfg.r,
+          b: goCfg.b,
+          tanyaMode: goCfg.tanyaMode || "perek",
+          bookMode: goCfg.bookMode || "toc",
+          ts: null,
+          sgid: goCfg.sgid || null,
+          ma: null,
+          v: goCfg.v || null,
+          sec: goCfg.sec || null,
+          stageFilter: "",
+          seriesSort: "default",
+          includeParshaBooks: false,
         });
         syncBrowseFilterPills();
         switchView("browse");
@@ -8516,26 +8566,7 @@
     el.browseHeroDock?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-quick-jump]");
       if (!btn) return;
-      const targetMap = {
-        tanya: { cat: "ספרים", r: 'כ"ק אדמו"ר הזקן', b: "תניא — לקוטי אמרים", tanyaMode: "perek" },
-        samechvov: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_SAMECH_VOV, tanyaMode: "perek" },
-        ayenbeis: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_AYEN_BEIS, tanyaMode: "perek" },
-        sichos: { cat: "ספרים", r: 'כ"ק אדמו"ר', b: "ליקוטי שיחות", tanyaMode: "perek" },
-        chazaros: { cat: "חזרות על התוועדויות הרבי", r: null, b: "חזרות על התוועדויות הרבי", tanyaMode: "perek" },
-        basi5727: {
-          cat: "ספרים",
-          r: 'כ"ק אדמו"ר',
-          b: "ספר המאמרים מלוקט",
-          tanyaMode: "perek",
-          bookMode: "vol",
-          v: "לפי מועדי השנה",
-          sec: 'באתי לגני - תשכ"ז',
-          sgid: "gd_basi_legani_5727_he",
-          lang: "all",
-          fmt: "all",
-        },
-      };
-      const cfg = targetMap[btn.dataset.quickJump];
+      const cfg = QUICK_JUMP_TARGETS[btn.dataset.quickJump];
       if (!cfg) return;
       Object.assign(state.browse, {
         cat: cfg.cat,

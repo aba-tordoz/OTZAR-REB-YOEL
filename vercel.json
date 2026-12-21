@@ -5,7 +5,8 @@
     "api/share.js": { "includeFiles": "{index.html,data/id_map.js,data/chunks/*.js}" }
   },
   "rewrites": [
-    { "source": "/share", "destination": "/api/share" }
+    { "source": "/share", "destination": "/api/share" },
+    { "source": "/basi5727", "destination": "/index.html" }
   ],
   "headers": [
     {
