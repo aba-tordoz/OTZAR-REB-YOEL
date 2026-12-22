@@ -4027,13 +4027,16 @@ def build():
         if pri_dups:
             pri["dups"] = pri_dups
 
-    # Explicit verified acoustic link: uploaded Drive Part 1 == Otzer oz_8360 (sim=0.897, z=13.4)
-    # Keep our unified 2-part Drive series primary and copy fast direct Linode CDN URL onto Part 1.
+    # Explicit verified direct R2 streaming URLs for Bati Legani 5727 (Hebrew, 2-part series)
+    # Keep our unified 2-part series primary; both parts stream smoothly from Cloudflare R2.
     gd_b5727_1 = by_id_dup.get("gd_1f_BQ_akldwIeYbzx37HAvcvZloim-Ijb")
+    gd_b5727_2 = by_id_dup.get("gd_1VonbUMP8GxiM2oOg6i6_7syTEYb6H2QC")
+    if gd_b5727_1:
+        gd_b5727_1["au"] = "https://pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev/audio/melukat/bati-legani-5727-part-1.mp3"
+    if gd_b5727_2:
+        gd_b5727_2["au"] = "https://pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev/audio/melukat/bati-legani-5727-part-2.mp3"
     oz_b5727_1 = by_id_dup.get("oz_8360")
     if gd_b5727_1 and oz_b5727_1 and not gd_b5727_1.get("dupOf") and not oz_b5727_1.get("dupOf"):
-        if oz_b5727_1.get("au") and not gd_b5727_1.get("au"):
-            gd_b5727_1["au"] = oz_b5727_1["au"]
         oz_b5727_1["dupOf"] = gd_b5727_1["id"]
         oz_b5727_1["dupP"] = gd_b5727_1["t"]
         oz_b5727_1["dupSrc"] = gd_b5727_1["src"]
