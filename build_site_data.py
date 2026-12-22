@@ -86,7 +86,6 @@ HEB_YEAR_MAP.update({
     "תנשא": (5751, 'תשנ"א'),
     "תשדמ": (5744, 'תשמ"ד'),
     "עטרת": (5679, 'תרע"ט'),
-    "עתר": (5670, 'תר"ע'),
     "תערב": (5672, 'תרע"ב'),
     "תערג": (5673, 'תרע"ג'),
     "תערד": (5674, 'תרע"ד'),
@@ -118,7 +117,7 @@ def year_to_decade(yn):
 
 YEAR_QUOTE_TRANS = str.maketrans({"״": '"', "”": '"', "׳": "'", "’": "'"})
 KI_PREFIX_RE = re.compile(r'כי\s+$')
-AYEN_BEIS_YEAR_RE = re.compile(r'(?:המשך|תער"ב|מאמרי)\s+ע"ב|ע"ב\s*[-–]')
+AYEN_BEIS_YEAR_RE = re.compile(r'(?:המשך|תער"ב|מאמרי)\s+ע"ב|ע"ב\s*[-–]|(?<![א-ת])ה?עת"ר(?![א-ת])')
 SAMECH_VOV_YEAR_RE = re.compile(r'(?:המשך|מאמרי)\s+ס"ו|ס"ו\s*[-–]|ס"ו\s+שיעור')
 
 def extract_years(*texts):
@@ -129,6 +128,8 @@ def extract_years(*texts):
         raw_tok = m.group(1)
         clean = raw_tok.replace('"', "").replace("'", "")
         if clean == "תשא" and '"' not in raw_tok and "'" not in raw_tok and KI_PREFIX_RE.search(norm_blob, 0, m.start()):
+            continue
+        if clean == "תקפו" and '"' not in raw_tok and "'" not in raw_tok:
             continue
         if clean in HEB_YEAR_MAP:
             yn, hy = HEB_YEAR_MAP[clean]
@@ -215,21 +216,26 @@ HOLIDAYS = [
     ('י"ט כסלו', "כסלו", ['י"ט כסלו', "יט כסלו", "פדה בשלום", "19 kislev", "19 kislav", "yud tes kislev", "podoh bsholom", "pada b"]),
     ("חנוכה", "כסלו", ["חנוכה", "נר חנוכה", "chanukah", "chanuka", "hanukkah", "chanika", "24 kislev"]),
     ('כ"ד טבת', "טבת", ['כ"ד טבת', "כד טבת", "24 teves"]),
-    ('יו"ד שבט', "שבט", ["י' שבט", 'י" שבט', 'יו"ד שבט', "י שבט", "באתי לגני", "yud shvat", "10 shvat", "10 shevat", "basi lgani", "basi legan"]),
+    ('יו"ד שבט', "שבט", ["י' שבט", 'יו"ד שבט', "י שבט", "באתי לגני", "yud shvat", "10 shvat", "10 shevat", "basi lgani", "basi legan"]),
     ('ט"ו בשבט', "שבט", ['ט"ו בשבט', "טו בשבט", "15 shevat", "15 shvat"]),
     ('ז\' אדר', "אדר", ["7 adar", "ז' אדר", "ז אדר"]),
     ("פרשת החודש", "אדר", ["פרשת החודש"]),
-    ("פורים", "אדר", ["פורים", "בלילה ההוא", "עמלק", "זכור", "purim", "balayla hahu", "balaylah"]),
+    ("פורים", "אדר", ["פורים", "בלילה ההוא", "פרשת זכור", "פ' זכור", "purim", "balayla hahu", "balaylah"]),
     ("פסח", "ניסן", ["פסח", "מצה", "היא שעמדה", "כי ישאלך", "פסח שני", "שבת הגדול", "pesach", "passover", "shabbos hagodol", "shabbos hagadol", "achroin shel pesach", "acharon shel pesach"]),
     ('י"א ניסן', "ניסן", ['י"א ניסן', "יא ניסן", "11 nissan", "yud alef nissan", "yud alef nisan", "yud nissan", "yud nisan"]),
+    ("ב' אייר", "אייר", ["ב' אייר", "ב אייר"]),
     ('ל"ג בעומר', "אייר", ['ל"ג בעומר', "לג בעומר", "רשב\"י", "rashbi", "lag baomer", "lag b_omer", "lag buomer", "lah buomer"]),
+    ("ב' סיון", "סיון", ["ב' סיון", "ב סיון", "ב' סיוון", "ב סיוון"]),
+    ('כ"ח סיון', "סיון", ['כ"ח סיון', "כח סיון", 'כ"ח סיוון', "כח סיוון", "chof ches sivan"]),
     ("שבועות", "סיון", ["שבועות", "מתן תורה", "בחודש השלישי", "shavuos", "shavuot", "bachodesh hashlishi"]),
     ('י"ב-י"ג תמוז', "תמוז", ['י"ב תמוז', "יב תמוז", 'י"ג תמוז', "יג תמוז", "12 tammuz", "12 de tamuz", "13 tammuz", "12th & 13th"]),
-    ("ג' תמוז", "תמוז", ["ג' תמוז", "ג תמוז", "3 tammuz", "gimmel tammuz"]),
+    ("ג' תמוז", "תמוז", ["ג' תמוז", "ג תמוז", "3 tammuz", "gimmel tammuz", "gimel tammuz", "guimel tamuz"]),
     ("בין המצרים ותשעה באב", "אב", ["בין המצרים", "ימי המצרים", "תשעה באב", "ט' באב", "17 tammuz", "tisha bav", "bein hametzarim", "menachem av"]),
     ('ט"ו באב', "אב", ['ט"ו באב', "טו באב", "15 av"]),
+    ("כ' אב", "אב", ["כ' אב", "כ אב", "כ' מנחם אב", "chof av", "jof ov", "20 av"]),
     ('ח"י אלול', "אלול", ['ח"י אלול', "חי אלול", "18 elul", "chai elul"]),
-    ("חודש אלול", "אלול", ["חודש אלול", "י\"א אלול"]),
+    ("חודש אלול", "אלול", ["חודש אלול", "י\"א אלול", r"\belul\b"]),
+    ("ו' תשרי", "תשרי", ["ו' תשרי", "ו תשרי"]),
     ("ו' אב (יארצייט ר' יואל)", "אב", ["ו' מנחם אב", "ו׳ מנחם אב", "יארצייט של ר' יואל", "סעודת שלושים"]),
 ]
 HOLIDAY_TO_MONTH = {h[0]: h[1] for h in HOLIDAYS}
@@ -239,17 +245,23 @@ PARSHIYOS_COMPILED = [
     (name, tuple((re.compile(k), True) if k.startswith("\\b") else (k, False) for k in keys))
     for name, _, keys in PARSHIYOS
 ]
-HOLIDAYS_FLAT = [(name, tuple(keys)) for name, _, keys in HOLIDAYS]
+HOLIDAYS_FLAT = [
+    (name, tuple((re.compile(k), True) if k.startswith("\\b") else (k, False) for k in keys))
+    for name, _, keys in HOLIDAYS
+]
+SHMINI_ATZERES_RE = re.compile(r'שמיני\s+עצרת|ביום\s+השמיני|בשמ"ע|שמח"ת|שמחת\s+תורה|shmini\s+atzer|shemini\s+atzer|simchas\s+torah', re.I)
 
 def detect_parsha_or_holiday(*texts):
     blob = " ".join(t for t in texts if t).lower().replace("''", '"').translate(YEAR_QUOTE_TRANS)
+    if SHMINI_ATZERES_RE.search(blob):
+        return "סוכות ושמיני עצרת"
     for name, keys in PARSHIYOS_COMPILED:
         for k, is_re in keys:
             if (k.search(blob) is not None) if is_re else (k in blob):
                 return name
     for name, keys in HOLIDAYS_FLAT:
-        for k in keys:
-            if k in blob:
+        for k, is_re in keys:
+            if (k.search(blob) is not None) if is_re else (k in blob):
                 return name
     return ""
 
@@ -1236,8 +1248,14 @@ def build():
     # 3. VIDEO.CHASIDUT.NET (364 videos, deduped against exact same-event re-uploads)
     # --------------------------------------------------------------------------
     vc = json.load(open(os.path.join(CACHE_DIR, "video_chasidut.json"), encoding="utf-8"))
+    # Prefer posts with explicit language tags when two posts share the exact same title and year
+    def _vc_has_explicit_lang(item):
+        b_ = f"{item.get('title','')} {item.get('desc','')} {item.get('tags','')}"
+        return any(k in b_ for k in ("לשון הקודש", 'לה"ק', "עברית", "אידיש", "יידיש"))
+    vc_sorted = sorted(vc, key=lambda x: (0 if _vc_has_explicit_lang(x) else 1))
     seen_vc_sig = set()
-    for v_item in vc:
+    seen_vc_base = set()
+    for v_item in vc_sorted:
         title = v_item["title"]
         desc = v_item.get("desc", "")
         tags = v_item.get("tags", "")
@@ -1247,13 +1265,17 @@ def build():
         langs = []
         if "לשון הקודש" in blob or 'לה"ק' in blob or "עברית" in blob:
             langs.append("he")
-        if "אידיש" in blob or "יידיש" in blob or not langs:
+        if "אידיש" in blob or "יידיש" in blob:
             langs.append("yi")
-        # Only preserve multiple posts with identical title when they explicitly differ by language or teaching year
-        vc_sig = (nt_vc, "_".join(langs), yrs_vc[0] if (nt_vc == "פרשת החודש באור החסידות הרב יואל כהן" and yrs_vc) else "")
-        if vc_sig in seen_vc_sig:
+        # Preserve multiple posts with identical title when they explicitly differ by known language or teaching year;
+        # drop an unlabeled duplicate if a labeled copy of the same title+year was already kept.
+        yr_vc_key = yrs_vc[0] if (nt_vc == "פרשת החודש באור החסידות הרב יואל כהן" and yrs_vc) else ""
+        vc_base = (nt_vc, yr_vc_key)
+        vc_sig = (nt_vc, "_".join(langs), yr_vc_key)
+        if vc_sig in seen_vc_sig or (not langs and vc_base in seen_vc_base):
             continue
         seen_vc_sig.add(vc_sig)
+        seen_vc_base.add(vc_base)
         vc_tags_clean = re.sub(r'<[^>]+>', ' ', tags)
         vc_desc_head = desc.split("הרב יואל", 1)[0]
         vc_sy_tail = (desc.split("הרב יואל", 1)[1] if "הרב יואל" in desc else "") + " " + title + " " + vc_tags_clean
@@ -1402,7 +1424,7 @@ def build():
         mekor = (paired.get("mekor") if paired else "") or ""
         sub_parts = ["Chassidus Perspective"] + ([mekor] if mekor else ([ma["hint"]] if ma.get("hint") else []))
         fmts = ([f for f, u in [("audio", mp3), ("video", ma.get("mp4")), ("pdf", ma.get("pdf"))] if u]) or ["video"]
-        langs = ["yi"]
+        langs = []
         years, yn, decs = extract_years(title, ma.get("slug", ""), ma.get("hint", ""))
         parsha = detect_parsha_or_holiday(title, ma.get("slug", ""), ma.get("hint", ""))
 
@@ -1448,8 +1470,10 @@ def build():
         mekor = m.get("mekor") or ""
         yt_desc = clean_yt_desc(m.get("youtube") or "")
         fmts = [k for k, cond in [("audio", mp3), ("video", mp4 or m.get("youtube")), ("pdf", pdf)] if cond] or ["audio"]
-        langs = ["yi"]
-        years, yn, decs = extract_years(title, m.get("slug", ""), yt_desc)
+        langs = []
+        years, yn, decs = extract_years(title, m.get("slug", ""))
+        if not years:
+            years, yn, decs = extract_years(yt_desc)
         parsha = detect_parsha_or_holiday(title, m.get("slug", ""), mekor, yt_desc)
         cat, r, b, vol, sec = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", "שונות", title
         norm_title = title.replace("״", '"').replace("”", '"').replace("׳", "'").replace("’", "'")
@@ -1542,8 +1566,11 @@ def build():
         yt_desc = clean_yt_desc(yt["videoId"])
         blob = f"{title} {series} {yt_desc}"
         low_blob = blob.lower()
-        years, yn, decs = extract_years(title, series, yt_desc)
-        title_years, title_yn, _ = extract_years(title)
+        title_years, title_yn, title_decs = extract_years(title)
+        if title_years:
+            years, yn, decs = title_years, title_yn, title_decs
+        else:
+            years, yn, decs = extract_years(series, yt_desc)
         parsha = detect_parsha_or_holiday(title, yt_desc)
         yt_sy = ""
         yt_syn = 0
@@ -1552,12 +1579,8 @@ def build():
             cand_syn = max((extract_years(tok)[1] for tok in sy_pool), default=0)
             if cand_syn >= 5730:
                 yt_sy, yt_syn = num_to_hebrew_year(cand_syn), cand_syn
-        if "חזרות על התוועדויות" in series and title_years:
-            years = title_years
-            yn = title_yn
-            decs = list(OrderedDict.fromkeys(year_to_decade(y_i) for y_i in [extract_years(tok)[1] for tok in title_years] if year_to_decade(y_i)))
-            if title_yn >= 5730:
-                yt_sy, yt_syn = num_to_hebrew_year(title_yn), title_yn
+        if "חזרות על התוועדויות" in series and title_years and title_yn >= 5730:
+            yt_sy, yt_syn = num_to_hebrew_year(title_yn), title_yn
         stem = strip_part_for_series_stem(title)
         gid_key = f"yt_{stem}"
         mlk_hit = next((m for m in YT_MELUKAT_MAAMARIM if m[0] in low_blob), None)
@@ -1589,7 +1612,7 @@ def build():
             "cat": cat, "r": r, "b": b, "v": vol, "sec": sec,
             "ser": series or "יוטיוב / סינון 770", "ts": ts,
             "gid": gid_key, "ord": extract_part_order(title),
-            "sub": series, "l": [yt.get("lang", "yi")], "f": ["video"],
+            "sub": series, "l": [yt["lang"]] if yt.get("lang") else [], "f": ["video"],
             "y": years, "yn": yn, "decs": decs, "p": parsha, "d": 0, "src": "youtube",
             "vi": f"yt:{yt['videoId']}", "pg": yt.get("sinunUrl") or yt["url"],
         }
@@ -1620,7 +1643,7 @@ def build():
         )
         if "לשון הקודש" in lang_vals or 'לה"ק' in lang_vals or "עברית" in lang_vals:
             langs.append("he")
-        if "אידיש" in lang_vals or not langs:
+        if "אידיש" in lang_vals:
             langs.append("yi")
         lit_vals = " ".join(list(v.values())[0] if isinstance(v, dict) else str(v) for v in (o.get("oz_litwork") or {}).values())
         top_vals = " ".join(list(v.values())[0] if isinstance(v, dict) else str(v) for v in (o.get("oz_topic") or {}).values())
@@ -1835,13 +1858,18 @@ def build():
             is_vid = (not is_google_doc) and ext in ("wmv", "mp4")
             if ext == "wma":
                 sub_str = f"{sub_str} (קובץ WMA להורדה)"
-            years, yn, decs = extract_years(blob)
+            name_years, name_yn, name_decs = extract_years(clean_name)
+            if name_years:
+                years, yn, decs = name_years, name_yn, name_decs
+            else:
+                years, yn, decs = extract_years(blob)
             parsha = detect_parsha_or_holiday(blob)
 
+            norm_blob_lang = low_blob.replace("''", '"').translate(YEAR_QUOTE_TRANS)
             langs = []
-            if any(k in low_blob for k in ["hebrew", "עברית", "ivrit"]) or (is_doc and any("\u0590" <= c <= "\u05FF" for c in raw_title)):
+            if any(k in norm_blob_lang for k in ["hebrew", "עברית", "ivrit", 'לה"ק', "להק", "לשון הקודש", 'לשה"ק']) or (is_doc and any("\u0590" <= c <= "\u05FF" for c in raw_title)):
                 langs.append("he")
-            if not langs:
+            if any(k in norm_blob_lang for k in ["yiddish", "yidish", "אידיש", "יידיש"]):
                 langs.append("yi")
 
             cat, r, b, vol, sec, ts = "סוגיות בחסידות", "", "מושגים וסוגיות בחסידות", "שונות", clean_name, ""
@@ -2288,15 +2316,15 @@ def build():
                     y_h, y_n = farb_short_yr[m_sh.group(1)]
                     years = [y_h]
                     yn = y_n
-                    dec_start = ((y_n - 5700) // 10) * 10 + 5700
-                    decs = [f"{num_to_hebrew_year(dec_start)}–{num_to_hebrew_year(dec_start + 9)}"]
 
-            if any(k in blob_txt for k in ['לה"ק', 'להק', 'בנייני האומה', 'בית רבקה', 'לוד', 'כפח']) or (clean_name in heb_letter_ord and 'אידיש' not in blob_txt):
-                langs = ["he"]
-            elif any(k in low_txt for k in ['אידיש', 'farbr', 'farbreingens', 'בארא פארק', 'bp', 'audio']):
-                langs = ["yi"]
-            else:
-                langs = ["he"] if re.search(r'[\u05d0-\u05ea]', sub_clean or clean_name) and 'אידיש' not in blob_txt else ["yi"]
+            norm_farb_lang = low_txt.replace("''", '"').translate(YEAR_QUOTE_TRANS)
+            has_he_lang = any(k in norm_farb_lang for k in ['לה"ק', "להק", "לשון הקודש", 'לשה"ק', "עברית", "hebrew", "ivrit"])
+            has_yi_lang = any(k in norm_farb_lang for k in ["אידיש", "יידיש", "yiddish", "yidish"])
+            langs = []
+            if has_he_lang:
+                langs.append("he")
+            if has_yi_lang:
+                langs.append("yi")
 
             if sub_dir:
                 sec = sub_clean
@@ -3037,9 +3065,9 @@ def build():
         ("התוועדות חסידים", re.compile(r'התוו?עדות|התוועדויות|farbre?ing|פארבריינגען', re.I)),
     ]
     for it in unified:
-        # Never keep "en" on audio/video shiurim (user: אין לר' יואל שיעורים באנגלית)
+        # Never keep "en" on audio/video shiurim (leave empty -> unknown if no other language is verified)
         if "en" in (it.get("l") or []):
-            it["l"] = [c for c in it["l"] if c != "en"] or ["yi"]
+            it["l"] = [c for c in it["l"] if c != "en"]
 
         bk_i = it.get("b", "")
         cat_i = it.get("cat", "")
@@ -3052,13 +3080,16 @@ def build():
                 it["sy"] = num_to_hebrew_year(yn_i)
                 it["syn"] = yn_i
 
-        # Reb Yoel's own farbrengens (when y accidentally captured delivery year >= 5730)
-        if bk_i == "התוועדויות חסידים וזיכרונות" and yrs_i and not it.get("sy"):
-            yn_i = it.get("yn") or 0
-            if yn_i >= 5730:
-                it["sy"] = num_to_hebrew_year(yn_i)
-                it["syn"] = yn_i
+        # Reb Yoel's own farbrengens: move delivery year (>= 5730) to sy and drop commemorative source years when sy is known
+        if bk_i == "התוועדויות חסידים וזיכרונות" and yrs_i:
+            if it.get("sy"):
                 it["y"], it["yn"], it["decs"] = [], 0, []
+            else:
+                yn_i = it.get("yn") or 0
+                if yn_i >= 5730:
+                    it["sy"] = num_to_hebrew_year(yn_i)
+                    it["syn"] = yn_i
+                    it["y"], it["yn"], it["decs"] = [], 0, []
 
         # Hemshech Hachodesh (תשמ"ד / 5744) recordings lacking year in folder/Heichal metadata
         gid_i = it.get("gid") or ""
@@ -3878,6 +3909,32 @@ def build():
                 continue
             if not pri.get("sy") and d.get("sy"):
                 pri["sy"] = d["sy"]
+                if d.get("syn"):
+                    pri["syn"] = d["syn"]
+                if d.get("sdec"):
+                    pri["sdec"] = d["sdec"]
+            elif pri.get("sy") and not pri.get("syn") and d.get("syn"):
+                pri["syn"] = d["syn"]
+                if d.get("sdec") and not pri.get("sdec"):
+                    pri["sdec"] = d["sdec"]
+            if pri.get("b") != "התוועדויות חסידים וזיכרונות" and not pri.get("y") and d.get("y"):
+                pri["y"] = list(d["y"])
+                pri["yn"] = d.get("yn") or 0
+                pri["decs"] = list(d.get("decs") or [])
+            if not pri.get("p") and d.get("p"):
+                pri["p"] = d["p"]
+            if pri.get("cat") != "ניגונים":
+                pri_l = pri.get("l") or []
+                dup_l = d.get("l") or []
+                if not pri_l and dup_l:
+                    pri["l"] = list(dup_l)
+                elif (
+                    "he" not in pri_l
+                    and "he" in dup_l
+                    and pri.get("src") in ("heichal", "gdrive", "podcast_study", "monsey", "merkaz_anash")
+                    and d.get("src") in ("otzer", "podcast_fabrenguen", "podcast_tanya", "gdrive", "video_chasidut", "youtube")
+                ):
+                    pri["l"] = ["he"]
             if not pri.get("loc") and d.get("loc"):
                 pri["loc"] = d["loc"]
             if not pri.get("vi") and d.get("vi"):
@@ -3954,6 +4011,20 @@ def build():
             ) if ev not in ("", 0, None)
         })
         dup_unified_count += 1
+
+    # Apply vetted high-confidence Hebrew language overrides from F:\ (Melukat 1-6 - Hebrew, sim >= 0.752)
+    f_lang_ov_path = os.path.join(BASE_DIR, "scripts", "f_verified_lang_overrides.json")
+    if os.path.exists(f_lang_ov_path):
+        try:
+            force_he_ids = set(json.load(open(f_lang_ov_path, encoding="utf-8")).get("force_he_ids") or [])
+            he_ov_cnt = 0
+            for it in unified:
+                if it["id"] in force_he_ids and it.get("cat") != "ניגונים" and "he" not in (it.get("l") or []):
+                    it["l"] = ["he"]
+                    he_ov_cnt += 1
+            print(f"Applied {he_ov_cnt} vetted F:\\ Hebrew language overrides")
+        except Exception as e:
+            print("WARN loading f_verified_lang_overrides.json:", e)
 
     sources_meta = {
         "heichal": {"name": "היכל מנחם (Chassidus App)", "url": "https://chassidus.com/rebyoel/"},
@@ -4174,7 +4245,7 @@ def build():
 
     # Precomputed Stage 1/2/3 Browse Rollups across (lang, fmt) combinations
     stage_rollups = []
-    langs = ("all", "yi", "he")
+    langs = ("all", "yi", "he", "__unknown__")
     fmts = ("all", "audio", "video") if HIDE_PDF_AND_TEXT_BOOKS else ("all", "audio", "video", "pdf")
     for (cat, rb, bk), entry_list in rollup_items.items():
         bk_chunks = sorted({cid for cid, _ in entry_list})
@@ -4186,7 +4257,10 @@ def build():
                 for _, item in entry_list:
                     if item.get("dupOf"):
                         continue
-                    if l_val != "all" and l_val not in item.get("l", []):
+                    if l_val == "__unknown__":
+                        if item.get("l"):
+                            continue
+                    elif l_val != "all" and l_val not in item.get("l", []):
                         continue
                     if f_val != "all" and f_val not in item.get("f", []):
                         continue

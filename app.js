@@ -7390,11 +7390,11 @@
       if (f.book !== "all" && !itemMatchesBook(it, f.book)) continue;
       if (f.vol !== "all" && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc, f.book)) continue;
       if (f.sec !== "all" && !matchesCatalogBookUnit(it, f.sec, "sec", f.toc, f.book)) continue;
-      if (f.yearMode === "decades" && f.decade !== "all" && !(it.decs || []).includes(f.decade)) continue;
-      if (f.yearMode === "years" && f.year !== "all" && !(it.y || []).includes(f.year)) continue;
+      if (f.yearMode === "decades" && f.decade !== "all" && (f.decade === "__unknown__" ? (it.decs || []).length > 0 : !(it.decs || []).includes(f.decade))) continue;
+      if (f.yearMode === "years" && f.year !== "all" && (f.year === "__unknown__" ? (it.y || []).length > 0 : !(it.y || []).includes(f.year))) continue;
       if (f.shiurYear !== "all" && (f.shiurYear === "__unknown__" ? !!it.sy : it.sy !== f.shiurYear)) continue;
       if (f.loc !== "all" && (f.loc === "__unknown__" ? !!it.loc : it.loc !== f.loc)) continue;
-      if (f.parsha !== "all" && it.p !== f.parsha) continue;
+      if (f.parsha !== "all" && (f.parsha === "__unknown__" ? !!it.p : it.p !== f.parsha)) continue;
       if (f.source !== "all" && it.src !== f.source) continue;
       if (terms.length) {
         facetItems.push(it);
@@ -7423,8 +7423,8 @@
       }
     }
 
-    if (f.sort === "year_asc") filteredOut.sort((a, b) => (a.yn || 99999) - (b.yn || 99999) || (a.ord || 0) - (b.ord || 0));
-    else if (f.sort === "year_desc") filteredOut.sort((a, b) => (b.yn || 0) - (a.yn || 0) || (a.ord || 0) - (b.ord || 0));
+    if (f.sort === "year_asc") filteredOut.sort((a, b) => ((a.yn || a.syn || 99999) - (b.yn || b.syn || 99999)) || ((a.ord || 0) - (b.ord || 0)));
+    else if (f.sort === "year_desc") filteredOut.sort((a, b) => ((b.yn || b.syn || 0) - (a.yn || a.syn || 0)) || ((a.ord || 0) - (b.ord || 0)));
     else if (f.sort === "title_asc") filteredOut.sort((a, b) => HE_COLLATOR.compare(a.t, b.t));
     else if (f.sort === "dur_desc") filteredOut.sort((a, b) => (b.d || 0) - (a.d || 0));
     else if (relevance.size) {
@@ -7549,13 +7549,13 @@
     const vCnt = new Map();
     let sPoolLen = 0;
     const sCnt = new Map();
-    let yPoolLen = 0;
+    let yPoolLen = 0, yUnk = 0;
     const yCnt = new Map();
     let syPoolLen = 0, syUnk = 0;
     const syCnt = new Map();
     let locPoolLen = 0, locUnk = 0;
     const locCnt = new Map();
-    let pPoolLen = 0;
+    let pPoolLen = 0, pUnk = 0;
     const pCnt = new Map();
     let srcPoolLen = 0;
     const srcCnt = new Map();
@@ -7583,10 +7583,10 @@
       if (failMask & (failMask - 1)) continue;
       if (checkCat && it.cat !== f.cat) { failMask |= B_CAT; if (failMask & (failMask - 1)) continue; }
       if (checkRebbe && it.r !== f.rebbe) { failMask |= B_REBBE; if (failMask & (failMask - 1)) continue; }
-      if (checkYear && !((isDecades ? it.decs : it.y) || []).includes(yearVal)) { failMask |= B_YEAR; if (failMask & (failMask - 1)) continue; }
+      if (checkYear && (yearVal === "__unknown__" ? ((isDecades ? it.decs : it.y) || []).length > 0 : !((isDecades ? it.decs : it.y) || []).includes(yearVal))) { failMask |= B_YEAR; if (failMask & (failMask - 1)) continue; }
       if (checkSy && (f.shiurYear === "__unknown__" ? !!it.sy : it.sy !== f.shiurYear)) { failMask |= B_SY; if (failMask & (failMask - 1)) continue; }
       if (checkLoc && (f.loc === "__unknown__" ? !!it.loc : it.loc !== f.loc)) { failMask |= B_LOC; if (failMask & (failMask - 1)) continue; }
-      if (checkParsha && it.p !== f.parsha) { failMask |= B_PARSHA; if (failMask & (failMask - 1)) continue; }
+      if (checkParsha && (f.parsha === "__unknown__" ? !!it.p : it.p !== f.parsha)) { failMask |= B_PARSHA; if (failMask & (failMask - 1)) continue; }
       if (checkSrc && it.src !== f.source) { failMask |= B_SRC; if (failMask & (failMask - 1)) continue; }
       if (checkBook && !itemMatchesBook(it, f.book)) { failMask |= B_BOOK; if (failMask & (failMask - 1)) continue; }
       if (checkVol && !matchesCatalogBookUnit(it, f.vol, "vol", f.toc, f.book)) { failMask |= B_VOL; if (failMask & (failMask - 1)) continue; }
@@ -7635,7 +7635,11 @@
       if (allPass || failMask === B_YEAR) {
         yPoolLen++;
         const ys = isDecades ? it.decs : it.y;
-        for (let j = 0; j < ys.length; j++) yCnt.set(ys[j], (yCnt.get(ys[j]) || 0) + 1);
+        if (ys && ys.length) {
+          for (let j = 0; j < ys.length; j++) yCnt.set(ys[j], (yCnt.get(ys[j]) || 0) + 1);
+        } else {
+          yUnk++;
+        }
       }
       if (allPass || failMask === B_SY) {
         syPoolLen++;
@@ -7650,6 +7654,7 @@
       if (allPass || failMask === B_PARSHA) {
         pPoolLen++;
         if (it.p) pCnt.set(it.p, (pCnt.get(it.p) || 0) + 1);
+        else pUnk++;
       }
       if (allPass || failMask === B_SRC) {
         srcPoolLen++;
@@ -7722,7 +7727,8 @@
     const yFilterName = isDecades ? "decade" : "year";
     el.filterYearList.innerHTML =
       optBtn(yFilterName, "all", "כל השנים", yPoolLen, yearVal) +
-      yKeys.map((yk) => optBtn(yFilterName, yk, yk, yCnt.get(yk), yearVal)).join("");
+      yKeys.map((yk) => optBtn(yFilterName, yk, yk, yCnt.get(yk), yearVal)).join("") +
+      (yUnk ? optBtn(yFilterName, "__unknown__", "לא ידוע", yUnk, yearVal) : "");
 
     const syKeys = sortValuesClean([...syCnt.keys()]);
     if (el.filterShiurYearList) {
@@ -7742,7 +7748,8 @@
     const pKeys = sortValuesClean([...pCnt.keys()]);
     el.filterParshaList.innerHTML =
       optBtn("parsha", "all", "כל הפרשיות והמועדים", pPoolLen, f.parsha) +
-      pKeys.map((pk) => optBtn("parsha", pk, pk, pCnt.get(pk), f.parsha)).join("");
+      pKeys.map((pk) => optBtn("parsha", pk, pk, pCnt.get(pk), f.parsha)).join("") +
+      (pUnk ? optBtn("parsha", "__unknown__", "לא ידוע", pUnk, f.parsha) : "");
 
     el.filterSourceList.innerHTML =
       optBtn("source", "all", "כל המקורות", srcPoolLen, f.source) +
@@ -7753,18 +7760,18 @@
     const f = state.filters;
     const chips = [];
     if (f.q) chips.push(["q", `חיפוש: "${f.q}"`]);
-    if (f.lang !== "all") chips.push(["lang", `שפה: ${LANG_META[f.lang]?.label || f.lang}`]);
+    if (f.lang !== "all") chips.push(["lang", `שפה: ${f.lang === "__unknown__" ? "לא ידוע" : (LANG_META[f.lang]?.label || f.lang)}`]);
     if (f.format !== "all") chips.push(["format", `מדיה: ${FMT_META[f.format]?.label || f.format}`]);
     if (f.cat !== "all") chips.push(["cat", `מדור: ${f.cat}`]);
     if (f.rebbe !== "all") chips.push(["rebbe", `אדמו"ר: ${f.rebbe}`]);
     if (f.book !== "all") chips.push(["book", `ספר: ${f.book}`]);
     if (f.vol !== "all") chips.push(["vol", f.toc ? f.vol : `חלק: ${f.vol}`]);
     if (f.sec !== "all") chips.push(["sec", f.toc ? f.sec : `מאמר: ${f.sec}`]);
-    if (f.yearMode === "decades" && f.decade !== "all") chips.push(["decade", `שנת תוכן (תקופה): ${f.decade}`]);
-    if (f.yearMode === "years" && f.year !== "all") chips.push(["year", `שנת תוכן: ${f.year}`]);
+    if (f.yearMode === "decades" && f.decade !== "all") chips.push(["decade", `שנת תוכן (תקופה): ${f.decade === "__unknown__" ? "לא ידוע" : f.decade}`]);
+    if (f.yearMode === "years" && f.year !== "all") chips.push(["year", `שנת תוכן: ${f.year === "__unknown__" ? "לא ידוע" : f.year}`]);
     if (f.shiurYear !== "all") chips.push(["shiurYear", `שנת שיעור: ${f.shiurYear === "__unknown__" ? "לא ידוע" : f.shiurYear}`]);
     if (f.loc !== "all") chips.push(["loc", `ציבור/מקום: ${f.loc === "__unknown__" ? "לא ידוע" : f.loc}`]);
-    if (f.parsha !== "all") chips.push(["parsha", `פרשה/מועד: ${f.parsha}`]);
+    if (f.parsha !== "all") chips.push(["parsha", `פרשה/מועד: ${f.parsha === "__unknown__" ? "לא ידוע" : f.parsha}`]);
     if (f.source !== "all") chips.push(["source", `מקור: ${SOURCES[f.source]?.name || f.source}`]);
     if (f.showDuplicates) chips.push(["showDuplicates", "🔁 כולל כפילויות זהות"]);
 
