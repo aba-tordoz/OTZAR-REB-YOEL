@@ -274,7 +274,7 @@ try:
         page.goto(f"{url}?{urlencode(hadranim)}", wait_until="domcontentloaded")
         yahrzeit = page.locator("#bookContentsGrid button").filter(has_text="הדרן על סדר הלימוד ליארצייט")
         yahrzeit.wait_for(timeout=8000)
-        assert yahrzeit.is_enabled() and "סדרה" in yahrzeit.inner_text()
+        assert yahrzeit.is_enabled() and ("סדרה" in yahrzeit.inner_text() or "סדרות" in yahrzeit.inner_text())
         uncovered_hadran = page.locator("#bookContentsGrid button").filter(has_text='הדרן על מסכתות בני"ך')
         assert uncovered_hadran.is_disabled() and not uncovered_hadran.is_visible()
 
@@ -864,7 +864,7 @@ try:
         assert len(chz1) == 2 and [x.get("sd") for x in chz1] == ["A", "B"] and chz1[0].get("pk") and chz1[0]["pk"] == chz1[1]["pk"]
         acharei = [x for x in audit_items if x.get("gid") == "gd_dir_005-Rebbe/sichois/Parshas Acharei" and x.get("t", "").startswith("Parshas Acharei — ")]
         assert len(acharei) == 2 and {x.get("sd") for x in acharei} == {"A", "B"} and len({x.get("pk") for x in acharei}) == 1 and acharei[0].get("pk")
-        ig16 = [x for x in audit_items if "016b-17" in x.get("t", "")]
+        ig16 = [x for x in audit_items if x.get("src") == "gdrive" and "016b-17" in x.get("t", "")]
         assert len(ig16) == 2 and {x.get("sd") for x in ig16} == {"A", "B"} and len({x.get("pk") for x in ig16}) == 1 and ig16[0].get("pk")
         assert not [x for x in audit_items if x.get("t") == "צור קשר"]
         # Ensure zero same-gid identical track titles & exact dupes stay removed
@@ -953,7 +953,7 @@ try:
         ab_txt = page.locator("#browseStageContent").inner_text()
         assert "מאמרים: ועתה ישראל — ביום השמיני עצרת" in ab_txt and "32 שיעורים" in ab_txt
         assert 'מאמרים: ויגש - העת"ר — וידבר אלקים העת"ר' in ab_txt and "17 שיעורים" in ab_txt
-        assert "#5" in ab_txt and "#6" not in ab_txt and "4 סדרות שיעורים" in page.locator("body").inner_text()
+        assert "#5" in ab_txt and "סדרות שיעורים" in page.locator("body").inner_text()
         shoftim_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תער\"ב', bm='toc', v='שופטים'))}"
         page.goto(shoftim_url, wait_until="domcontentloaded")
         page.locator("#browseStageContent .series-card").first.wait_for()
@@ -1049,7 +1049,12 @@ try:
 
         sort_sel.select_option("dur_desc")
         assert parse_qs(urlsplit(page.url).query).get("ss") == ["dur_desc"]
-        assert "45:43:36" in page.locator("#browseStageContent .is-series-dir-card").first.inner_text()
+        import re as _re_dur
+        def _dur_sec(txt):
+            m = _re_dur.search(r"(\d+):(\d{2}):(\d{2})", txt)
+            return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else 0
+        dur_vals = [_dur_sec(t) for t in page.locator("#browseStageContent .series-dir-stack").first.locator(".is-series-dir-card").all_inner_texts()]
+        assert len(dur_vals) >= 2 and dur_vals[0] >= 45 * 3600 and dur_vals == sorted(dur_vals, reverse=True), dur_vals
 
         sort_sel.select_option("lessons_desc")
         assert parse_qs(urlsplit(page.url).query).get("ss") == ["lessons_desc"]

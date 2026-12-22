@@ -2519,6 +2519,46 @@ def build():
                 })
 
     # --------------------------------------------------------------------------
+    # 10. CLOUDFLARE R2 CONFIRMED-UPLOADED ARCHIVE AUDIO (scripts/r2_uploaded_items.json)
+    # --------------------------------------------------------------------------
+    r2_items_path = os.path.join(BASE_DIR, "scripts", "r2_uploaded_items.json")
+    if os.path.exists(r2_items_path):
+        try:
+            r2_raw = json.load(open(r2_items_path, encoding="utf-8"))
+            for x in r2_raw:
+                yr_txt = x.get("yr_hint_text") or x.get("t", "")
+                p_txt = x.get("p_hint_text") or x.get("t", "")
+                years, yn, decs = extract_years(x.get("t", ""), yr_txt)
+                parsha = detect_parsha_or_holiday(x.get("t", ""), p_txt)
+                unified.append({
+                    "id": x["id"],
+                    "t": x["t"],
+                    "cat": x["cat"],
+                    "r": x.get("r", ""),
+                    "b": x["b"],
+                    "v": x.get("v", "כללי"),
+                    "sec": x.get("sec", x["t"]),
+                    "ser": x.get("ser", "ארכיון קול מנחם (R2)"),
+                    "ts": "",
+                    "gid": x["gid"],
+                    "ord": extract_part_order(x["t"]),
+                    "sub": x.get("sub", "ארכיון קול מנחם (R2)"),
+                    "l": list(x.get("l") or []),
+                    "f": ["audio"],
+                    "y": years,
+                    "yn": yn,
+                    "decs": decs,
+                    "p": parsha,
+                    "d": int(x.get("d") or 0),
+                    "src": "r2_archive",
+                    "au": x["au"],
+                    "pg": "",
+                })
+            print(f"[R2] Loaded {len(r2_raw)} confirmed-uploaded R2 audio items")
+        except Exception as e:
+            print("WARN loading r2_uploaded_items.json:", e)
+
+    # --------------------------------------------------------------------------
     # Split collided Otzer/Heichal series & disambiguate Part 1 / Part 2 titles
     # --------------------------------------------------------------------------
     by_gid_raw = defaultdict(list)
@@ -3361,7 +3401,7 @@ def build():
     source_priority = {
         "hebrewbooks": 0, "podcast_tanya": 1, "podcast_fabrenguen": 2, "otzer": 3,
         "merkaz_anash": 4, "monsey": 5, "melukat": 6, "podcast_study": 7,
-        "podcast_chazara": 8, "video_chasidut": 9, "youtube": 10, "heichal": 11, "gdrive": 12,
+        "podcast_chazara": 8, "video_chasidut": 9, "youtube": 10, "heichal": 11, "gdrive": 12, "r2_archive": 13,
     }
     unified.sort(key=lambda x: (source_priority.get(x["src"], 99), x["gid"], x["ord"], x["t"]))
 
@@ -4040,6 +4080,7 @@ def build():
         "youtube": {"name": "יוטיוב / סינון 770", "url": "https://sinun770.org/author/UCHNCfybOXvA1N3P1B1Eyg-A/"},
         "otzer": {"name": "אוצר החסידות", "url": "https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/"},
         "hebrewbooks": {"name": "HebrewBooks (ספרים מודפסים)", "url": "https://hebrewbooks.org/54885"},
+        "r2_archive": {"name": "ארכיון קול מנחם (R2)", "url": "https://pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev"},
     }
 
     active_sources_meta = {
