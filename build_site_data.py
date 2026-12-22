@@ -2431,6 +2431,65 @@ def build():
                 "pg": "https://drive.google.com/drive/folders/1eIJ2a-E3RVdBWcrIGxv4DUD4zYiOokhp",
             })
 
+        # E. Submitted Likutei Sichos Vol. 5 & Vol. 6 Google Drive series
+        ls_extra_specs = [
+            (
+                "1p8QT39pXMneAqqFKynQ23z8XqE8U8nAa",
+                "חלק ה",
+                "פרשת ויגש (ב)",
+                "ויגש",
+                "לקוטי שיחות חלק ה — ויגש ב (Google Drive)",
+                "gd_ls_vol5_vayigash_2",
+                'שיעורי ר\' יואל כהן בליקוטי שיחות חלק ה, פרשת ויגש שיחה ב\'',
+                [],
+            ),
+            (
+                "15UfXSYDOVQPd_wbRXcVTDHjA1T-dBrAu",
+                "חלק ו",
+                "פרשת שמות (ב)",
+                "שמות",
+                "לקוטי שיחות חלק ו — שמות ב (Google Drive)",
+                "gd_ls_vol6_shemos_2",
+                'שיעורי ר\' יואל כהן בליקוטי שיחות חלק ו, פרשת שמות שיחה ב\'',
+                [],
+            ),
+        ]
+        for folder_id, vol_label, sec_label, parsha_label, ser_label, gid_label, sub_label, lang_list in ls_extra_specs:
+            ls_folder = extra_gd.get(folder_id) or {}
+            for idx_ls, f in enumerate(ls_folder.get("files", []), start=1):
+                item_id = f"gd_{f['id']}"
+                if item_id in seen_ids_gd:
+                    continue
+                seen_ids_gd.add(item_id)
+                rk_q = f"?resourcekey={f['rkey']}" if f.get("rkey") else ""
+                rk_amp = f"&resourcekey={f['rkey']}" if f.get("rkey") else ""
+                unified.append({
+                    "id": item_id,
+                    "t": f.get("disp") or re.sub(r"\.mp3$", "", f.get("title", ""), flags=re.I).strip(),
+                    "cat": "ספרים",
+                    "r": REBBE_LUBAVITCH,
+                    "b": "ליקוטי שיחות",
+                    "v": vol_label,
+                    "sec": sec_label,
+                    "ser": ser_label,
+                    "ts": "",
+                    "gid": gid_label,
+                    "ord": int(f.get("ord") or (idx_ls * 10)),
+                    "sub": sub_label,
+                    "l": list(lang_list),
+                    "f": ["audio"],
+                    "y": [],
+                    "yn": None,
+                    "decs": [],
+                    "p": parsha_label,
+                    "d": int(f.get("d") or 0),
+                    "src": "gdrive",
+                    "pd": "",
+                    "dr": f"https://drive.google.com/file/d/{f['id']}/preview{rk_q}",
+                    "dl": f"https://drive.google.com/uc?export=download&id={f['id']}{rk_amp}",
+                    "pg": f"https://drive.google.com/drive/folders/{folder_id}",
+                })
+
     # --------------------------------------------------------------------------
     # Split collided Otzer/Heichal series & disambiguate Part 1 / Part 2 titles
     # --------------------------------------------------------------------------

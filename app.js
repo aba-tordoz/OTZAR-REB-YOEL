@@ -429,6 +429,7 @@
   const LANG_META = {
     yi: { label: "אידיש", cls: "badge-yi" },
     he: { label: "עברית", cls: "badge-he" },
+    __unknown__: { label: "לא ידוע", cls: "badge-unknown" },
   };
   const SHORT_SOURCES = {
     heichal: "היכל מנחם",
@@ -1258,12 +1259,22 @@
     }
     return out.join("");
   }
+  function matchesLang(it, lang) {
+    if (lang === "all") return true;
+    const ls = it?.l || [];
+    if (lang === "__unknown__") return ls.length === 0;
+    return ls.includes(lang);
+  }
   function getLangText(it) {
-    return (it?.l || []).map((c) => LANG_META[c]?.label || c).filter(Boolean).join(" / ");
+    const ls = it?.l || [];
+    if (!ls.length) return "לא ידוע";
+    return ls.map((c) => LANG_META[c]?.label || c).filter(Boolean).join(" / ");
   }
 
   function getLangBadges(it) {
-    return (it.l || []).map((c) => {
+    const ls = it?.l || [];
+    if (!ls.length) return `<span class="badge badge-unknown">שפה לא ידועה</span>`;
+    return ls.map((c) => {
       const m = LANG_META[c] || { label: c, cls: "" };
       return `<span class="badge ${m.cls}">${escHtml(m.label)}</span>`;
     }).join("");
@@ -1879,7 +1890,7 @@
     const { lang, fmt } = state.browse;
     return ITEMS.filter((it) => {
       if (it.dupOf) return false;
-      if (lang !== "all" && !(it.l || []).includes(lang)) return false;
+      if (!matchesLang(it, lang)) return false;
       if (fmt !== "all" && !(it.f || []).includes(fmt)) return false;
       return true;
     });
@@ -5961,7 +5972,8 @@
     const totalDur = orderedTracks.reduce((s, t) => s + (t.d || 0), 0);
     const partialDur = orderedTracks.some((t) => !(t.d > 0));
     const durTxt = totalDur > 0 ? `${partialDur ? "לפחות " : ""}${formatTime(totalDur)}` : "";
-    const langs = [...new Set(orderedTracks.flatMap((t) => t.l || []))].map((c) => LANG_META[c]?.label || c).filter(Boolean).join(" / ");
+    const langCodes = [...new Set(orderedTracks.flatMap((t) => t.l || []))];
+    const langs = langCodes.length ? langCodes.map((c) => LANG_META[c]?.label || c).filter(Boolean).join(" / ") : "לא ידוע";
     const countTxt = lessons === 1 ? "שיעור 1" : `${lessons.toLocaleString("he-IL")} שיעורים`;
 
     const hasRawAu = orderedTracks.some((t) => !!getValidatedAudioUrl(t, { ignoreFailed: true }) || !!t.au);
@@ -7371,7 +7383,7 @@
     for (let i = 0; i < ITEMS.length; i++) {
       const it = ITEMS[i];
       if (!f.showDuplicates && it.dupOf) continue;
-      if (f.lang !== "all" && !(it.l || []).includes(f.lang)) continue;
+      if (!matchesLang(it, f.lang)) continue;
       if (f.format !== "all" && !(it.f || []).includes(f.format)) continue;
       if (f.cat !== "all" && it.cat !== f.cat) continue;
       if (f.rebbe !== "all" && it.r !== f.rebbe) continue;
@@ -7525,7 +7537,7 @@
     const B_PARSHA = 1 << 10;
     const B_SRC = 1 << 11;
 
-    let lPoolLen = 0, lYi = 0, lHe = 0;
+    let lPoolLen = 0, lYi = 0, lHe = 0, lUnk = 0;
     let fPoolLen = 0, fAudio = 0, fVideo = 0;
     let cPoolLen = 0;
     const cCnt = new Map();
@@ -7566,7 +7578,7 @@
       const it = ITEMS[i];
       if (!showDups && it.dupOf) continue;
       let failMask = 0;
-      if (checkLang && !(it.l || []).includes(f.lang)) failMask |= B_LANG;
+      if (checkLang && !matchesLang(it, f.lang)) failMask |= B_LANG;
       if (checkFmt && !(it.f || []).includes(f.format)) failMask |= B_FMT;
       if (failMask & (failMask - 1)) continue;
       if (checkCat && it.cat !== f.cat) { failMask |= B_CAT; if (failMask & (failMask - 1)) continue; }
@@ -7585,9 +7597,11 @@
       if (allPass || failMask === B_LANG) {
         lPoolLen++;
         const ls = it.l;
-        if (ls) {
+        if (ls && ls.length) {
           if (ls.includes("yi")) lYi++;
           if (ls.includes("he")) lHe++;
+        } else {
+          lUnk++;
         }
       }
       if (allPass || failMask === B_FMT) {
@@ -7652,7 +7666,8 @@
     el.filterLangList.innerHTML =
       optBtn("lang", "all", "כל השפות", lPoolLen, f.lang) +
       optBtn("lang", "yi", LANG_META.yi.label, lYi, f.lang) +
-      optBtn("lang", "he", LANG_META.he.label, lHe, f.lang);
+      optBtn("lang", "he", LANG_META.he.label, lHe, f.lang) +
+      (lUnk ? optBtn("lang", "__unknown__", "לא ידוע", lUnk, f.lang) : "");
 
     el.filterFormatList.innerHTML =
       optBtn("format", "all", "הכל", fPoolLen, f.format) +
