@@ -11,6 +11,9 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 BASE_DIR = r"C:\Users\avremi-c\.gemini\antigravity\scratch\reb_yoel_archive"
+sys.path.insert(0, os.path.join(BASE_DIR, "scripts"))
+import curate
+import hebrew_names
 CACHE_DIR = os.path.join(BASE_DIR, "raw_cache")
 DATA_DIR = os.path.join(BASE_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -117,7 +120,7 @@ def year_to_decade(yn):
 
 YEAR_QUOTE_TRANS = str.maketrans({"״": '"', "”": '"', "׳": "'", "’": "'"})
 KI_PREFIX_RE = re.compile(r'כי\s+$')
-AYEN_BEIS_YEAR_RE = re.compile(r'(?:המשך|תער"ב|מאמרי)\s+ע"ב|ע"ב\s*[-–]|(?<![א-ת])ה?עת"ר(?![א-ת])')
+AYEN_BEIS_YEAR_RE = re.compile(r'(?:המשך|תער"ב|מאמרי)\s+ע"ב|ע"ב\s*[-–]')  # עת"ר is 5670 and העת"ר is 5675, see below
 SAMECH_VOV_YEAR_RE = re.compile(r'(?:המשך|מאמרי)\s+ס"ו|ס"ו\s*[-–]|ס"ו\s+שיעור')
 
 def extract_years(*texts):
@@ -140,6 +143,10 @@ def extract_years(*texts):
             found[num_to_hebrew_year(yn)] = yn
     if AYEN_BEIS_YEAR_RE.search(norm_blob):
         found['תרע"ב'] = 5672
+    if re.search(r'(?<![א-ת])עת"ר(?![א-ת])', norm_blob):
+        found['עת"ר'] = 5670
+    if re.search(r'(?<![א-ת])העת"ר(?![א-ת])', norm_blob):
+        found['תרע"ה'] = 5675
     if SAMECH_VOV_YEAR_RE.search(norm_blob):
         found['תרס"ו'] = 5666
     years_list = list(found.keys())
@@ -853,7 +860,7 @@ GD_RASHAB_66_MAP = {
     "001": 'יו"ט של ר"ה — תחלת ההמשך',
     "010": "ואברהם זקן - ויתן לך",
     "019-024": "המשך החודש הזה (י\"ט–כ\"ד)",
-    "027": "ושאבתם מים בששון",
+    "027": "כי תבואו וגו' ושבתה",
     "028": "במדבר סיני",
     "034": "אז ישיר ישראל",
     "035": "כי מראש אמנה",
@@ -2543,6 +2550,7 @@ def build():
                     "gid": x["gid"],
                     "ord": extract_part_order(x["t"]),
                     "sub": x.get("sub", "ארכיון קול מנחם (R2)"),
+                    "alb": x.get("alb", ""),
                     "l": list(x.get("l") or []),
                     "f": ["audio"],
                     "y": years,
@@ -2813,7 +2821,7 @@ def build():
                     elif "ki imcha" in lt:
                         ma = 'כי עמך מקור חיים'
                     elif "veshavsa" in lt:
-                        ma, mas = 'אדם כי יהיה בעור', ['אדם כי יהיה בעור', 'ושאבתם מים בששון']
+                        ma, mas = 'אדם כי יהיה בעור', ['אדם כי יהיה בעור', "כי תבואו וגו' ושבתה"]
                     elif "adam ihie beor" in lt:
                         ma = 'אדם כי יהיה בעור'
                     elif "bamidbar" in lt:
@@ -3079,6 +3087,10 @@ def build():
                 elif any(k in lt_m for k in ["החודש", "פסח", "מצה"]): m_off = 40
                 elif any(k in lt_m for k in ["שבועות", "הר סיני", "במדבר", "נשא", "צאינה"]): m_off = 60
                 it["mo"] = it["yn"] * 100 + m_off
+
+    # Placement rules shared by every source (scripts/curate.py)
+    for why, n in curate.place(unified).most_common():
+        print(f"[curate] {n:5d}  {why}")
 
     # Separate Content/Maamar Year (y) vs Shiur Delivery Year (sy) + Explicit Venue/Audience (loc), ZERO guessing!
     PRE_5710_BOOKS = {
@@ -3935,6 +3947,13 @@ def build():
             print(f"[Pass B5b] Unified complete series {q_sk[1]} ({ser_orig_dup[q_sk]} tracks) over partial {p_sk[1]} ({len(p_rids)} tracks, swapped {swapped})")
             break
 
+    # Hebrew names for titles that arrive in English (scripts/hebrew_names.py); source title kept in "ot"
+    name_log, name_unknown = hebrew_names.hebraize(unified)
+    for why, n in name_log.most_common():
+        print(f"[names] {n:5d}  {why}")
+    for lab, n in name_unknown.most_common(40):
+        print(f"[names] not translated ({n}): {lab}")
+
     dup_unified_count = 0
     for root_id, clus in cluster_members.items():
         if len(clus) < 2:
@@ -4026,6 +4045,9 @@ def build():
             dup_unified_count += 1
         if pri_dups:
             pri["dups"] = pri_dups
+
+    for why, n in curate.by_sound(unified).items():
+        print(f"[curate] {n:5d}  {why}")
 
     # Explicit verified direct R2 streaming URLs for Bati Legani 5727 (Hebrew, 2-part series)
     # Keep our unified 2-part series primary; both parts stream smoothly from Cloudflare R2.

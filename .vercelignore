@@ -6,4 +6,5 @@ __pycache__/
 harvest_all.py
 build_site_data.py
 AGENTS.md
+CLAUDE.md
 .nojekyll

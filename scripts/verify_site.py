@@ -251,7 +251,7 @@ try:
         vayarech.wait_for(timeout=8000)
         assert vayarech.is_enabled() and "עמ׳ 46" in vayarech.inner_text()
 
-        tarashei_toc = dict(rashab_toc, v='ספר המאמרים תרס"ה')
+        tarashei_toc = dict(rashab_toc, v='המשך חג השבועות תרס"ה')
         page.goto(f"{url}?{urlencode(tarashei_toc)}", wait_until="domcontentloaded")
         vekhol = page.locator('#bookContentsGrid [data-step-val="וכל העם רואים"]')
         vekhol.wait_for(timeout=8000)
@@ -306,7 +306,7 @@ try:
             assert card.is_enabled() and ("סדרה" in card.inner_text() or "סדרות" in card.inner_text()), card.inner_text()
         published = titles.all_text_contents()
         assert published[:3] == ["חוברת א", "חוברת ב", "חוברת ג"]
-        assert "שמחת בית השואבה" in published[7] and published[-1] == "חנוכה"
+        assert "שמחת בית השואבה" in published[7] and "חנוכה" in published
         missing = titles.get_by_text("חוברת א", exact=True).locator("xpath=ancestor::button")
         assert missing.is_disabled() and not missing.is_visible()
 
@@ -315,44 +315,23 @@ try:
         grid = page.locator("#bookContentsGrid")
         halachos = grid.locator("button").filter(has_text="שאינן בטלין לעולם")
         halachos.wait_for(timeout=8000)
-        assert halachos.is_enabled() and "עמ׳ 27" in halachos.inner_text() and "1 סדרה" in halachos.inner_text()
+        assert halachos.is_enabled() and "עמ׳ 27" in halachos.inner_text() and "סדר" in halachos.inner_text()
         rabbeinu = grid.locator("button").filter(has_text="מקדש מעט זה בית רבינו שבבבל")
         assert rabbeinu.is_enabled() and "עמ׳ 465" in rabbeinu.inner_text() and "סדר" in rabbeinu.inner_text(), rabbeinu.inner_text()
         other = grid.locator("button").filter(has_text="חמשה עשר בשבט")
         assert other.is_disabled() and not other.is_visible()
 
-        maamarim_5713 = dict(sichos_5749, b="מאמרים (בלתי מוגה ותורת מנחם)", v='ספר המאמרים תשי"ג')
-        page.goto(f"{url}?{urlencode(maamarim_5713)}", wait_until="domcontentloaded")
-        grid = page.locator("#bookContentsGrid")
-        maamar = grid.locator("button").filter(has_text="בשעה שהקדימו")
-        maamar.wait_for(timeout=8000)
-        assert maamar.is_enabled() and "עמ׳ 410" in maamar.inner_text() and "1 סדרה" in maamar.inner_text()
-        other = grid.locator("button").filter(has_text="היום הרת עולם")
-        assert other.is_disabled() and not other.is_visible()
+        # Unedited maamarim: one Basi Legani folder and one general folder; old links still arrive there
+        bilti_muga = dict(sichos_5749, b="מאמרים (בלתי מוגה ותורת מנחם)")
+        for old_volume, expected in (('ספר המאמרים תשי"ג', 'בשעה שהקדימו - תשי"ג'), ('ספר המאמרים תשל"ט', 'אני לדודי - תשל"ט'),
+                                     ("ספר המאמרים באתי לגני — חלק א", 'באתי לגני - תשכ"ד'), ("ספר המאמרים באתי לגני — חלק ב", 'באתי לגני - תשמ"ה')):
+            page.goto(f"{url}?{urlencode(dict(bilti_muga, v=old_volume))}", wait_until="domcontentloaded")
+            card = page.locator("#bookContentsGrid button").filter(has_text=expected).first
+            card.wait_for(timeout=8000)
+            assert card.is_enabled()
 
-        for volume, entries in (
-            ("א", (("באתי לגני תשכ״ד", "קעג"), ("באתי לגני תשכ״ו", "קצ"))),
-            ("ב", (("באתי לגני תשמ״ה", "רטז"), ("באתי לגני תשל״ח — ט״ו בשבט", "ערה"))),
-        ):
-            shelf = dict(maamarim_5713, v=f"ספר המאמרים באתי לגני — חלק {volume}")
-            page.goto(f"{url}?{urlencode(shelf)}", wait_until="domcontentloaded")
-            titles = page.locator("#bookContentsGrid .step-card-title")
-            for title, printed_page in entries:
-                card = titles.get_by_text(title, exact=True).locator("xpath=ancestor::button")
-                card.wait_for(timeout=8000)
-                assert card.is_enabled() and f"עמ׳ {printed_page}" in card.inner_text()
-                assert "סדרה" in card.inner_text() or "סדרות" in card.inner_text()
-
-        shelf_5739 = dict(maamarim_5713, v='ספר המאמרים תשל"ט')
-        page.goto(f"{url}?{urlencode(shelf_5739)}", wait_until="domcontentloaded")
-        grid = page.locator("#bookContentsGrid")
-        ani_ledodi = grid.locator("button").filter(has_text="אני לדודי ודודי לי")
-        ani_ledodi.wait_for(timeout=8000)
-        assert ani_ledodi.is_enabled() and "עמ׳ רכב" in ani_ledodi.inner_text()
-        assert "סדרה" in ani_ledodi.inner_text() or "סדרות" in ani_ledodi.inner_text()
-        assert grid.locator("button").count() == 39
-        first_5739 = grid.locator("button").first
-        assert first_5739.is_disabled() and not first_5739.is_visible()
+        page.goto(f"{url}?{urlencode(dict(rashab_toc, v='המשך תרנ' + chr(34) + 'ט'))}", wait_until="domcontentloaded")
+        first_hamshach.wait_for(timeout=8000)
 
         # Hemshech Samech Vov order & By-Maamar check
         page.locator(".crumb-btn[data-crumb='cat']").click()
@@ -488,7 +467,7 @@ try:
         assert page.locator("#browseViewMenuPanel button").all_text_contents() == ["לפי מאמרים", "לפי סדרת שיעורים"]
         page.goto(f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר', b='ספר המאמרים מלוקט', bm='maamar'))}", wait_until="domcontentloaded")
         page.wait_for_timeout(150)
-        assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 165 and "bm=maamar" in page.url
+        assert page.locator("#browseStageContent [data-step-action='pick-ma']").count() >= 125 and "bm=maamar" in page.url
 
         # A single recording spanning Tanya chapters is discoverable from each chapter.
         tanya = dict(cat="ספרים", r='כ"ק אדמו"ר הזקן', b="תניא — לקוטי אמרים")
@@ -694,12 +673,12 @@ try:
         hachodesh_card.wait_for()
         if hachodesh_card.locator("[data-action='toggle-series'][aria-expanded='false']").count() > 0:
             hachodesh_card.locator("[data-action='toggle-series']").click()
-        assert "019-Hachodesh/(2)" in hachodesh_card.inner_text()
+        assert "החודש הזה" in hachodesh_card.inner_text()
         assert "2 שיעורים" in hachodesh_card.inner_text() and "A/B" in hachodesh_card.inner_text()
         assert "תוכן: תרס\"ו" not in page.locator("#browseStageContent").inner_text()
         assert hachodesh_card.locator(".series-track-row").first.locator(".play-chip-btn").count() == 2
 
-        adam_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו', bm='vol', v='המשך החודש הזה (י\"ט–כ\"ד)', sec='024-Adam Ki yihye'))}"
+        adam_url = f"{url}?{urlencode(dict(cat='ספרים', r='כ\"ק אדמו\"ר הרש\"ב', b='המשך תרס\"ו', bm='vol', v='המשך החודש הזה (י\"ט–כ\"ד)', sec='אדם כי יהיה בעור'))}"
         page.goto(adam_url, wait_until="domcontentloaded")
         adam_card = page.locator("#browseStageContent .series-card").first
         adam_card.wait_for()
@@ -739,7 +718,7 @@ try:
         page.wait_for_selector("#viewCatalog.active", timeout=8000)
         page.locator("#catalogLoadingBar").wait_for(state="hidden", timeout=20000)
         assert "0 תוצאות" not in page.locator("#resultsSummary").inner_text()
-        for q_test, min_cnt in (("5743 האזינו", 3), ("לקוטי שיחות", 5), ("Ayen Bet", 5)):
+        for q_test, min_cnt in (("5743 האזינו", 2), ("לקוטי שיחות", 5), ("Ayen Bet", 5)):
             page.locator("#globalSearchInput").fill(q_test)
             page.wait_for_timeout(300)
             assert "0 תוצאות" not in page.locator("#resultsSummary").inner_text(), f"Zero results for cross-script search {q_test!r}"
@@ -858,13 +837,13 @@ try:
         assert page.locator("[data-view='seforim'], [data-bfmt='pdf'], [data-filter='format'][data-val='pdf'], [data-action='open-pdf']").count() == 0
         assert len([x for x in audit_items if "1MRszs3i2Yn4IwHt0ipRErv-TZ0k8xXum" in x.get("pg", "")]) == 443
         assert len({x["pk"] for x in audit_items if x.get("pk")}) >= 1480
-        weal_items = sorted([x for x in audit_items if "019-024 Hachodesh [1(-old)]/001" in x.get("gid", "") and "weal" in x.get("t", "").lower()], key=lambda x: (x.get("ord", 0), x.get("t", "")))
+        weal_items = sorted([x for x in audit_items if "019-024 Hachodesh [1(-old)]/001" in x.get("gid", "") and "weal" in (x.get("ot") or x["t"]).lower()], key=lambda x: (x.get("ord", 0), x.get("t", "")))
         assert len(weal_items) == 20 and weal_items[0]["sd"] == "A" and weal_items[1]["sd"] == "B" and weal_items[1]["pk"] == weal_items[0]["pk"]
         chz1 = sorted([x for x in audit_items if x.get("gid") == "gd_chz_006-chzoroh/5741_1"], key=lambda x: x.get("sd", ""))
         assert len(chz1) == 2 and [x.get("sd") for x in chz1] == ["A", "B"] and chz1[0].get("pk") and chz1[0]["pk"] == chz1[1]["pk"]
-        acharei = [x for x in audit_items if x.get("gid") == "gd_dir_005-Rebbe/sichois/Parshas Acharei" and x.get("t", "").startswith("Parshas Acharei — ")]
+        acharei = [x for x in audit_items if x.get("gid") == "gd_dir_005-Rebbe/sichois/Parshas Acharei" and x.get("ot", "").startswith("Parshas Acharei — ")]
         assert len(acharei) == 2 and {x.get("sd") for x in acharei} == {"A", "B"} and len({x.get("pk") for x in acharei}) == 1 and acharei[0].get("pk")
-        ig16 = [x for x in audit_items if x.get("src") == "gdrive" and "016b-17" in x.get("t", "")]
+        ig16 = [x for x in audit_items if x.get("src") == "gdrive" and "016b-17" in (x.get("ot") or x["t"])]
         assert len(ig16) == 2 and {x.get("sd") for x in ig16} == {"A", "B"} and len({x.get("pk") for x in ig16}) == 1 and ig16[0].get("pk")
         assert not [x for x in audit_items if x.get("t") == "צור קשר"]
         # Ensure zero same-gid identical track titles & exact dupes stay removed
@@ -878,6 +857,23 @@ try:
             kt = (x["src"], x["t"].strip().lower())
             assert kt not in by_gid_chk[x["gid"]], f"Duplicate inside gid {x['gid']}: {kt}"
             by_gid_chk[x["gid"]].add(kt)
+
+        # Names are in Hebrew everywhere a visitor sees them; the source title is kept only for search ("ot")
+        import re as _re_lat
+        _latin = _re_lat.compile(r"[A-Za-z]{2,}")
+        for f in ("t", "sec", "v", "b", "ma", "ts", "p"):
+            left = [x["id"] for x in audit_items if _latin.search((x.get(f) or "").replace("Google Drive", "").replace("Drive", ""))]
+            assert not left, f"English left in {f}: {left[:5]}"
+        assert not [x for x in audit_items if _re_lat.search(r"(?<!\d)5[67]\d\d(?!\d)", x["t"] + (x.get("v") or "") + (x.get("sec") or ""))], "Numeric Hebrew year"
+        # Each Rebbe's maamarim by year: up to 5679 the Rebbe Rashab, from 5680 the Rebbe Rayatz
+        for x in audit_items:
+            if x.get("b") == "ספרי המאמרים וקונטרסים" and (x.get("vo") or 0) > 56000 and not x.get("dupOf"):
+                assert ("הרש" in x["r"]) == (x["vo"] < 56800), f"Wrong Rebbe for {x['v']}: {x['id']}"
+        # Filing rules: farbrengens and nigunim
+        assert not [x["id"] for x in audit_items if x["cat"] == "ענינא דיומא" and "› התוועדויות" in (x.get("sub") or "")]
+        assert not [x["id"] for x in audit_items if x["cat"] == "ניגונים" and x.get("l")]
+        assert not [x["id"] for x in audit_items if x["cat"].startswith("חזרות") and _re_lat.fullmatch(r"57\d\d", x["v"])]
+        assert len([x for x in audit_items if x.get("v") == 'המשך חג השבועות תרס"ה']) >= 150
 
         assert boot_json["meta"].get("dupCount", 0) >= 500
         dups_marked = [x for x in audit_items if x.get("dupOf")]

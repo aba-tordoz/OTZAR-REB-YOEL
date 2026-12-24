@@ -104,6 +104,10 @@ def detect_month(text):
             return heb
     return ""
 
+def tag_label(id3):
+    id3 = id3 or {}
+    return " | ".join(str(id3[k]).strip() for k in ("album", "artist") if str(id3.get(k) or "").strip())
+
 def classify(it):
     rk = it["r2_key"]
     lp = it.get("orig_path") or it.get("local_path") or ""
@@ -199,7 +203,7 @@ def classify(it):
         heb_vols = {"1": "א'", "2": "ב'", "3": "ג'", "4": "ד'", "5": "ה'", "6": "ו'"}
         if m_vol:
             vv = m_vol.group(1)
-            v = f"מלוקט (מהדורת קה\"ת) — חלק {heb_vols.get(vv, vv)}"
+            v = f"מלוקט (מהדורת קה\"ת) — חלק {heb_vols.get(vv) or vv + chr(39)}"
         else:
             v = "מאמרים מלוקטים — כללי"
         sec = parent if (parent and "melukat" not in parent.lower() and "מלוקט" not in parent) else re.sub(r'\s*\d+\s*[a-dA-D]?$', '', fn_stem).strip()
@@ -275,6 +279,8 @@ def main():
             "ser": f"ארכיון קול מנחם (R2) — {parent}" if parent else "ארכיון קול מנחם (R2)",
             "gid": gid,
             "sub": sub_ctx or "ארכיון קול מנחם (R2)",
+            # The file's own album/artist tags often name the maamar when the folder does not.
+            "alb": tag_label(it.get("id3")),
             "l": langs,
             "d": int(round(it.get("duration_sec") or 0)),
             "au": au_url,

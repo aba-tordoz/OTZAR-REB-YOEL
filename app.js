@@ -267,6 +267,7 @@
       pushNorm(it.r);
       pushNorm(it.sec);
       pushNorm(it.ser);
+      pushNorm(it.ot);
       pushNorm(it.ts);
       pushNorm(it.sub);
       pushNorm(it.p);
@@ -585,7 +586,7 @@
   }
 
   function extractExplicitTrackUnitNumbers(item, first, last) {
-    const raw = String(item?.pt || item?.t || "");
+    const raw = String(item?.ot || item?.t || "");   // siman numbers are written in the source title
     if (!raw) return [];
     // Inspect the track portion after any series-folder prefix ("49-88 [1] — 002 [50-51]")
     const sepIdx = raw.lastIndexOf("—");
@@ -779,10 +780,6 @@
       else if (it.t.includes("וידבר אלקים")) units = ['וידבר אלקים העת"ר'];
     }
     if (!units.length) units = [volume];
-    if (seferHasichos5752Section(it)) units = [...new Set([...units, 'ספר השיחות תשנ"ב'])];
-    if (isMaamarim5713Lesson(it)) units = [...units, maamarim5713Volume];
-    const printedMaamar = rebbeMaamarRecording(it);
-    if (printedMaamar) units = [...units, printedMaamar[0]];
     return units;
   }
 
@@ -829,11 +826,6 @@
   }
 
   function bookSectionsSingle(it, volume) {
-    if (rebbeMaamarContents.has(volume)) {
-      const recording = rebbeMaamarRecording(it);
-      if (recording?.[0] === volume) return [recording[1]];
-    }
-    if (volume === maamarim5713Volume && isMaamarim5713Lesson(it)) return ["בשעה שהקדימו"];
     if (volume === 'ספר השיחות תשנ"ב') {
       const section = seferHasichos5752Section(it);
       if (section) return [section];
@@ -844,16 +836,16 @@
     const section = it.sec || it.t;
     let units = it.b === "קונטרסים" ? numberedBookUnits(section, sectionLabels) : [];
     if (!units.length) units = it.mas || [it.ma || section];
-    if (it.b === "ליקוטי שיחות" && it.v === 'חלק י"ז' && /^Parshas Tazriah-Hachodesh\b/i.test(it.t)) {
+    if (it.b === "ליקוטי שיחות" && it.v === 'חלק י"ז' && /^Parshas Tazriah-Hachodesh\b/i.test(it.ot || it.t)) {
       units = ["תזריע — פרשת החודש"];
     }
-    if (it.b === "ליקוטי שיחות" && it.v === "חלק ו" && /^YISRO 6 2\b/i.test(it.t)) {
+    if (it.b === "ליקוטי שיחות" && it.v === "חלק ו" && /^YISRO 6 2\b/i.test(it.ot || it.t)) {
       units = ["יתרו — שיחה ב"];
     }
     if (it.b === "ספרי המאמרים וקונטרסים" && it.v === 'ספר המאמרים תש"ח' && it.sec === 'תשרי תש"ח') {
-      if (/\[OLOH ELOKIM\]/i.test(it.t)) units = ["עלה אלקים בתרועה"];
-      if (/\[ZEH HAYOM\]/i.test(it.t)) units = ["זה היום תחילת מעשיך"];
-      if (/\[SHIR H-END KI CHELK\]/i.test(it.t)) units = ["שיר המעלות ממעמקים", "כי חלק הוי׳ עמו"];
+      if (/\[OLOH ELOKIM\]/i.test(it.ot || it.t)) units = ["עלה אלקים בתרועה"];
+      if (/\[ZEH HAYOM\]/i.test(it.ot || it.t)) units = ["זה היום תחילת מעשיך"];
+      if (/\[SHIR H-END KI CHELK\]/i.test(it.ot || it.t)) units = ["שיר המעלות ממעמקים", "כי חלק הוי׳ עמו"];
     }
     return units.map(label => it.b === "ספר המאמרים מלוקט"
       ? melukatRecordingSection(it, it.v, label) : printedSection(it.b, label, it.v));
@@ -1262,17 +1254,26 @@
   function matchesLang(it, lang) {
     if (lang === "all") return true;
     const ls = it?.l || [];
-    if (lang === "__unknown__") return ls.length === 0;
+    if (lang === "__unknown__") return ls.length === 0 && it?.cat !== "ניגונים";
     return ls.includes(lang);
   }
+  // A melody is a "nigun", never a "shiur"
+  function lessonWords(cat, txt) {
+    return cat === "ניגונים"
+      ? txt.replace(/סדרות ושיעורים/g, "קבוצות").replace(/סדרות שיעורים/g, "קבוצות ניגונים").replace(/סדרת שיעורים/g, "קבוצת ניגונים").replace(/שיעורים/g, "ניגונים").replace(/שיעור/g, "ניגון")
+      : txt;
+  }
+
   function getLangText(it) {
     const ls = it?.l || [];
+    if (it?.cat === "ניגונים") return "";
     if (!ls.length) return "לא ידוע";
     return ls.map((c) => LANG_META[c]?.label || c).filter(Boolean).join(" / ");
   }
 
   function getLangBadges(it) {
     const ls = it?.l || [];
+    if (it?.cat === "ניגונים") return "";
     if (!ls.length) return `<span class="badge badge-unknown">שפה לא ידועה</span>`;
     return ls.map((c) => {
       const m = LANG_META[c] || { label: c, cls: "" };
@@ -1688,6 +1689,9 @@
         rawBookParam = resolvedItem?.b || (oldVolume === "רשימות"
           ? "רשימות"
           : (oldVolume ? "ספר השיחות" : null));
+      }
+      if (bookParam === "קונטרסים" && (oldVolume === 'ספר השיחות תשנ"ב' || /^קונטרס (?:בית רבינו|הלכות)/.test(oldVolume || ""))) {
+        rawBookParam = "ספר השיחות";
       }
       const reqBook = rawBookParam === 'המשך תרס"ו (ס"ו)'
         ? HEMSHECH_SAMECH_VOV
@@ -2259,7 +2263,7 @@
           action: "pick-cat",
           val: cat,
           icon: info.icon || "📚",
-          badge: `${count.toLocaleString("he-IL")} שיעורים`,
+          badge: lessonWords(cat, `${count.toLocaleString("he-IL")} שיעורים`),
           title: labels[cat]?.[0] || info.title || cat,
           desc: labels[cat]?.[1] || info.desc || "",
           foot: `${seriesCnt.toLocaleString("he-IL")} סדרות ופריטים`,
@@ -2366,7 +2370,7 @@
         icon: br.cat === "ניגונים" ? "🎵" : (br.cat === "פרשיות השבוע" ? "📖" : "📂"),
         badge: `${counts.get(bk).toLocaleString("he-IL")} פריטים`,
         title: bk,
-        foot: `${(serCounts.get(bk) || 0).toLocaleString("he-IL")} סדרות ושיעורים`,
+        foot: lessonWords(br.cat, `${(serCounts.get(bk) || 0).toLocaleString("he-IL")} סדרות ושיעורים`),
       }));
       renderStepGrid(cards, { compact: sortedBs.length > 6 });
       return;
@@ -2392,7 +2396,7 @@
     }
 
     // Active pool inside chosen book
-    const bookPool = catPool.filter((x) => (!br.r || x.r === br.r || !!x.dups?.some((d) => d.b === br.b && (!d.r || d.r === br.r))) && itemMatchesBook(x, br.b));
+    const bookPool = catPool.filter((x) => (!br.r || x.r === br.r || !!x.dups?.some((d) => d.b === br.b && (d.r || x.r) === br.r)) && itemMatchesBook(x, br.b));
     const hasMaamarMode = bookHasMultiMaamar(bookPool);
 
     // Special handling for Tanya dual mode (By Perek OR By Complete Series)
@@ -2567,7 +2571,7 @@
           action: "pick-vol",
           val: v,
           icon: "📑",
-          badge: `${vMap.get(v).lessons.size.toLocaleString("he-IL")} שיעורים`,
+          badge: lessonWords(br.cat, `${vMap.get(v).lessons.size.toLocaleString("he-IL")} שיעורים`),
           title: v,
           foot: `${vMap.get(v).gids.size} סדרות`,
         }));
@@ -2583,6 +2587,9 @@
       const extra = pool.filter((x) => x.cat !== br.cat && x.p === br.v);
       volPool = [...volPool, ...extra];
     }
+
+    // An old link may name a section that has since been renamed: open its folder instead of an empty page
+    if (br.sec && volPool.length && !volPool.some((x) => (x.sec || x.t) === br.sec)) br.sec = null;
 
     // STAGE 5: Check if there are multiple meaningful Maamarim / Sichos (`sec`) inside this `v`
     if (!br.sec) {
@@ -2632,7 +2639,7 @@
             icon: "📖",
             badge: `${info.gids.size} ${info.gids.size === 1 ? "סדרה" : "סדרות"}`,
             title: s,
-            foot: `${lCnt} ${lCnt === 1 ? "שיעור" : "שיעורים"}`,
+            foot: lessonWords(br.cat, `${lCnt} ${lCnt === 1 ? "שיעור" : "שיעורים"}`),
           };
         });
         renderStepGrid(cards, { compact: filteredSecs.length > 8 });
@@ -2648,9 +2655,9 @@
 
     if (br.cat === "ספרים" || hasMaamarMode) renderBookModeTools(false, "", hasMaamarMode);
     else if (br.cat === "פרשיות השבוע" || br.cat === "ענינא דיומא") renderVolTools(["cross"]);
-    el.browseStepKicker.textContent = `שלב אחרון — סדרות שיעורים`;
+    el.browseStepKicker.textContent = lessonWords(br.cat, `שלב אחרון — סדרות שיעורים`);
     el.browseStepTitle.textContent = leafTitle;
-    el.browseStepSub.textContent = `${seriesGroups.length} ${seriesGroups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים"} (${leafLessons} שיעורים סה"כ${leafPool.length > leafLessons ? `, ${leafPool.length} הקלטות` : ""}) — בחר סדרה להאזנה`;
+    el.browseStepSub.textContent = lessonWords(br.cat, `${seriesGroups.length} ${seriesGroups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים"} (${leafLessons} שיעורים סה"כ${leafPool.length > leafLessons ? `, ${leafPool.length} הקלטות` : ""}) — בחר סדרה להאזנה`);
 
     const useCleanLeaf = br.cat !== "חזרות על התוועדויות הרבי"
       && br.cat !== "התוועדויות חסידים וזיכרונות"
@@ -4240,7 +4247,7 @@
       ["אני לדודי (הנחה)", 343], ["אתם נצבים (הנחה)", 355],
     ]],
     // https://media.col.org.il/files/uploads/original/2019/05/5ce271d0a37d2_1558344144.pdf#page=5
-    ["ספר המאמרים תרנ\"ט", [
+    ["המשך תרנ\"ט", [
       ["א. יו״ט של ר״ה", 1], ["ב. יחיינו מיומים", 13], ["ג. שובה ישראל", 25],
       ["מהרה וגו׳ קול חתן", 223], ["ד. לולב וערבה", 39], ["ה. וביום השמיני עצרת", 58],
       ["החלצו", 225], ["ו. אלה תולדות השמים והארץ", 71], ["ז. פקדת הארץ", 80],
@@ -4340,6 +4347,10 @@
       ["אני לדודי", 650],
     ]],
     // https://drive.google.com/file/d/1tr74pulWfRxJh6K0l0K-0AVD-cKaprEG/view
+    // Pages 235–272 of Sefer HaMaamarim 5665
+    ["המשך חג השבועות תרס\"ה", [
+      ["וכל העם רואים", 235], ["ואל מי תדמיוני", 248], ["נשא את ראש", 255], ["ועתה יגדל נא", 266],
+    ]],
     ["ספר המאמרים תרס\"ה", [
       ["א. יו״ט של ר״ה", 1], ["ב. טוב טעם ודעת", 9], ["ג. אנכי וגו׳ מוחה", 20],
       ["ד. ולקחתם לכם", 30], ["ה. ביום השמיני עצרת", 38], ["ו. ויאמר אלקים יהי רקיע", 47],
@@ -4348,8 +4359,7 @@
       ["אז ישיר", 119], ["וידבר וגו׳ אנכי", 128], ["אם כסף תלוה", 138],
       ["לעומת המסגרת", 148], ["ועשית בגדי קודש", 164], ["ראה קראתי בשם", 176],
       ["כי תשא וגו׳ זה יתנו", 189], ["ויחד לבבנו לאהבה", 201], ["זכור את אשר", 210],
-      ["זאת חקת", 224], ["היושבת בגנים", 232], ["וכל העם רואים", 235],
-      ["ואל מי תדמיוני", 248], ["נשא את ראש", 255], ["ועתה יגדל נא", 266],
+      ["זאת חקת", 224], ["היושבת בגנים", 232], 
       ["ומעתה צ״ל ענין ההמשכה מחו״ב לז״א", 273], ["ציון במשפט", 284], ["הטוב כי לא כלו רחמיך (הנחה)", 297],
       ["ולא ידע איש את קבורתו (הנחה)", 301], ["פדה בשלום (הנחה)", 311], ["וידבר וגו׳ ערי מקלט תהיינה (הנחה)", 317],
       ["כי תצא (הנחה)", 329], ["אתם נצבים (הנחה)", 341],
@@ -4475,9 +4485,9 @@
       ["באתי לגני תשי אות יא המשך פורים", "ג. ולבאר בעומק יותר"],
     ])],
     ['ספר המאמרים עטר"ת', new Map([["וירח", "וירח הוי׳ את ריח"]])],
-    ['ספר המאמרים תרס"ה', new Map([
-      ["וכל העם", "וכל העם רואים"], ["וכל העם רואים את הקולות", "וכל העם רואים"],
-      ["ויחד לבבנו", "ויחד לבבנו לאהבה"], ["ועתה יגדל", "ועתה יגדל נא"],
+    ['ספר המאמרים תרס"ה', new Map([["ויחד לבבנו", "ויחד לבבנו לאהבה"]])],
+    ['המשך חג השבועות תרס"ה', new Map([
+      ["וכל העם", "וכל העם רואים"], ["וכל העם רואים את הקולות", "וכל העם רואים"], ["ועתה יגדל", "ועתה יגדל נא"],
     ])],
     ['ספר המאמרים תרמ"ג', new Map([["האומנם", "האומנם ישב אלקים"], ["האומנם ישב", "האומנם ישב אלקים"]])],
     ['ספר המאמרים תרנ"ה', new Map([["משכני אחריך נרוצה", "משכני אחריך"]])],
@@ -4500,7 +4510,7 @@
       if (!byBase.has(b)) byBase.set(b, title);
       else if (byBase.get(b) !== title) byBase.set(b, null);
     }
-    idx = { exactTitles, byBase, edition: normSearchText(volume.replace(/^ספר המאמרים\s+/, "")) };
+    idx = { exactTitles, byBase, edition: normSearchText(volume.replace(/^(?:ספר המאמרים|המשך חג השבועות|המשך)\s+/, "")) };
     _annualMaamarIndexes.set(volume, idx);
     return idx;
   }
@@ -4671,199 +4681,23 @@
     ["מברקים", 527],
   ];
 
-  // Sefer HaMaamarim 5711–5713, printed index for 5713, scan page 7.
-  // https://media.col.org.il/files/uploads/original/2018/11/15419430125be82ee4b0076441606.pdf#page=7
-  const maamarim5713Volume = 'ספר המאמרים תשי"ג';
-  const maamarim5713Contents = [
-    ["היום הרת עולם", 289],
-    ["להבין ענין שמח״ת", 297],
-    ["בראשית ברא", 303],
-    ["והוא עומד עליהם", 310],
-    ["ויהיו חיי שרה", 319],
-    ["פדה בשלום", 326],
-    ["נ״ח מצותה משתשקע החמה", 332],
-    ["דבר אל אהרן ואמרת אליו", 339],
-    ["היושבת בגנים", 344],
-    ["באתי לגני", 353],
-    ["כי תשא", 362],
-    ["ויהי אומן את הדסה", 370],
-    ["ע״כ קראו לימים האלה פורים", 376],
-    ["החודש הזה לכם", 379],
-    ["והחרים", 386],
-    ["ויהי ביום השמיני", 394],
-    ["כי תבואו אל הארץ", 404],
-    ["בשעה שהקדימו", 410],
-    ["וידבר גו׳ אנוכי", 417],
-    ["ויהיו בני ישראל במדבר", 425],
-    ["למען דעת כל עמי הארץ", 432],
-    ["אלה מסעי", 442],
-    ["ראה", 449],
-    ["להבין מ״ש בר״ה זה״ת מעשיך", 459],
-    ["הקדמות המו״ל למאמרים שיצאו לאור בקונטרסים", 471],
-  ];
-
-  function isMaamarim5713Lesson(item) {
-    return item.b === 'מאמרים (בלתי מוגה ותורת מנחם)' && item.v === "תורת מנחם — מאמרים"
-      && item.sec === 'בשעה שהקדימו - תשי"ג';
-  }
-
-  // Kehot, Sefer HaMaamarim Basi Legani, vol. I scan p. 7, vol. II scan pp. 5–6.
-  // https://drive.google.com/file/d/1GKQaeEBN7Nf93u4vvLk0i436kY92rAxq/view
-  // https://drive.google.com/file/d/1IoBG-VLIGRE-nQYXKkBgybPHwh8b5R6L/view
-  const basiLeganiRows = [
-    [
-      ["המשך באתי לגני ה׳שי״ת", "א"],
-      ["באתי לגני תשי״א", "כט"],
-      ["באתי לגני תשי״ב", "לז"],
-      ["באתי לגני תשי״ג", "מה"],
-      ["באתי לגני תשי״ד", "נד"],
-      ["באתי לגני תשט״ו", "סג"],
-      ["באתי לגני תשט״ז", "עב"],
-      ["באתי לגני תשי״ז", "פג"],
-      ["באתי לגני תשי״ח (מאמר א׳)", "צד"],
-      ["באתי לגני תשי״ח (מאמר ב׳)", "קב"],
-      ["באתי לגני תשי״ט", "קיג"],
-      ["באתי לגני תש״כ", "קכב"],
-      ["באתי לגני תשכ״א (מאמר א׳)", "קלד"],
-      ["באתי לגני תשכ״א (מאמר ב׳)", "קמב"],
-      ["באתי לגני תשכ״ב", "קנו"],
-      ["באתי לגני תשכ״ג", "קסג"],
-      ["באתי לגני תשכ״ד", "קעג"],
-      ["באתי לגני תשכ״ה", "קפג"],
-      ["באתי לגני תשכ״ו", "קצ"],
-      ["באתי לגני תשכ״ז", "קצח"],
-      ["באתי לגני תשכ״ח", "רח"],
-      ["באתי לגני תשכ״ט", "ריז"],
-      ["באתי לגני תש״ל (מאמר א׳)", "רכד"],
-      ["באתי לגני תש״ל (מאמר ב׳)", "רלג"],
-      ["היושבת בגנים תשי״א", "רמז"],
-      ["היושבת בגנים תשכ״ט", "רנ"],
-      ["צדקת פרזונו תשכ״ד", "רנד"],
-      ["שיחות", "רסג"],
-      ["מכתבים", "שכה"],
-      ["מברקים", "שעא"],
-    ],
-    [
-      ["המשך באתי לגני ה׳שי״ת", "א"],
-      ["באתי לגני תשל״א (מאמר א׳)", "כט"],
-      ["באתי לגני תשל״א (מאמר ב׳)", "לח"],
-      ["באתי לגני תשל״ב", "נב"],
-      ["באתי לגני תשל״ג (מאמר א׳)", "נט"],
-      ["באתי לגני תשל״ג (מאמר ב׳)", "סז"],
-      ["ובני ישראל הלכו ביבשה תשל״ג (המשך)", "עה"],
-      ["בחודש השלישי תשל״ג (המשך)", "פא"],
-      ["באתי לגני תשל״ד (מאמר א׳)", "פו"],
-      ["באתי לגני תשל״ד (מאמר ב׳)", "צד"],
-      ["באתי לגני תשל״ה", "קב"],
-      ["באתי לגני תשל״ו (מאמר א׳)", "קיא"],
-      ["באתי לגני תשל״ו (מאמר ב׳)", "קכא"],
-      ["באתי לגני תשל״ז", "קלא"],
-      ["באתי לגני תשל״ח", "קמט"],
-      ["באתי לגני תשל״ט", "קנה"],
-      ["היושבת בגנים תשל״ט (המשך)", "קסה"],
-      ["באתי לגני תשל״ט (המשך)", "קעב"],
-      ["באתי לגני תש״מ", "קעה"],
-      ["באתי לגני תשמ״א", "קפה"],
-      ["באתי לגני תשמ״ב", "קצב"],
-      ["באתי לגני תשמ״ג", "ר"],
-      ["באתי לגני תשמ״ד", "רט"],
-      ["באתי לגני תשמ״ה", "רטז"],
-      ["ארבעה ראשי שנים הם תשמ״ה (המשך)", "רכב"],
-      ["וישמע יתרו תשמ״ה (המשך)", "רכו"],
-      ["באתי לגני תשמ״ו", "רלא"],
-      ["ויאמר ה׳ אל משה תשמ״ו (המשך)", "רלו"],
-      ["באתי לגני תשמ״ז", "רמב"],
-      ["באתי לגני תשמ״ח", "רנג"],
-      ["היושבת בגנים תשל״ב", "רסא"],
-      ["היושבת בגנים תשל״ה", "רסה"],
-      ["היושבת בגנים תשל״ח", "רסט"],
-      ["באתי לגני תשל״ח — ט״ו בשבט", "ערה"],
-      ["ויהי בעצם היום הזה תשמ״ו", "רפב"],
-      ["באתי לגני תשמ״ח — ש״פ בא", "רפו"],
-      ["משיחת יו״ד שבט תשל״ז", "רצג"],
-      ["מכתב מוצש״ק מבה״ח שבט תשמ״ג", "שב"],
-      ["מכתב בין יו״ד שבט וט״ו בשבט תשמ״ז", "שו"],
-      ["מכתב בין יו״ד שבט וט״ו בשבט תשמ״ז (לילדי ישראל)", "שיד"],
-      ["מברקים ליו״ד שבט", "שטו"],
-    ],
-  ];
-
-  // Sefer HaMaamarim 5739, ordered by printed page references.
-  // https://likuteitorah.com/the-rebbe/all/
-  const maamarim5739Volume = 'ספר המאמרים תשל"ט';
-  const maamarim5739Contents = [
-    ["יבחר לנו את נחלתנו את גאון", "א"],
-    ["שיר המעלות ממעמקים קראתיך הוי׳", "ט"],
-    ["ולקחתם לכם ביום הראשון", "טז"],
-    ["ביום השמיני שלח את העם", "כב"],
-    ["בראשית ברא אלקים את השמים", "כח"],
-    ["יפה שיחתן של עבדי בתי אבות", "לד"],
-    ["פדה בשלום נפשי מקרב לי", "לט"],
-    ["אשר ברא ששון ושמחה חתן וכלה", "מה"],
-    ["א״ר אושעיא מאי דכתיב", "נא"],
-    ["להבין ענין חנוכה וגם להבין", "נז"],
-    ["ואתה ברחמיך הרבים עמדת להם", "סו"],
-    ["הבאים ישרש יעקב יציץ ופרח", "עג"],
-    ["וארא אל אברהם אל יצחק", "עח"],
-    ["באתי לגני אחותי כלה — יו״ד שבט", "פג"],
-    ["היושבת בגנים חברים מקשיבים", "צ"],
-    ["באתי לגני אחותי כלה — ט״ו בשבט", "צז"],
-    ["כי תשא את ראש בני ישראל", "קג"],
-    ["מגילה נקראת בי״א בי״ב", "קט"],
-    ["ליהודים היתה אורה ושמחה", "קיד"],
-    ["וידבר הוי׳ אל משה ואל אהרן לאמר זאת חוקת התורה", "קיט"],
-    ["החודש הזה לכם ראש חדשים ראשון הוא לכם לחדשי השנה", "קכה"],
-    ["לכן אמור לבני ישראל", "קלא"],
-    ["הא לחמא עניא די אכלו", "קמ"],
-    ["בימי צאתך מארץ מצרים אראנו נפלאות", "קמו"],
-    ["ויהי ביום השמיני קרא משה", "קנב"],
-    ["והי׳ מדי חודש בחדשו ומדי שבת בשבתו יבוא כל בשר", "קנט"],
-    ["ויאמר לו יהונתן מחר חודש", "קסה"],
-    ["בחודש השלישי גו׳ ביום הזה", "קעא"],
-    ["צאינה וראינה בנות ציון", "קעו"],
-    ["ועשית חג שבועות לה׳ אלקיך", "קפב"],
-    ["נשא את ראש בני גרשון", "קפח"],
-    ["וידבר ה׳ אל משה גו׳", "קצה"],
-    ["דעו כי ה׳ הוא אלקים", "רד"],
-    ["אלה מסעי בני ישראל", "ריא"],
-    ["ציון במשפט תפדה ושבי׳ בצדקה", "ריז"],
-    ["אני לדודי ודודי לי", "רכב"],
-    ["אתם נצבים היום כולכם לפני ה׳ אלקיכם ראשיכם שבטיכם", "רכז"],
-    ["אתם נצבים היום כולכם", "רלב"],
-    ["יום טוב של ר״ה שחל", "רלו"],
-  ];
-
-  const basiLeganiVolumeA = "ספר המאמרים באתי לגני — חלק א";
-  const basiLeganiVolumeB = "ספר המאמרים באתי לגני — חלק ב";
-  const rebbeMaamarContents = new Map([
-    [basiLeganiVolumeA, basiLeganiRows[0]],
-    [basiLeganiVolumeB, basiLeganiRows[1]],
-    [maamarim5739Volume, maamarim5739Contents],
-  ]);
-  const rebbeMaamarRecordings = new Map([
-    ['אני לדודי - תשל"ט', [maamarim5739Volume, "אני לדודי ודודי לי"]],
-    ['באתי לגני - תשכ"ד', [basiLeganiVolumeA, "באתי לגני תשכ״ד"]],
-    ['באתי לגני - תשכ"ו', [basiLeganiVolumeA, "באתי לגני תשכ״ו"]],
-    ['באתי לגני - תשמ"ה', [basiLeganiVolumeB, "באתי לגני תשמ״ה"]],
-    ['באתי לגני - תשל"ח', [basiLeganiVolumeB, "באתי לגני תשל״ח — ט״ו בשבט"]],
-  ]);
-
-  function rebbeMaamarRecording(item) {
-    return item.b === "מאמרים (בלתי מוגה ותורת מנחם)" && item.v === "מאמרים בלתי מוגה"
-      ? rebbeMaamarRecordings.get(item.sec) : undefined;
-  }
-
   function printedBookVolume(book, volume) {
     if (book === "הדרנים" && volume === 'הדרנים על משניות ויארצייט') return 'הדרנים על הש"ס';
+    // Old links to folders that were merged
+    if (book === "מאמרים (בלתי מוגה ותורת מנחם)" && volume) {
+      if (volume.startsWith("ספר המאמרים באתי לגני")) return "באתי לגני";
+      if (volume === "תורת מנחם — מאמרים" || /^ספר המאמרים תש(?:י"ג|ל"ט)$/.test(volume)) return "מאמרים בלתי מוגה";
+    }
+    if (book === "ספרי המאמרים וקונטרסים" && volume === 'ספר המאמרים תרנ"ט') return 'המשך תרנ"ט';
     return volume;
   }
 
   function seferHasichos5752Section(item) {
-    if (item.b !== "קונטרסים") return "";
-    if (item.v === "קונטרס בית רבינו שבבבל" || item.t === "קונטרס בית רבינו שבבבל") {
+    if (item.b !== "ספר השיחות" || item.v !== 'ספר השיחות תשנ"ב') return "";
+    if (item.sec.includes("בית רבינו")) {
       return "קונטרס בענין מקדש מעט זה בית רבינו שבבבל";
     }
-    if (item.v === "קונטרס הלכות שאינן בטלין לעולם" || item.t === 'קונטרס הלכות תושבע"פ שאינן בטלין לעולם') {
+    if (item.sec.includes("הלכות")) {
       return "קונטרס הלכות של תורה שבעל פה שאינן בטלין לעולם";
     }
     return "";
@@ -4888,13 +4722,7 @@
   }
 
   function printedBookContents(book, volume) {
-    if (book === "מאמרים (בלתי מוגה ותורת מנחם)" && rebbeMaamarContents.has(volume)) {
-      return rebbeMaamarContents.get(volume).map(([title]) => title);
-    }
-    if (book === 'מאמרים (בלתי מוגה ותורת מנחם)' && volume === maamarim5713Volume) {
-      return maamarim5713Contents.map(([title]) => title);
-    }
-    if (book === "קונטרסים" && volume === 'ספר השיחות תשנ"ב') {
+    if (book === "ספר השיחות" && volume === 'ספר השיחות תשנ"ב') {
       return seferHasichos5752.map(([title]) => title);
     }
     if (book === "רשימות" && volume === "רשימות") {
@@ -5016,8 +4844,7 @@
         const rows = br.b === "ליקוטי שיחות" ? sichosVolumeContents(br.v)
           : br.b === "ספרי המאמרים וקונטרסים" ? annualMaamarContents.get(br.v)
           : br.b === "ספר השיחות" && br.v === 'ספר השיחות תשמ"ט' ? seferHasichos5749
-          : br.b === "קונטרסים" && br.v === 'ספר השיחות תשנ"ב' ? seferHasichos5752
-          : br.b === 'מאמרים (בלתי מוגה ותורת מנחם)' ? (br.v === maamarim5713Volume ? maamarim5713Contents : rebbeMaamarContents.get(br.v)) : null;
+          : br.b === "ספר השיחות" && br.v === 'ספר השיחות תשנ"ב' ? seferHasichos5752 : null;
         const page = rows?.find(([title]) => title === label)?.[1];
         return page ? `עמ׳ ${page}` : "";
       };
@@ -5476,15 +5303,16 @@
     const secStr = String(f.sec || "").trim();
 
     if (isChazaros) {
+      const srcT = f.ot && (!units || units.length < 2) ? f.ot : rawT;   // the source title names the occasion in full
       if (f.src === "gdrive") {
-        const numMatch = rawT.match(/^(?:57\d\d|OTHER)\s*[-–—]\s*(.+)$/i);
-        const tail = (numMatch ? numMatch[1] : rawT).replace(/\s+[ab]$/i, "").trim();
+        const numMatch = srcT.match(/^(?:57\d\d|OTHER)\s*[-–—]\s*(.+)$/i);
+        const tail = (numMatch ? numMatch[1] : srcT).replace(/\s+[ab]$/i, "").trim();
         if (/^\d+$/.test(tail)) base = `הקלטה ${tail}`;
         else base = translateEventTitleToHebrew(tail, browseVal) || secStr || rawT;
       } else if (f.src === "heichal") {
         base = cleanYearSuffix(f.t || secStr);
-      } else if (rawT && !/[\u0590-\u05FF]/.test(rawT)) {
-        base = translateEventTitleToHebrew(rawT, browseVal);
+      } else if (srcT && !/[\u0590-\u05FF]/.test(srcT)) {
+        base = translateEventTitleToHebrew(srcT, browseVal);
       } else if (secStr && secStr !== browseVal && /[\u0590-\u05FF]/.test(secStr)) {
         base = cleanYearSuffix(secStr);
       } else {
@@ -5546,6 +5374,9 @@
 
     const isChazarosBrowse = state.browse?.cat === "חזרות על התוועדויות הרבי";
     const isFabrengenBrowse = state.browse?.cat === "התוועדויות חסידים וזיכרונות";
+    if (f.cat === "ניגונים" && tracks.length === 1) {      // a nigun is known by its name
+      return { title: String(f.t).replace(/\s*[-–—]\s*\d+\s*$/, ""), topic: "", provider: srcShort, hasOriginText: false, originLink: null };
+    }
     if (isChazarosBrowse || isFabrengenBrowse) {
       const evTitle = buildEventRecordingTitle(f, units, rawSeriesTitle, state.browse?.v || "", isChazarosBrowse, mediaLabel);
       if (evTitle) {
@@ -6458,7 +6289,7 @@
       const cleanDurTxt = totalDur > 0 ? `${partialDur ? "לפחות " : ""}${formatTime(totalDur)}` : "";
       const cleanCountTxt = isRangeOnly
         ? `סדרה הכוללת סימן זה · ${tracks.length} הקלטות`
-        : (units.length === 1 ? "1 שיעור" : `${units.length} שיעורים`);
+        : lessonWords(f.cat, units.length === 1 ? "1 שיעור" : `${units.length} שיעורים`);
       const cleanSummaryParts = [
         { cls: "summary-count", txt: cleanCountTxt },
         cleanDurTxt ? { cls: "summary-dur", txt: cleanDurTxt } : null,
@@ -6646,7 +6477,7 @@
       const countBadge = isRangeOnly
         ? `<span class="badge badge-range-only">סדרה הכוללת סימן זה</span>`
         : (isMulti
-          ? `<span class="badge badge-series badge-series-count">סדרה · ${units.length} שיעורים${hasPairs ? " · A/B" : ""}</span>`
+          ? `<span class="badge badge-series badge-series-count">סדרה · ${lessonWords(f.cat, `${units.length} שיעורים`)}${hasPairs ? " · A/B" : ""}</span>`
           : (singlePair ? `<span class="badge badge-series badge-series-count">2 הקלטות (A/B)</span>` : ""));
 
       const collapsibleCard = isRangeOnly || canCollapse;
@@ -7197,7 +7028,7 @@
       }
     });
     for (const [vol, entries] of annualMaamarContents.entries()) {
-      addPrintedRows("ספרי המאמרים וקונטרסים", "", vol, entries, vol.replace(/^ספר המאמרים\s+/, ""));
+      addPrintedRows("ספרי המאמרים וקונטרסים", "", vol, entries, vol.replace(/^(?:ספר המאמרים|המשך חג השבועות|המשך)\s+/, ""));
     }
     sichosContents.forEach((entries, idx) => {
       addPrintedRows("ליקוטי שיחות", 'כ"ק אדמו"ר', `חלק ${bookNumberLabel(idx + 1)}`, entries);
@@ -7213,12 +7044,7 @@
     for (const title of printedBookContents("רשימות", "רשימות")) {
       add("רשימות", 'כ"ק אדמו"ר', "רשימות", title, title);
     }
-    addPrintedRows("קונטרסים", 'כ"ק אדמו"ר', 'ספר השיחות תשנ"ב', seferHasichos5752);
-    const maamarimBook = "מאמרים (בלתי מוגה ותורת מנחם)";
-    addPrintedRows(maamarimBook, 'כ"ק אדמו"ר', maamarim5713Volume, maamarim5713Contents);
-    for (const [vol, entries] of rebbeMaamarContents) {
-      addPrintedRows(maamarimBook, 'כ"ק אדמו"ר', vol, entries);
-    }
+    addPrintedRows("ספר השיחות", 'כ"ק אדמו"ר', 'ספר השיחות תשנ"ב', seferHasichos5752);
     _printedSearchEntries = out;
     _printedSearchByNorm = byNorm;
     return out;
