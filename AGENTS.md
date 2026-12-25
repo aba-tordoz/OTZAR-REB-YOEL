@@ -52,7 +52,8 @@
 | `.vercelignore` | Excludes `raw_cache/`, `dist/`, `__pycache__/`, Python scripts, `scripts/`, `AGENTS.md`, `CLAUDE.md` | Keeps Vercel deploys fast and lightweight. |
 | `api/health.js` | Minimal Vercel Serverless Node function (`GET /api/health`) | Starter pattern for backend upgrades (`/api/*`). |
 | `api/share.js` | Serves `/share` link-preview pages | Reads `index.html`, `data/id_map.js` and `data/chunks/*.js`, so keep their formats in step. |
-| `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources) | Only hosts in its allow-list are proxied. |
+| `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources) | Only hosts in its allow-list are proxied. Every new audio host must be added there, or "שמע צלול והגברה" fails for its recordings (the verification suite checks this). |
+| `404.html`, `robots.txt`, `sitemap.xml` | Error page and search-engine files | `sitemap.xml` is written by `build_site_data.py`; do not edit it by hand. |
 | `scripts/sync_r2_uploaded.py` | Builds `scripts/r2_uploaded_items.json` from confirmed R2 uploads | Input for the `r2_archive` source in `build_site_data.py`. |
 | `scripts/curate.py` | Filing rules: which Rebbe, book, volume and maamar each recording belongs to | Called by `build_site_data.py`. Fix a misfiled recording here with a rule, never by editing `data/`. |
 | `scripts/hebrew_names.py` | Turns English source names into Hebrew | Unrecognised words are listed in the build output: add them here. |

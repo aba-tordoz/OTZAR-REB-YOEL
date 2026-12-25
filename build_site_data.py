@@ -3,6 +3,7 @@ import sys
 import re
 import json
 import hashlib
+import html
 import shutil
 import urllib.parse
 from collections import Counter, OrderedDict, defaultdict
@@ -2545,11 +2546,11 @@ def build():
                     "b": x["b"],
                     "v": x.get("v", "כללי"),
                     "sec": x.get("sec", x["t"]),
-                    "ser": x.get("ser", "ארכיון קול מנחם (R2)"),
+                    "ser": x.get("ser", "ארכיון קול מנחם"),
                     "ts": "",
                     "gid": x["gid"],
                     "ord": extract_part_order(x["t"]),
-                    "sub": x.get("sub", "ארכיון קול מנחם (R2)"),
+                    "sub": x.get("sub", "ארכיון קול מנחם"),
                     "alb": x.get("alb", ""),
                     "l": list(x.get("l") or []),
                     "f": ["audio"],
@@ -4107,7 +4108,7 @@ def build():
         "youtube": {"name": "יוטיוב / סינון 770", "url": "https://sinun770.org/author/UCHNCfybOXvA1N3P1B1Eyg-A/"},
         "otzer": {"name": "אוצר החסידות", "url": "https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/"},
         "hebrewbooks": {"name": "HebrewBooks (ספרים מודפסים)", "url": "https://hebrewbooks.org/54885"},
-        "r2_archive": {"name": "ארכיון קול מנחם (R2)", "url": "https://pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev"},
+        "r2_archive": {"name": "ארכיון קול מנחם", "url": "https://pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev"},
     }
 
     active_sources_meta = {
@@ -4402,6 +4403,8 @@ def build():
         with open(sw_path, "w", encoding="utf-8") as swf:
             swf.write(sw_txt)
 
+    write_sitemap(payload["meta"]["stageRollups"])
+
     boot_kb = os.path.getsize(boot_path) / 1024
     idmap_kb = os.path.getsize(id_map_path) / 1024
     print(
@@ -4415,6 +4418,30 @@ def build():
     for rb in REBBE_ORDER:
         cnt = sum(1 for x in unified if x["r"] == rb)
         print(f"    REBBE {rb}: {cnt}")
+
+
+def write_sitemap(rollups):
+    """List the main pages for search engines, using the same addresses app.js produces."""
+    pages = [{}, {"view": "catalog"}, {"view": "portals"}]
+    by_cat = {}
+    for row in rollups:
+        books = by_cat.setdefault(row["cat"], [])
+        if (row.get("r") or "", row["b"]) not in books:
+            books.append((row.get("r") or "", row["b"]))
+    for cat, books in by_cat.items():
+        names = {b for _, b in books}
+        if cat == "ספרים":
+            pages.append({"cat": cat})
+            pages += [{"cat": cat, "r": r, "b": b} if r else {"cat": cat, "b": b} for r, b in books]
+        else:
+            pages.append({"cat": cat, "b": names.pop()} if len(names) == 1 else {"cat": cat})
+    base = "https://otzar-reb-yoel.vercel.app/"
+    locs = [base + ("?" + urllib.parse.urlencode(p) if p else "") for p in pages]
+    with open(os.path.join(BASE_DIR, "sitemap.xml"), "w", encoding="utf-8", newline="\n") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
+        f.writelines(f"  <url><loc>{html.escape(u)}</loc></url>\n" for u in locs)
+        f.write("</urlset>\n")
+
 
 if __name__ == "__main__":
     build()

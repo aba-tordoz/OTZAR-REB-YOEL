@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /api/
+
+Sitemap: https://otzar-reb-yoel.vercel.app/sitemap.xml

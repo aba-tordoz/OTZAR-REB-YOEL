@@ -1,5 +1,5 @@
 /* אוצר שיעורי ר' יואל — Service Worker (Instant Repeat Loads & Chunk Caching) */
-const BUILD_VERSION = "c4676e4d69";
+const BUILD_VERSION = "119e036be1";
 const CACHE_NAME = `otzar-rebyoel-${BUILD_VERSION}`;
 
 self.addEventListener("install", (event) => {
@@ -12,6 +12,7 @@ self.addEventListener("install", (event) => {
         "./assets/ashrei-favicon.png",
         "./assets/ashrei-banner.webp",
         "./manifest.webmanifest",
+        ...["styles.css", "config.js", "data/boot.js", "app.js"].map((file) => `./${file}?v=${BUILD_VERSION}`),
       ]).catch(() => {})
     )
   );
@@ -41,7 +42,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req, { cache: "no-store" })
         .then((res) => {
-          if (res && res.ok) {
+          // Shared-shiur pages carry that shiur's title, so only the plain page is kept for offline use
+          if (res && res.ok && /\/(?:index\.html)?$/.test(url.pathname)) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((c) => c.put("./index.html", copy));
           }

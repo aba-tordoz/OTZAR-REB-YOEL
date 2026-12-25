@@ -964,7 +964,7 @@
 
   // Persistent User Data
   function loadJSON(k, fallback) {
-    try { return JSON.parse(localStorage.getItem(k) || "null") || fallback; } catch { return fallback; }
+    try { return JSON.parse(localStorage.getItem(k) || "null") ?? fallback; } catch { return fallback; }
   }
   function saveJSON(k, v) {
     try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
@@ -1183,12 +1183,12 @@
   };
 
   let _toastTimer = null;
-  function showToast(msg) {
+  function showToast(msg, ms = 2300) {
     if (!el.appToast) return;
     el.appToast.textContent = msg;
     el.appToast.classList.remove("hidden");
     clearTimeout(_toastTimer);
-    _toastTimer = setTimeout(() => el.appToast?.classList.add("hidden"), 2300);
+    _toastTimer = setTimeout(() => el.appToast?.classList.add("hidden"), ms);
   }
 
   const IS_FILE_PROTOCOL = window.location.protocol === "file:";
@@ -1510,10 +1510,10 @@
   // =========================================================================
   // Theme & View Navigation
   // =========================================================================
-  function applyTheme(theme) {
+  function applyTheme(theme, remember = false) {
     state.theme = theme;
     document.documentElement.setAttribute("data-theme", theme);
-    saveJSON(LS_KEYS.theme, theme);
+    if (remember) saveJSON(LS_KEYS.theme, theme);
     const sun = el.themeToggleBtn.querySelector(".theme-icon-sun");
     const moon = el.themeToggleBtn.querySelector(".theme-icon-moon");
     const lbl = el.themeToggleBtn.querySelector(".theme-label");
@@ -1600,7 +1600,8 @@
   }
 
   const SHORT_PATH_GO_KEYS = { "/basi5727": "basi5727" };
-  const SUPPORTS_SHORT_PATHS = window.location.origin === "https://otzar-reb-yoel.vercel.app";
+  const CANONICAL_ORIGIN = "https://otzar-reb-yoel.vercel.app";
+  const SUPPORTS_SHORT_PATHS = window.location.origin === CANONICAL_ORIGIN;
   const QUICK_JUMP_TARGETS = {
     tanya: { cat: "ספרים", r: 'כ"ק אדמו"ר הזקן', b: "תניא — לקוטי אמרים", tanyaMode: "perek" },
     samechvov: { cat: "ספרים", r: 'כ"ק אדמו"ר הרש"ב', b: HEMSHECH_SAMECH_VOV, tanyaMode: "perek" },
@@ -1621,7 +1622,28 @@
     },
   };
 
+  const SITE_TITLE = "אוצר שיעורי ר׳ יואל";
+  const HOME_TITLE = `${SITE_TITLE} | שיעורי חסידות של הגה"ח רבי יואל כהן ע"ה`;
+  const VIEW_TITLES = { catalog: "חיפוש באוצר", saved: "הלימוד שלי", portals: "מאגרים נוספים", submitArchive: "הצעת מאגר שיעורים", feedback: "משוב ותיקונים" };
+  // Runs after the history entry is written, so each entry keeps its own title
+  function updateDocumentMeta() {
+    clearTimeout(updateDocumentMeta.timer);
+    updateDocumentMeta.timer = setTimeout(() => {
+      let name = VIEW_TITLES[state.view] || "";
+      if (state.view === "catalog" && state.filters.q) name = `חיפוש: ${state.filters.q}`;
+      if (state.view === "browse") {
+        name = [...el.browseBreadcrumbs.querySelectorAll(".crumb-btn")].slice(1).map((b) => b.textContent).reverse().slice(0, 2).join(" — ");
+      }
+      document.title = name ? `${name} | ${SITE_TITLE}` : HOME_TITLE;
+      const params = new URLSearchParams(state.view === "catalog" ? "view=catalog" : buildStateParams());
+      ["shiur", "lang", "fmt", "ss"].forEach((k) => params.delete(k));
+      const link = document.querySelector('link[rel="canonical"]');
+      if (link) link.href = params.has("go") ? `${CANONICAL_ORIGIN}/${params.get("go")}` : `${CANONICAL_ORIGIN}/${params.size ? `?${params}` : ""}`;
+    }, 0);
+  }
+
   function syncUrlState(push = true) {
+    updateDocumentMeta();
     if (_suppressUrlSync) return;
     const qs = buildStateParams();
     if (IS_FILE_PROTOCOL) {
@@ -1675,9 +1697,15 @@
 
     let resolvedItem = null;
     if (shiurId) {
-      try { await ensureItemsByIds([shiurId]); } catch {}
+      let loadFailed = false;
+      try { await ensureItemsByIds([shiurId]); } catch { loadFailed = true; }
       if (myRoute !== _routeToken) return;
       resolvedItem = ITEMS_BY_ID.get(shiurId) || null;
+      if (!resolvedItem) {
+        showToast(loadFailed
+          ? "השיעור לא נטען. בדקו את החיבור לאינטרנט ורעננו את הדף."
+          : "השיעור שבקישור אינו נמצא באוצר. אפשר לחפש אותו לפי שם.", 8000);
+      }
     }
 
     _suppressUrlSync = true;
@@ -1807,6 +1835,7 @@
       }
     } finally {
       _suppressUrlSync = false;
+      document.documentElement.classList.remove("boot-deep");
     }
     if (!IS_FILE_PROTOCOL && window.location.hash && !window.location.search) {
       syncUrlState(false);
@@ -1920,7 +1949,7 @@
       if (hasOwnSeriesView(br)) crumbs.push({ label: br.v, level: "vol" });
       const sgTracks = (GROUPS_MAP.get(br.sgid) || ITEMS.filter((x) => !x.dupOf && (x.gid || x.id) === br.sgid)).filter((x) => !x.dupOf);
       const sgInfo = sgTracks.length ? computeSeriesDirectoryInfo(sgTracks, br.b || sgTracks[0]?.b || "", br.sgid) : null;
-      crumbs.push({ label: sgInfo?.title || "סדרת שיעורים", level: "sgid" });
+      crumbs.push({ label: (sgInfo?.title !== "סדרת שיעורים" && sgInfo?.title) || br.sec || "סדרת שיעורים", level: "sgid" });
     } else if (br.b && !br.b.startsWith("תניא") && br.bookMode === "maamar" && br.ma) {
       crumbs.push({ label: br.ma, level: "ma" });
     } else {
@@ -1930,9 +1959,10 @@
 
     el.browseBreadcrumbs.innerHTML = crumbs.map((c, idx) => {
       const isLast = idx === crumbs.length - 1;
-      const sep = idx > 0 ? `<span class="crumb-sep">›</span>` : "";
-      return `${sep}<button type="button" class="crumb-btn ${isLast ? "current" : ""}" data-crumb="${c.level}" ${isLast ? "disabled" : ""}>${escHtml(c.label)}</button>`;
+      const sep = idx > 0 ? `<span class="crumb-sep" aria-hidden="true">›</span>` : "";
+      return `${sep}<button type="button" class="crumb-btn ${isLast ? "current" : ""}" data-crumb="${c.level}" ${isLast ? "disabled aria-current=\"page\"" : ""}>${escHtml(c.label)}</button>`;
     }).join("");
+    updateDocumentMeta();
 
     const hasDepth = !!(br.cat || br.r || br.b || br.ts || br.sgid || br.ma || br.v || br.sec);
     el.breadcrumbBar?.classList.toggle("hidden", !hasDepth);
@@ -2016,7 +2046,7 @@
       el.browseStageContent.innerHTML = `
         <div class="empty-state">
           <div class="empty-icon">📭</div>
-          <h3>אין שיעורים התואמים את סינון השפה/מדיה במדור זה</h3>
+          <h2>אין שיעורים התואמים את סינון השפה/מדיה במדור זה</h2>
           <p>לחץ על "הצג בכל השפות" או "איפוס סינון" כדי לראות את כל השיעורים.</p>
           <button type="button" class="btn-primary" id="browseResetFiltersBtn">הצג בכל השפות</button>
         </div>`;
@@ -2096,7 +2126,7 @@
       </button>`;
     };
     el.browseStageContent.innerHTML = `${availabilityBar}<div ${opts.contents ? 'id="bookContentsGrid"' : ""} class="step-grid ${home ? "category-index" : ""} ${opts.rebbe ? "rebbe-grid" : ""} ${opts.compact ? "compact-grid" : ""} ${opts.contents ? "contents-grid" : ""} ${unavailable && !showUnavailableBookUnits ? "hide-unavailable" : ""}">${cards.map((c, i) => `
-      ${c.supplementary && !cards[i - 1]?.supplementary ? '<h3 class="contents-supplement">הקלטות נוספות בארכיון</h3>' : ""}
+      ${c.supplementary && !cards[i - 1]?.supplementary ? '<h2 class="contents-supplement">הקלטות נוספות בארכיון</h2>' : ""}
       ${c.disabled && c.unavailableReason === "mismatch"
         ? `<div class="contents-card-wrap is-mismatch">${renderCardBtn(c)}<button type="button" class="contents-mismatch-reset" data-action="${resetMismatchAction}">${languageOnly ? "הצג בכל השפות" : "איפוס מסננים"}</button></div>`
         : renderCardBtn(c)}`).join("")}</div>`;
@@ -2213,8 +2243,10 @@
       el.browseStepKicker.textContent = `טוען — ${br.b || br.cat || ""}`;
       el.browseStepTitle.textContent = br.b || br.cat || "טוען שיעורים...";
       el.browseStepSub.textContent = "טוען את שיעורי המדור...";
+      // Keep the place of the view buttons that most books show once loaded
+      if (br.cat === "ספרים") el.browseStepTools.innerHTML = '<span class="step-tools-hold" aria-hidden="true"></span>';
       el.browseStageContent.innerHTML = `
-        <div class="chunk-loading-box">
+        <div class="chunk-loading-box" role="status">
           <div class="loading-spinner"></div>
           <div><strong>טוען את שיעורי ${escHtml(br.b || br.cat || "המדור")}...</strong></div>
         </div>`;
@@ -2224,7 +2256,8 @@
         })
         .catch(() => {
           if (myToken === _browseLoadToken) {
-            el.browseStageContent.innerHTML = `<div class="empty-state"><h3>שגיאה בטעינת השיעורים</h3><p>אנא בדוק את החיבור ונסה לרענן.</p></div>`;
+            el.browseStageContent.innerHTML = `<div class="empty-state"><h2>לא הצלחנו לטעון את השיעורים</h2><p>בדקו את החיבור לאינטרנט ונסו שוב.</p><button type="button" class="btn-primary" id="browseRetryBtn">נסה שוב</button></div>`;
+            $("browseRetryBtn").addEventListener("click", renderBrowse);
           }
         });
       return;
@@ -4911,7 +4944,7 @@
         };
       });
       if (!cards.length && br.stageFilter) {
-        el.browseStageContent.innerHTML = '<div class="empty-state"><h3>אין התאמה בתוכן העניינים</h3></div>';
+        el.browseStageContent.innerHTML = '<div class="empty-state"><h2>אין התאמה בתוכן העניינים</h2></div>';
       } else {
         renderStepGrid(cards, { compact: true, contents: true });
       }
@@ -4963,7 +4996,7 @@
     if (!groups.length && hasActiveFilter) {
       el.browseStageContent.innerHTML = `
         <div class="empty-state">
-          <h3>${escHtml(getBrowseMismatchLabel(br))}</h3>
+          <h2>${escHtml(getBrowseMismatchLabel(br))}</h2>
           <p>יש שיעורים לערך זה בשפות או בפורמטים אחרים.</p>
           <button type="button" class="btn-primary" data-action="${br.lang !== "all" && br.fmt === "all" ? "reset-browse-lang" : "reset-browse-filters"}">${br.lang !== "all" && br.fmt === "all" ? "הצג בכל השפות" : "איפוס מסננים"}</button>
         </div>`;
@@ -5560,7 +5593,7 @@
       return `
         <div class="series-title-row">
           ${siteNumBadge}
-          <h3 class="series-origin-row">
+          <h2 class="series-origin-row">
             <span class="origin-path-chip">
               ${ol.provider ? `<span class="origin-root" title="המקור ממנו הובאה התיקייה (טקסט זה אינו לחיץ)"><bdi dir="auto">${escHtml(ol.provider)}</bdi><span class="origin-slash" aria-hidden="true">/</span></span>` : ""}
               <button type="button" class="series-origin-link origin-folder-btn" data-action="open-origin-series" data-gid="${escHtml(ol.gid)}" data-id="${escHtml(ol.itemId)}" title="${escHtml(`לפתיחת כל השיעורים שבתיקייה זו באתר${totalTitle}`)}">
@@ -5568,14 +5601,14 @@
               </button>
             </span>
             ${ol.posText ? `<span class="series-origin-pos">(${escHtml(ol.posText)})</span>` : ""}
-          </h3>
+          </h2>
           ${extraBadges}
         </div>`;
     }
     return `
       <div class="series-title-row">
         ${siteNumBadge}
-        <h3 class="series-title">${escHtml(seriesTitle)}</h3>
+        <h2 class="series-title">${escHtml(seriesTitle)}</h2>
         ${srcShort ? `<span class="recording-provider">${escHtml(srcShort)}</span>` : ""}
         ${extraBadges}
       </div>`;
@@ -6138,7 +6171,7 @@
         : `נמצאו ${subsumedSeries.length} סדרות ארכיון חופפות`);
 
     if (!filtered.length) {
-      el.browseStageContent.innerHTML = `<div class="empty-state"><h3>לא נמצאו סדרות תואמות לחיפוש</h3></div>`;
+      el.browseStageContent.innerHTML = `<div class="empty-state"><h2>לא נמצאו סדרות תואמות לחיפוש</h2></div>`;
       return;
     }
 
@@ -6215,7 +6248,7 @@
       blocks.push(`<div class="series-stack series-dir-stack">${multiSeries.map(renderDirCard).join("")}</div>`);
     }
     if (singleLessons.length) {
-      if (multiSeries.length) blocks.push(`<h3 class="contents-supplement">שיעורים בודדים (${singleLessons.length})</h3>`);
+      if (multiSeries.length) blocks.push(`<h2 class="contents-supplement">שיעורים בודדים (${singleLessons.length})</h2>`);
       blocks.push(`<div class="series-stack series-dir-stack">${singleLessons.map(renderDirCard).join("")}</div>`);
     }
     if (subsumedSeries.length) {
@@ -6242,7 +6275,7 @@
 
   function renderSeriesList(container, groups, opts = {}) {
     if (!groups.length) {
-      container.innerHTML = `<div class="empty-state"><h3>לא נמצאו שיעורים תואמים</h3></div>`;
+      container.innerHTML = `<div class="empty-state"><h2>לא נמצאו שיעורים תואמים</h2></div>`;
       return;
     }
 
@@ -6822,7 +6855,7 @@
 
   function renderFlatCards(container, items) {
     if (!items.length) {
-      container.innerHTML = `<div class="empty-state"><h3>לא נמצאו פריטים להצגה</h3></div>`;
+      container.innerHTML = `<div class="empty-state"><h2>לא נמצאו פריטים להצגה</h2></div>`;
       return;
     }
     container.innerHTML = items.map((it) => {
@@ -7721,21 +7754,30 @@
     renderFlatCards(el.seforimPdfGrid, pdfs);
   }
 
+  const _retiredIds = new Set();
   function renderSavedView() {
     el.navSavedCount.textContent = state.bookmarks.size.toLocaleString("he-IL");
     el.clearHistoryBtn.hidden = state.history.length === 0;
-    const neededIds = [...new Set([...state.bookmarks, ...state.history])].filter((id) => id && !ITEMS_BY_ID.has(id));
+    const neededIds = [...new Set([...state.bookmarks, ...state.history])].filter((id) => id && !ITEMS_BY_ID.has(id) && !_retiredIds.has(id));
     if (neededIds.length && ALL_DATA_CHUNKS.length) {
       el.bookmarksList.innerHTML = `<div class="chunk-loading-box"><div class="loading-spinner"></div><div><strong>טוען פריטים שמורים...</strong></div></div>`;
       ensureItemsByIds(neededIds).then(() => {
+        // Recordings that left the catalog can never load: remember them so this view does not retry forever
+        neededIds.forEach((id) => { if (!ITEMS_BY_ID.has(id)) _retiredIds.add(id); });
         if (state.view === "saved") renderSavedView();
-      }).catch(() => {});
+      }).catch(() => {
+        if (state.view !== "saved") return;
+        el.bookmarksList.innerHTML = '<div class="empty-state"><h3>לא הצלחנו לטעון את השיעורים השמורים</h3><p>השמורים שלכם לא נמחקו. בדקו את החיבור לאינטרנט ונסו שוב.</p><button type="button" class="btn-primary" id="savedRetryBtn">נסה שוב</button></div>';
+        $("savedRetryBtn").addEventListener("click", renderSavedView);
+      });
       return;
     }
     const bmItems = [...state.bookmarks].map((id) => ITEMS_BY_ID.get(id)).filter(Boolean);
     renderFlatCards(el.bookmarksList, bmItems);
     const histItems = state.history.map((id) => ITEMS_BY_ID.get(id)).filter(Boolean);
     renderFlatCards(el.historyList, histItems);
+    const retiredCount = [...state.bookmarks].filter((id) => _retiredIds.has(id)).length;
+    if (bmItems.length && retiredCount) el.bookmarksList.insertAdjacentHTML("beforeend", `<p class="saved-retired-note">${retiredCount === 1 ? "שיעור שמור אחד אינו זמין עוד באוצר" : `${retiredCount} שיעורים שמורים אינם זמינים עוד באוצר`}</p>`);
     if (!bmItems.length) el.bookmarksList.innerHTML = '<div class="empty-state"><h3>עדיין לא נשמרו שיעורים</h3><p>בחרו בכוכב שליד שיעור כדי לחזור אליו כאן.</p></div>';
     if (!histItems.length) el.historyList.innerHTML = '<div class="empty-state"><h3>טרם נפתחו שיעורים</h3><p>לאחר פתיחת שיעור הוא יופיע כאן להמשך הלימוד.</p></div>';
   }
@@ -7821,7 +7863,15 @@
   let listeningContextSaved = false;
   let historyRecordedForTrack = false;
   let _audioStallTimer = null;
+  let _seekDragging = false;
   let playbackRequest = 0;
+
+  function setPlayButton(symbol) {
+    el.playerPlayPauseBtn.textContent = symbol;
+    const label = symbol === "⏸" ? "השהיה" : symbol === "⏳" ? "טוען" : "ניגון";
+    el.playerPlayPauseBtn.setAttribute("aria-label", label);
+    el.playerPlayPauseBtn.title = label;
+  }
 
   function clearAudioStallTimer() {
     if (_audioStallTimer) {
@@ -7852,13 +7902,14 @@
     const playerHeadTitle = formatCatalogHeadline(it);
     el.playerTitle.textContent = (it.dupOf || it._isDup ? "[כפילות] " : "") + playerHeadTitle;
     const qPos = describeQueuePosition(tracks, idx);
+    const shownSeries = String(seriesLabel || "").replace(/^Google Drive\s*:?\s*/i, "").replace(/\s*\(R2\)/g, "");
     const singleSeriesNote = tracks.length <= 1 ? formatSeriesOriginNoteText(getSeriesOriginNote(it, 1)) : "";
     const qNote = tracks.length > 1
-      ? ` • שיעור ${qPos.lessonNum} מתוך ${qPos.totalLessons}${qPos.sideHeb ? ` · ${qPos.sideHeb}` : ""}${seriesLabel ? ` (${seriesLabel})` : ""}`
+      ? ` • שיעור ${qPos.lessonNum} מתוך ${qPos.totalLessons}${qPos.sideHeb ? ` · ${qPos.sideHeb}` : ""}${shownSeries ? ` (${shownSeries})` : ""}`
       : [qPos.sideHeb, singleSeriesNote].filter(Boolean).map((s) => ` • ${s}`).join("");
     el.playerSub.textContent = (it.dupOf || it._isDup ? "כפילות • " : "") + (SOURCES[it.src]?.name || it.src) + qNote;
     if (el.playerNextBtn) {
-      el.playerNextBtn.textContent = qPos.nextIsSideB ? "המשך לצד ב׳" : "⏭";
+      el.playerNextBtn.textContent = qPos.nextIsSideB ? "המשך לצד ב׳" : "הבא";
       el.playerNextBtn.title = qPos.nextIsSideB ? "המשך לצד ב׳ של שיעור זה" : "השיעור הבא בסדרה";
       el.playerNextBtn.setAttribute("aria-label", qPos.nextIsSideB ? "המשך לצד ב׳" : "השיעור הבא בסדרה");
       el.playerNextBtn.disabled = idx + 1 >= tracks.length;
@@ -7887,7 +7938,7 @@
         el.nativeAudio.removeAttribute("src");
         el.nativeAudio.load();
       } catch {}
-      el.playerPlayPauseBtn.textContent = "▶";
+      setPlayButton("▶");
       showAudioError(it, `כתובת השמע של פריט זה אינה זמינה להפעלה ישירה בדפדפן. אפשר לפתוח את ההקלטה במקור.`);
       return;
     }
@@ -7906,7 +7957,7 @@
         el.nativeAudio.pause();
         el.nativeAudio.removeAttribute("src");
       } catch {}
-      el.playerPlayPauseBtn.textContent = "▶";
+      setPlayButton("▶");
       showAudioError(it, `כתובת השמע אינה תקינה להפעלה ישירה. אפשר לפתוח את ההקלטה במקור.`);
       return;
     }
@@ -7921,10 +7972,10 @@
       } catch {}
       el.playerDuration.textContent = formatTime(el.nativeAudio.duration || it.d);
     };
-    el.playerPlayPauseBtn.textContent = "⏳";
+    setPlayButton("⏳");
     _audioStallTimer = setTimeout(() => {
       if (request === playbackRequest && !el.nativeAudio.paused && (el.nativeAudio.currentTime || 0) < 0.5 && el.nativeAudio.readyState < 2) {
-        el.playerPlayPauseBtn.textContent = "▶";
+        setPlayButton("▶");
         showAudioError(it);
       }
     }, 9000);
@@ -7933,11 +7984,11 @@
       playPromise.then(() => {
         if (request !== playbackRequest) return;
         el.playerErrorBanner?.classList.add("hidden");
-        if (!el.nativeAudio.paused) el.playerPlayPauseBtn.textContent = "⏸";
+        if (!el.nativeAudio.paused) setPlayButton("⏸");
       }).catch((err) => {
         if (request !== playbackRequest || err?.name === "AbortError") return;
         clearAudioStallTimer();
-        el.playerPlayPauseBtn.textContent = "▶";
+        setPlayButton("▶");
         if (el.nativeAudio.error || (err && (err.name === "NotSupportedError" || err.name === "NotAllowedError"))) {
           if (err?.name !== "NotAllowedError") showAudioError(it);
         }
@@ -7951,6 +8002,7 @@
           title: it.t,
           artist: 'הגה"ח רבי יואל כהן ע"ה',
           album: [it.b, it.sec || it.v].filter(Boolean).join(" › "),
+          artwork: IS_FILE_PROTOCOL ? [] : [192, 512].map((n) => ({ src: new URL(`assets/ashrei-icon-${n}.png`, document.baseURI).href, sizes: `${n}x${n}`, type: "image/png" })),
         });
         navigator.mediaSession.setActionHandler("play", () => { el.nativeAudio.play().catch(() => {}); });
         navigator.mediaSession.setActionHandler("pause", () => { el.nativeAudio.pause(); });
@@ -7987,10 +8039,13 @@
       const cur = el.nativeAudio.currentTime || 0;
       const dur = isFinite(el.nativeAudio.duration) ? el.nativeAudio.duration : 0;
       if (cur > 0) clearAudioStallTimer();
-      el.playerCurrentTime.textContent = formatTime(cur);
+      if (!_seekDragging) el.playerCurrentTime.textContent = formatTime(cur);
       el.playerDuration.textContent = formatTime(dur);
       const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
-      el.playerSeek.value = pct;
+      if (!_seekDragging) {
+        el.playerSeek.value = pct;
+        el.playerSeek.setAttribute("aria-valuetext", `${formatTime(cur)} מתוך ${formatTime(dur)}`);
+      }
       if (el.playerProgressFill) el.playerProgressFill.style.width = `${pct}%`;
       if (state.sleepMode > 0) {
         if (Date.now() >= state.sleepMode) {
@@ -8012,20 +8067,20 @@
     el.nativeAudio.addEventListener("playing", () => {
       if ((el.nativeAudio.currentTime || 0) > 0) clearAudioStallTimer();
       el.playerErrorBanner?.classList.add("hidden");
-      el.playerPlayPauseBtn.textContent = "⏸";
+      setPlayButton("⏸");
     });
     el.nativeAudio.addEventListener("pause", () => {
       clearAudioStallTimer();
       persistCurrentAudioProgress(true);
-      el.playerPlayPauseBtn.textContent = "▶";
+      setPlayButton("▶");
     });
     el.nativeAudio.addEventListener("waiting", () => {
-      if (!el.nativeAudio.paused) el.playerPlayPauseBtn.textContent = "⏳";
+      if (!el.nativeAudio.paused) setPlayButton("⏳");
     });
     el.nativeAudio.addEventListener("error", () => {
       clearAudioStallTimer();
       if (!el.nativeAudio.getAttribute("src")) return;
-      el.playerPlayPauseBtn.textContent = "▶";
+      setPlayButton("▶");
       const curItem = state.queue[state.queueIndex];
       if (curItem) showAudioError(curItem);
     });
@@ -8034,14 +8089,14 @@
       if (state.sleepMode === -1) {
         state.sleepMode = 0;
         syncPlayerEnhancementUI();
-        el.playerPlayPauseBtn.textContent = "▶";
+        setPlayButton("▶");
         showToast("נעצר בסיום השיעור לפי טיימר השינה");
         return;
       }
       if (el.playerAutoNext.checked && state.queueIndex + 1 < state.queue.length) {
         startAudioQueue(state.queue, state.queueIndex + 1, state.queueSeriesName, { replaceUrl: true });
       } else {
-        el.playerPlayPauseBtn.textContent = "▶";
+        setPlayButton("▶");
       }
     });
     el.playerPlayPauseBtn.addEventListener("click", () => {
@@ -8056,22 +8111,22 @@
         if (el.nativeAudio.error) {
           el.nativeAudio.load();
         }
-        el.playerPlayPauseBtn.textContent = "⏳";
+        setPlayButton("⏳");
         const p = el.nativeAudio.play();
         if (p && typeof p.then === "function") {
           p.then(() => {
             if (request !== playbackRequest) return;
             el.playerErrorBanner?.classList.add("hidden");
-            if (!el.nativeAudio.paused) el.playerPlayPauseBtn.textContent = "⏸";
+            if (!el.nativeAudio.paused) setPlayButton("⏸");
           }).catch((err) => {
             if (request !== playbackRequest || err?.name === "AbortError") return;
-            el.playerPlayPauseBtn.textContent = "▶";
+            setPlayButton("▶");
             if (curItem && (el.nativeAudio.error || err?.name === "NotSupportedError")) showAudioError(curItem);
           });
         }
       } else {
         el.nativeAudio.pause();
-        el.playerPlayPauseBtn.textContent = "▶";
+        setPlayButton("▶");
       }
     });
     el.playerNextBtn.addEventListener("click", () => {
@@ -8086,10 +8141,16 @@
     el.playerFwd30Btn.addEventListener("click", () => {
       try { el.nativeAudio.currentTime = (el.nativeAudio.currentTime || 0) + 30; } catch {}
     });
+    // Preview the time while dragging; jump once on release, so a drag does not request dozens of ranges
+    const seekTarget = () => (isFinite(el.nativeAudio.duration) ? (el.playerSeek.value / 100) * el.nativeAudio.duration : 0);
     el.playerSeek.addEventListener("input", () => {
-      if (isFinite(el.nativeAudio.duration) && el.nativeAudio.duration > 0) {
-        el.nativeAudio.currentTime = (el.playerSeek.value / 100) * el.nativeAudio.duration;
-      }
+      _seekDragging = true;
+      el.playerCurrentTime.textContent = formatTime(seekTarget());
+      el.playerSeek.setAttribute("aria-valuetext", formatTime(seekTarget()));
+    });
+    el.playerSeek.addEventListener("change", () => {
+      _seekDragging = false;
+      if (el.nativeAudio.duration > 0 && isFinite(el.nativeAudio.duration)) el.nativeAudio.currentTime = seekTarget();
     });
     el.playerSpeedBtn.addEventListener("click", () => {
       state.speedIdx = (state.speedIdx + 1) % state.speeds.length;
@@ -8162,11 +8223,14 @@
   // Media / Drive / Video Modal WITH Built-in Series Playlist!
   // =========================================================================
   let mediaOpener = null;
+  function setPageInert(on) {
+    document.querySelectorAll("#siteHeader, .app-shell, #audioPlayerBar").forEach((node) => { node.inert = on; });
+  }
   function openMediaModal(it, mode, gidOverride = null, opts = {}) {
     if (!it) return;
     if (!el.nativeAudio.paused && mode !== "pdf") {
       el.nativeAudio.pause();
-      el.playerPlayPauseBtn.textContent = "▶";
+      setPlayButton("▶");
     }
     pushHistory(it.id);
     const wasOpen = !el.mediaModal.classList.contains("hidden");
@@ -8292,6 +8356,7 @@
       el.modalSeriesPlaylist.innerHTML = "";
     }
 
+    setPageInert(true);
     el.mediaModal.classList.remove("hidden");
     if (!wasOpen) $("closeModalBtn").focus();
     document.body.classList.add("lock-scroll");
@@ -8299,6 +8364,7 @@
 
   function closeMediaModal(silent = false) {
     el.mediaModal.classList.add("hidden");
+    setPageInert(false);
     if (mediaOpener?.isConnected) mediaOpener.focus({ preventScroll: true });
     document.body.classList.remove("lock-scroll");
     const vid = $("modalVideoEl");
@@ -8334,7 +8400,10 @@
       });
       playerSize.observe(el.audioPlayerBar);
     }
-    el.themeToggleBtn.addEventListener("click", () => applyTheme(state.theme === "light" ? "dark" : "light"));
+    el.themeToggleBtn.addEventListener("click", () => applyTheme(state.theme === "light" ? "dark" : "light", true));
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", (e) => {
+      if (!loadJSON(LS_KEYS.theme, null)) applyTheme(e.matches ? "dark" : "light");
+    });
 
     el.brandHomeBtn.addEventListener("click", () => {
       jumpBrowseCrumb("root");
@@ -8758,12 +8827,28 @@
       syncUrlState(true);
     });
     el.clearHistoryBtn.addEventListener("click", () => {
+      if (!window.confirm("לנקות את היסטוריית ההאזנה? הסימניות יישמרו.")) return;
       state.history = [];
       saveJSON(LS_KEYS.listeningSession, null);
       saveJSON(LS_KEYS.history, []);
       renderSavedView();
       renderResumeBanner();
     });
+
+    // Lists are redrawn after most clicks. Return keyboard focus to the same control instead of losing it.
+    document.addEventListener("click", (e) => {
+      const btn = e.target instanceof Element ? e.target.closest("button") : null;
+      if (!btn || document.activeElement !== btn) return;
+      const home = btn.parentElement?.closest("[id]");
+      const attrs = [...btn.attributes].filter((at) => at.name.startsWith("data-")).map((at) => `[${at.name}="${CSS.escape(at.value)}"]`).join("");
+      const selector = btn.dataset.page ? "" : btn.id ? `#${CSS.escape(btn.id)}` : attrs && home ? `#${CSS.escape(home.id)} button${attrs}` : "";
+      setTimeout(() => {
+        if (btn.isConnected || document.activeElement !== document.body) return;
+        const next = selector && document.querySelector(selector);
+        if (next?.getClientRects().length) next.focus({ preventScroll: true });
+        else (state.view === "catalog" ? el.resultsSummary : state.view === "browse" ? el.browseStepTitle : $("mainContent")).focus({ preventScroll: true });
+      }, 0);
+    }, true);
 
     // Global Delegated Card Actions (Series Play, Track Play, Drive, Video, PDF, Expand, Bookmark)
     document.addEventListener("click", (e) => {
@@ -8993,9 +9078,10 @@
     syncBrowseFilterPills();
     bindCommunityEvents();
     renderResumeBanner();
-    if ((window.location.search && window.location.search.length > 1) || (window.location.hash && window.location.hash.length > 1)) {
+    if ((window.location.search && window.location.search.length > 1) || (window.location.hash && window.location.hash.length > 1) || SHORT_PATH_GO_KEYS[window.location.pathname]) {
       applyStateFromLocation();
     } else {
+      document.documentElement.classList.remove("boot-deep");
       renderBrowse();
     }
     window.addEventListener("popstate", applyStateFromLocation);

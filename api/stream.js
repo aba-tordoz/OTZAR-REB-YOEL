@@ -22,6 +22,7 @@ const ALLOWED_HOSTS = new Set([
   "www.chassidus.com",
   "anchor.fm",
   "files.anash.org",
+  "pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev",
   "cloudfront.net",
 ]);
 

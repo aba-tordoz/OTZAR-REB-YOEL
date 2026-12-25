@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import shutil
 import tempfile
@@ -39,6 +40,8 @@ class QuietHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"/* local vercel analytics stub */")
             return
+        if self.path.split("?")[0] == "/basi5727":  # same rewrite as vercel.json
+            self.path = "/index.html"
         if self.path.startswith("/api/stream"):
             frame = b"\xff\xfb\x90\x00" + (b"\x00" * 413)
             self.send_response(206 if self.headers.get("Range") else 200)
@@ -1151,6 +1154,63 @@ try:
         assert any('י"ב-י"ג תמוז' in t for t in fab_titles), fab_titles
         assert not any('תשע”ד · תשע"ד' in t for t in fab_titles), fab_titles
         assert any("(חלק 1)" in t for t in fab_titles) and any("(חלק 4)" in t for t in fab_titles), fab_titles
+
+        # --- Final-exam regressions (Dec 2026) ---
+        def exam_page(storage=None, **options):
+            ctx = browser.new_context(service_workers="block", **options)
+            ctx.route("https://fonts.googleapis.com/**", lambda route: route.fulfill(status=200, content_type="text/css", body=""))
+            ctx.route("**/*.mp3*", lambda route: route.abort())
+            for key, value in (storage or {}).items():
+                ctx.add_init_script(f"localStorage.setItem({json.dumps(key)}, {json.dumps(value)})")
+            pg = ctx.new_page()
+            pg.on("pageerror", lambda err: errors.append(f"PAGEERROR: {err}"))
+            return pg
+
+        base = f"http://127.0.0.1:{port}"
+        # The advertised short link opens the shiur, not the home page
+        ex = exam_page()
+        ex.goto(f"{base}/basi5727")
+        ex.wait_for_function("!document.body.classList.contains('at-home') && document.title.startsWith('באתי לגני')")
+        ex.context.close()
+
+        # A saved "off" is remembered; a recording that left the catalog must not freeze the page
+        ex = exam_page({"reb_yoel_autonext_v1": "false", "reb_yoel_history_v1": '["gone_1"]', "reb_yoel_bookmarks_v1": '["gone_2"]'})
+        ex.goto(f"{base}/index.html")
+        assert not ex.locator("#playerAutoNext").is_checked()
+        ex.evaluate("setTimeout(() => document.querySelector('[data-view=saved]').click(), 0)")
+        ex.wait_for_function("document.querySelector('#bookmarksList .empty-state')", timeout=8000)
+        assert ex.title().startswith("הלימוד שלי")
+        ex.context.close()
+
+        # A link to a missing shiur says so; the dark theme is set before the app runs
+        ex = exam_page(color_scheme="dark")
+        ex.route("**/app.js*", lambda route: route.abort())
+        ex.goto(f"{base}/index.html")
+        assert ex.evaluate("document.documentElement.dataset.theme") == "dark"
+        ex.unroute("**/app.js*")
+        ex.goto(f"{base}/index.html?shiur=no_such_id")
+        ex.locator("#appToast", has_text="אינו נמצא באוצר").wait_for(state="visible")
+        ex.context.close()
+
+        # Keyboard focus stays on the control after the list is redrawn; one h1 per page
+        ex = exam_page()
+        ex.goto(f"{base}/index.html?{urlencode(dict(view='catalog', q='באתי לגני'))}")
+        toggle = ex.locator("#resultsList [aria-expanded]").first
+        toggle.wait_for(state="visible")
+        ex.wait_for_timeout(600)
+        toggle.focus()
+        ex.keyboard.press("Enter")
+        ex.wait_for_timeout(150)
+        assert ex.evaluate("document.activeElement.tagName") == "BUTTON"
+        assert ex.locator("h1:visible").count() == 1
+        ex.context.close()
+
+        # Every audio host in the catalog must be allowed by the streaming proxy ("clear audio" mode uses it)
+        proxy_src = open(os.path.join(SITE_DIR, "api", "stream.js"), encoding="utf-8").read()
+        audio_hosts = set()
+        for chunk_path in glob.glob(os.path.join(SITE_DIR, "data", "chunks", "*.js")):
+            audio_hosts |= set(re.findall(r'"au":"https?://([^/"]+)', open(chunk_path, encoding="utf-8").read()))
+        assert audio_hosts and all(f'"{host}"' in proxy_src for host in audio_hosts), audio_hosts
 
         browser.close()
 finally:
