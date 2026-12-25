@@ -449,6 +449,75 @@ def by_sound(items):
     return log
 
 
+NO_NAME = "מאמר שלא זוהה"
+NO_YEAR = " (שנה לא ידועה)"
+
+
+def mark_unknown(items):
+    """Name known but year missing: take the year where the evidence proves it, otherwise say it is unknown."""
+    log = collections.Counter()
+    by_id = {x["id"]: x for x in items}
+    books = (MELUKAT, MUGA, "הדרנים")
+    place_keys = ("cat", "r", "b", "v", "vo", "sec", "ma", "mo", "y", "yn", "decs")
+    stem = lambda x: " ".join((x.get("ma") or x.get("sec") or "").split()[:2])
+    pool = [x for x in items if x.get("b") in books]
+    changed = set()
+
+    def adopt(x, m, why):
+        old, new = x.get("ma") or x.get("sec") or "", m.get("ma") or m.get("sec") or ""
+        for k in place_keys:
+            if m.get(k):
+                x[k] = list(m[k]) if isinstance(m[k], list) else m[k]
+        for f in ("t", "pt"):
+            if old and new and old != new and new not in (x.get(f) or "") and (x.get(f) or "").startswith(old):
+                x[f] = new + x[f][len(old):]
+        changed.add(x["id"])
+        log[why] += 1
+
+    for x in sorted(pool, key=lambda z: z["src"] == "r2_archive"):    # R2 last: its copies may get their year here first
+        if x.get("yn"):
+            continue
+        main = by_id.get(x.get("dupOf") or "")
+        if main and main.get("yn") and main.get("b") in books:
+            adopt(x, main, "year taken from the matching recording")
+            continue
+        if not x.get("ma"):
+            continue
+        same = [m for m in pool if m.get("yn") and stem(m) == stem(x)]
+        folder = {m["ma"]: m for m in same if m.get("ma") and m["v"] == x["v"]}
+        copies = {m["ma"]: m for m in same if m.get("ma") and x.get("d") and m.get("d") == x["d"]}
+        if re.search(r"Milukat-\d", x.get("gid") or "") and len(folder) == 1:
+            adopt(x, *folder.values(), "year taken from the volume's only maamar of that name")
+        elif x["src"] == "r2_archive" and len(copies) == 1:
+            adopt(x, *copies.values(), "year taken from a copy of the same length and name")
+
+    has_year = {(x["b"], x["v"], x.get(f)) for x in pool if x.get("yn") for f in ("ma", "sec")}
+    for x in pool:
+        if x.get("yn"):
+            continue
+        for f in ("t", "pt", "ma", "sec"):
+            if (x.get(f) or "").startswith("ללא שם"):
+                x[f] = NO_NAME + x[f][len("ללא שם"):]
+                changed.add(x["id"])
+        for f in ("ma", "sec"):
+            n = x.get(f) or ""
+            if n and n != NO_NAME and not n.endswith(NO_YEAR) and not re.search(r"ת[א-ת]*\"[א-ת]", n) and (x["b"], x["v"], n) not in has_year:
+                x[f] = n + NO_YEAR
+                changed.add(x["id"])
+                log["marked: year unknown"] += f == "sec"
+
+    for x in items:                                                  # what a recording remembers about its copies
+        for d in x.get("dups") or []:
+            if d["id"] in changed or x["id"] in changed:
+                twin = by_id.get(d["id"]) or {}
+                for k in ("cat", "r", "b", "v", "sec", "ma"):
+                    if twin.get(k) and twin[k] != x.get(k):
+                        d[k] = twin[k]
+                    else:
+                        d.pop(k, None)
+    return log
+
+
 def place(items):
     log = collections.Counter()
     identified = _load("identified_recordings.json", {})

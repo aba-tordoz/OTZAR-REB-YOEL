@@ -4048,6 +4048,8 @@ def build():
 
     for why, n in curate.by_sound(unified).items():
         print(f"[curate] {n:5d}  {why}")
+    for why, n in curate.mark_unknown(unified).items():
+        print(f"[curate] {n:5d}  {why}")
 
     # Explicit verified direct R2 streaming URLs for Bati Legani 5727 (Hebrew, 2-part series)
     # Keep our unified 2-part series primary; both parts stream smoothly from Cloudflare R2.

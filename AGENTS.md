@@ -101,7 +101,7 @@ Every track item uses a compact JSON schema (empty keys stripped):
 - Nigunim have no language and are called "ניגון", not "שיעור".
 - R2 files carry an album tag (`alb`, build-time only) that is often more exact than the folder name.
 - A duplicate recording is filed with its main copy, unless its own label is more exact.
-- When it is unclear which maamar a tape is, say so in its label and ask the owner. Do not guess.
+- When it is unclear which maamar a tape is, say so in its label and ask the owner. Do not guess. The wording is fixed (`mark_unknown` in `scripts/curate.py`): `מאמר שלא זוהה` when the maamar is unknown, and `(שנה לא ידועה)` after the name when only the year is. The year is filled in only from proof: a sound match, a Melukat volume with one maamar of that name, or a copy of the same length and name.
 - Duplicates on `F:\` were already checked by audio fingerprint before the R2 upload (13,126 files; only new recordings were uploaded). Do not repeat that check.
 
 ---
