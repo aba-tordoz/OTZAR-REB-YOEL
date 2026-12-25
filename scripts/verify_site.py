@@ -894,7 +894,7 @@ try:
             assert not left, f"English left in {f}: {left[:5]}"
         assert not [x for x in audit_items if _re_lat.search(r"(?<!\d)5[67]\d\d(?!\d)", x["t"] + (x.get("v") or "") + (x.get("sec") or ""))], "Numeric Hebrew year"
         # One wording for what is not known, and never on a recording whose year is known
-        assert not [x["id"] for x in audit_items if "ללא שם" in x["t"] + (x.get("sec") or "") + (x.get("ma") or "")]
+        assert not [x["id"] for x in audit_items if any("ללא שם" in (x.get(f) or "") for f in ("t", "sec", "ma", "v", "pt", "ser", "sub", "ts"))]
         assert not [x["id"] for x in audit_items if x.get("yn") and "(שנה לא ידועה)" in (x.get("sec") or "") + (x.get("ma") or "")]
         assert len([x for x in audit_items if (x.get("sec") or "").endswith("(שנה לא ידועה)")]) >= 5
         # Each Rebbe's maamarim by year: up to 5679 the Rebbe Rashab, from 5680 the Rebbe Rayatz

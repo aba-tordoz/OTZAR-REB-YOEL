@@ -506,6 +506,11 @@ def mark_unknown(items):
                 changed.add(x["id"])
                 log["marked: year unknown"] += f == "sec"
 
+    for x in items:                                                  # "no name" was the source's folder, not information
+        for f in ("ser", "sub"):
+            if (x.get(f) or "").endswith("ללא שם"):
+                x[f] = re.sub(r"\s*[—›]?\s*ללא שם$", "", x[f])
+                log['"no name" removed from source label'] += f == "ser"
     for x in items:                                                  # what a recording remembers about its copies
         for d in x.get("dups") or []:
             if d["id"] in changed or x["id"] in changed:
