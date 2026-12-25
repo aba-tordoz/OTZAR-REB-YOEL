@@ -588,7 +588,7 @@ try:
         assert "פרק נ" not in ov_arch.locator(".badge-overlap").first.inner_text()
         page.locator("[data-bmode='toc']").click()
         vols.first.wait_for(state="attached")
-        assert page.locator("#browseStepTitle").inner_text().strip() == "לפי פרקים"
+        assert page.locator("#browseStepTitle").inner_text().strip() == "תניא — לקוטי אמרים"
         assert page.locator("#browseViewMenuPanel [data-bmode='toc']").get_attribute("aria-pressed") == "true"
 
         # Repeated series titles within a book (e.g. Derech Mitzvosecha Tzitzis/Milah) are cleanly disambiguated without provider clutter.
@@ -661,7 +661,7 @@ try:
         assert 'סימנים שפ"ד–שצ"ט' not in labels
         siman49 = json.dumps('סימן מ"ט', ensure_ascii=False)
         siman49_card = page.locator(f"[data-step-action=pick-vol][data-step-val={siman49}]")
-        assert "· 1 שיעור" in siman49_card.inner_text() and "2 בטווח" in siman49_card.inner_text()
+        assert "· 1 שיעור" in siman49_card.inner_text() and "2 כלליות" in siman49_card.inner_text()
         siman49_card.click()
         range_cards = page.locator("#browseStageContent .series-card.is-range-series")
         assert range_cards.count() == 2
@@ -1203,6 +1203,19 @@ try:
         ex.wait_for_timeout(150)
         assert ex.evaluate("document.activeElement.tagName") == "BUTTON"
         assert ex.locator("h1:visible").count() == 1
+        ex.context.close()
+
+        # Cards say what sets a recording apart, and phone search shows results near the top
+        ex = exam_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        ex.goto(f"{base}/index.html?{urlencode(dict(tanya, bm='toc', v='פרק א'))}")
+        ex.locator(".series-identity").first.wait_for()
+        identities = ex.locator(".series-identity").all_inner_texts()
+        assert len(identities) == ex.locator(".series-card").count() and any(x.startswith("סדרה 10") for x in identities), identities
+        assert not any("Drive" in x for x in identities), identities
+        ex.goto(f"{base}/index.html?{urlencode(dict(view='catalog', q='חנוכה'))}")
+        ex.locator("#resultsList .series-title-note", has_text="שיעור משנת").first.wait_for()
+        assert ex.locator("#resultsList .series-card").first.bounding_box()["y"] < 300
+        assert ex.evaluate("document.documentElement.scrollWidth <= innerWidth")
         ex.context.close()
 
         # Every audio host in the catalog must be allowed by the streaming proxy ("clear audio" mode uses it)

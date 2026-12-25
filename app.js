@@ -2379,8 +2379,8 @@
     // STAGE 3 (Sub-domain inside non-ספרים categories)
     if (!br.b) {
       // Non-ספרים Category -> Step 2 (pick Chumash / Month / Chazaros vs Farbrengens / Topic Area / PDF group)
-      el.browseStepKicker.textContent = `שלב 2 — ${br.cat}`;
-      el.browseStepTitle.textContent = `בחר ${CAT_INFO[br.cat]?.nextLabel || "נושא"}`;
+      el.browseStepKicker.textContent = "";
+      el.browseStepTitle.textContent = br.cat;
       el.browseStepSub.textContent = CAT_INFO[br.cat]?.desc || "";
 
       const counts = new Map();
@@ -2465,9 +2465,9 @@
       }
       // Exact groups include recording ranges and source packages.
       if (!br.v) {
-        el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
-        el.browseStepTitle.textContent = "בחר קבוצת הקלטות";
-        el.browseStepSub.textContent = "הקבוצות מוצגות לפי שמותיהן בארכיון";
+        el.browseStepKicker.textContent = br.r || "";
+        el.browseStepTitle.textContent = br.b;
+        el.browseStepSub.textContent = "בחר קבוצת הקלטות — הקבוצות מוצגות לפי שמותיהן בארכיון";
 
         const vMap = new Map();
         bookPool.forEach((x) => {
@@ -2494,7 +2494,7 @@
       const pLessonCnt = countLogicalLessons(pPool);
       el.browseStepKicker.textContent = `שיעורים לסדרה — ${br.b}`;
       el.browseStepTitle.textContent = br.v;
-      el.browseStepSub.textContent = `נמצאו ${groups.length} סדרות שיעורים שונות (${pLessonCnt} שיעורים סה"כ${pPool.length > pLessonCnt ? `, ${pPool.length} הקלטות` : ""})`;
+      el.browseStepSub.textContent = countText(groups.length, pLessonCnt, pPool.length);
       renderSeriesList(el.browseStageContent, groups, { openAll: true, hidePath: true, cleanCards: true });
       return;
     }
@@ -2525,9 +2525,9 @@
         });
         renderBookModeTools(maKeys.length > 6, "סנן לפי שם מאמר (לדוג' באתי לגני, פדה בשלום, כי עמך)...", true);
 
-        el.browseStepKicker.textContent = `שלב 4 — ${br.b} (לפי מאמר)`;
-        el.browseStepTitle.textContent = "בחר מאמר לצפייה בכל הסדרות עליו";
-        el.browseStepSub.textContent = `בחר מתוך ${maKeys.length} מאמרים — כל מאמר מאחד את כל הסדרות השיעורים העוסקות בו`;
+        el.browseStepKicker.textContent = br.r || "";
+        el.browseStepTitle.textContent = br.b;
+        el.browseStepSub.textContent = `בחר מתוך ${maKeys.length} מאמרים — כל השיעורים על אותו מאמר מרוכזים יחד`;
 
         const filteredMas = maKeys.filter((m) => !br.stageFilter || normSearchText(m).includes(normSearchText(br.stageFilter)));
         const cards = filteredMas.map((m) => {
@@ -2567,7 +2567,7 @@
       const maLessonCnt = countLogicalLessons(maPool);
       el.browseStepKicker.textContent = `שיעורים לפי מאמר — ${br.b}`;
       el.browseStepTitle.textContent = br.ma;
-      el.browseStepSub.textContent = `נמצאו ${numberedGroups.length} ${numberedGroups.length === 1 ? "סדרה" : "סדרות"} על מאמר זה (${maLessonCnt} שיעורים סה"כ) — לחץ להאזנה`;
+      el.browseStepSub.textContent = countText(numberedGroups.length, maLessonCnt);
       renderSeriesList(el.browseStageContent, numberedGroups, { openAll: numberedGroups.length <= 12, hidePath: true, cleanCards: true });
       return;
     }
@@ -2607,11 +2607,11 @@
         const lbls = BOOK_INFO[br.b] || ["חלק / פרק", "שיחה / מאמר"];
         const isChazarosCat = br.cat === "חזרות על התוועדויות הרבי";
         const isFabrengenCat = br.cat === "התוועדויות חסידים וזיכרונות";
-        el.browseStepKicker.textContent = (isChazarosCat || isFabrengenCat) ? `שלב 2 — ${br.b}` : `שלב 4 — ${br.b}`;
-        el.browseStepTitle.textContent = isChazarosCat ? "איזו שנה?" : (isFabrengenCat ? "בחר אוסף או תקופה" : `איזה ${lbls[0]}?`);
+        el.browseStepKicker.textContent = (isChazarosCat || isFabrengenCat) ? "" : (br.r || br.cat);
+        el.browseStepTitle.textContent = br.b;
         el.browseStepSub.textContent = isChazarosCat
           ? `בחר מתוך ${vols.length} שנים של חזרות על התוועדויות הרבי`
-          : (isFabrengenCat ? `בחר מתוך ${vols.length} אוספים ונושאים` : `בחר מתוך ${vols.length} חלקים וקבצים בתוך ${br.b}`);
+          : (isFabrengenCat ? `בחר מתוך ${vols.length} אוספים ונושאים` : `בחר מתוך ${vols.length} חלקים`);
         if (br.cat === "ספרים" || hasMaamarMode) renderBookModeTools(vols.length > 10, "סנן ברשימה זו...", hasMaamarMode);
         else if (vols.length > 10) attachStageFilterInput("סנן ברשימה זו...");
 
@@ -2668,9 +2668,9 @@
 
       if (!isSingletonCollection) {
         const lbls = BOOK_INFO[br.b] || ["חלק", "שיחה / מאמר"];
-        el.browseStepKicker.textContent = `שלב 5 — ${br.b} › ${br.v}`;
-        el.browseStepTitle.textContent = `איזה ${lbls[1]}?`;
-        el.browseStepSub.textContent = `בחר מתוך ${secs.length} נושאים/מאמרים כדי לראות את סדרות השיעורים`;
+        el.browseStepKicker.textContent = br.b;
+        el.browseStepTitle.textContent = br.v;
+        el.browseStepSub.textContent = `בחר מתוך ${secs.length} נושאים ומאמרים`;
 
         const tools = [];
         if (secs.length > 10) tools.push("filter");
@@ -2704,9 +2704,9 @@
 
     if (br.cat === "ספרים" || hasMaamarMode) renderBookModeTools(false, "", hasMaamarMode);
     else if (br.cat === "פרשיות השבוע" || br.cat === "ענינא דיומא") renderVolTools(["cross"]);
-    el.browseStepKicker.textContent = lessonWords(br.cat, `שלב אחרון — סדרות שיעורים`);
+    el.browseStepKicker.textContent = br.sec ? br.v : br.b;
     el.browseStepTitle.textContent = leafTitle;
-    el.browseStepSub.textContent = lessonWords(br.cat, `${seriesGroups.length} ${seriesGroups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים"} (${leafLessons} שיעורים סה"כ${leafPool.length > leafLessons ? `, ${leafPool.length} הקלטות` : ""}) — בחר סדרה להאזנה`);
+    el.browseStepSub.textContent = lessonWords(br.cat, countText(seriesGroups.length, leafLessons, leafPool.length));
 
     const useCleanLeaf = br.cat !== "חזרות על התוועדויות הרבי"
       && br.cat !== "התוועדויות חסידים וזיכרונות"
@@ -4863,7 +4863,7 @@
     }
 
     renderBookModeTools(!!level && (printed || level.labels).length > 6, "סנן ברשימה זו...", hasMaamarMode && !isTanya);
-    el.browseStepKicker.textContent = br.b;
+    el.browseStepKicker.textContent = br.v ? br.b : (br.r || "");
     if (level) {
       let unfilteredLevel = null;
       if (hasActiveFilter) {
@@ -4882,8 +4882,8 @@
         }
       }
 
-      el.browseStepTitle.textContent = br.v || (isTanya ? "לפי פרקים" : "לפי מאמרים");
-      el.browseStepSub.textContent = `בחר ${br.v ? sectionLabel : volumeLabel} להצגת השיעורים`;
+      el.browseStepTitle.textContent = br.v || br.b;
+      el.browseStepSub.textContent = `בחר ${br.v ? sectionLabel : volumeLabel}`;
       const archiveOnly = label => /כללי|ללא ציון|פרקים שונים|כמה פרקים|^כל הפרקים|^שיחות שונות|^שיחות לפי/.test(label);
       const contents = printed || level.labels.filter(label => !archiveOnly(label));
       const printedLabels = new Set(printed);
@@ -4920,11 +4920,11 @@
         let badge = "0 סדרות";
         let foot = "0 שיעורים";
         if (hasExact) {
-          badge = `${exactSeries} ${exactSeries === 1 ? "סדרה" : "סדרות"}${rangeSeries > 0 ? ` + ${rangeSeries} בטווח` : ""}`;
+          badge = `${exactSeries} ${exactSeries === 1 ? "סדרה" : "סדרות"}${rangeSeries > 0 ? ` + ${rangeSeries} ${rangeSeries === 1 ? "כללית" : "כלליות"}` : ""}`;
           foot = `${exactLessons} ${exactLessons === 1 ? "שיעור" : "שיעורים"}`;
         } else if (hasRangeOnly) {
-          badge = `${rangeSeries} ${rangeSeries === 1 ? "סדרה בטווח" : "סדרות בטווח"}`;
-          foot = "ללא שיוך מדויק לסימן";
+          badge = `${rangeSeries} ${rangeSeries === 1 ? "סדרה כללית" : "סדרות כלליות"}`;
+          foot = "על כמה סימנים יחד";
         }
         return {
           action: br.v ? "pick-sec" : "pick-vol",
@@ -4982,14 +4982,12 @@
     const groups = [...exactGroups, ...rangeOnlyGroups];
     el.browseStepTitle.textContent = selectedSection || br.v;
     const lessonTotal = countLogicalLessons(exactTracks);
-    const seriesLabel = exactGroups.length === 1 ? "סדרת שיעורים" : "סדרות שיעורים";
-    const tracksLabel = lessonTotal === 1 ? "שיעור" : "שיעורים";
     if (exactGroups.length && rangeOnlyGroups.length) {
-      el.browseStepSub.textContent = `${exactGroups.length} ${seriesLabel} (${lessonTotal} ${tracksLabel}${exactTracks.length > lessonTotal ? `, ${exactTracks.length} הקלטות` : ""}) · + ${rangeOnlyGroups.length} ${rangeOnlyGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
+      el.browseStepSub.textContent = `${countText(exactGroups.length, lessonTotal, exactTracks.length)} · + ${rangeOnlyGroups.length} ${rangeOnlyGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
     } else if (!exactGroups.length && rangeOnlyGroups.length) {
       el.browseStepSub.textContent = `${rangeOnlyGroups.length} ${rangeOnlyGroups.length === 1 ? "סדרה הכוללת סימן זה" : "סדרות הכוללות סימן זה"}`;
     } else {
-      el.browseStepSub.textContent = `${exactGroups.length} ${seriesLabel} (${lessonTotal} ${tracksLabel}${exactTracks.length > lessonTotal ? `, ${exactTracks.length} הקלטות` : ""})`;
+      el.browseStepSub.textContent = countText(exactGroups.length, lessonTotal, exactTracks.length);
     }
     const issue = br.b === "ספר המאמרים מלוקט" ? melukatIssue(br.v, selectedSection) : "";
     if (issue) el.browseStepSub.textContent += ` · ${issue}`;
@@ -5405,7 +5403,7 @@
     const topic = extractTopicFromItem(f);
 
     if (!contextualBrowse) {
-      const numberedSeries = /^סדרה\s*#?\d/.test(rawSeriesTitle);
+      const numberedSeries = /^סדרה\s*(?:#?\d|\()/.test(rawSeriesTitle);
       const title = numberedSeries ? (f.ma || f.sec || f.v || rawSeriesTitle) : rawSeriesTitle;
       return { title, topic, provider: srcShort, hasOriginText: false, originLink: null };
     }
@@ -5585,7 +5583,7 @@
     ).join("");
   }
 
-  function renderCardTitleRow(siteNumBadge, seriesTitle, rawStable, srcShort, extraBadges = "") {
+  function renderCardTitleRow(siteNumBadge, seriesTitle, rawStable, srcShort, extraBadges = "", titleNote = "") {
     if (rawStable.originLink) {
       const ol = rawStable.originLink;
       const segs = ol.folderSegs?.length ? ol.folderSegs : [ol.seriesName];
@@ -5609,6 +5607,7 @@
       <div class="series-title-row">
         ${siteNumBadge}
         <h2 class="series-title">${escHtml(seriesTitle)}</h2>
+        ${titleNote ? `<span class="series-title-note">${escHtml(titleNote)}</span>` : ""}
         ${srcShort ? `<span class="recording-provider">${escHtml(srcShort)}</span>` : ""}
         ${extraBadges}
       </div>`;
@@ -6159,16 +6158,16 @@
     applySeriesDirectoryDisambiguation(subsumedSeries);
 
     const archiveSuffix = subsumedSeries.length
-      ? ` (ועוד ${subsumedSeries.length} סדרות חופפות מקוצרות בתחתית)`
+      ? ` (בתחתית הדף: עוד ${subsumedSeries.length} סדרות שרובן כבר כלולות כאן)`
       : "";
     const inSeriesVolume = hasOwnSeriesView(br);
-    el.browseStepKicker.textContent = inSeriesVolume ? br.b : `שלב 4 — ${br.b}`;
-    el.browseStepTitle.textContent = inSeriesVolume ? `סדרות השיעורים — ${br.v}` : (isTanya ? "סדרות שיעורים שלמות" : "סדרות השיעורים");
+    el.browseStepKicker.textContent = inSeriesVolume ? br.b : (br.r || "");
+    el.browseStepTitle.textContent = inSeriesVolume ? br.v : br.b;
     el.browseStepSub.textContent = multiSeries.length
-      ? `נמצאו ${multiSeries.length} סדרות שיעורים${singleLessons.length ? ` ו־${singleLessons.length} שיעורים בודדים` : ""} — בחר סדרה להאזנה רצופה${archiveSuffix}`
+      ? `${multiSeries.length} סדרות שיעורים${singleLessons.length ? ` ו־${singleLessons.length} שיעורים בודדים` : ""} — בחר סדרה להאזנה רצופה${archiveSuffix}`
       : (singleLessons.length
         ? `נמצאו ${singleLessons.length} שיעורים בודדים — לחץ להאזנה${archiveSuffix}`
-        : `נמצאו ${subsumedSeries.length} סדרות ארכיון חופפות`);
+        : `${subsumedSeries.length} סדרות נוספות`);
 
     if (!filtered.length) {
       el.browseStageContent.innerHTML = `<div class="empty-state"><h2>לא נמצאו סדרות תואמות לחיפוש</h2></div>`;
@@ -6236,7 +6235,7 @@
               <span class="series-dir-arrow" aria-hidden="true">←</span>
             </button>
             <div class="series-head-actions series-dir-actions">
-              <button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-details" data-gid="${escHtml(detailsId)}" aria-expanded="${isDetailsOpen}">${isDetailsOpen ? "סגור פרטים ▴" : "פרטים ▾"}</button>
+              <button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-details" data-gid="${escHtml(detailsId)}" aria-expanded="${isDetailsOpen}">${isDetailsOpen ? "פרטים ▴" : "פרטים ▾"}</button>
             </div>
           </div>
           ${detailsHtml}
@@ -6257,7 +6256,7 @@
       const autoOpen = Boolean((qNorm && !primaryFiltered.length) || state.expandedSeries.has(ovKey));
       blocks.push(`
         <details class="series-overlap-archive" data-overlap-key="${escHtml(ovKey)}" ${autoOpen ? "open" : ""}>
-          <summary class="series-overlap-summary">סדרות ארכיון חופפות שרובן כבר כלולות בסדרות הראשיות (${subsumedSeries.length} סדרות · ${remLessons} שיעורים נותרים)</summary>
+          <summary class="series-overlap-summary">סדרות נוספות, שרובן כבר כלולות בסדרות שלמעלה (${subsumedSeries.length} סדרות · ${remLessons} שיעורים נותרים)</summary>
           <div class="series-stack series-dir-stack">
             ${subsumedSeries.map(renderDirCard).join("")}
           </div>
@@ -6273,6 +6272,35 @@
     ).join("");
   }
 
+  function shiurYearText(it) {
+    return it?.sy ? `שיעור משנת ${it.sy}` : "";
+  }
+
+  // What tells this recording apart from its neighbours: series, place and year the shiur was given.
+  function describeCardIdentity(f, topic = "") {
+    const parts = [];
+    const push = (txt) => {
+      const clean = String(txt || "").replace(/\s+/g, " ").trim();
+      if (clean && !parts.some((p) => p.includes(clean) || clean.includes(p))) parts.push(clean);
+    };
+    const context = [state.browse.b, state.browse.v, state.browse.sec, state.browse.ma, f.b].filter(Boolean);
+    const col = extractCollectionIdentity(f);
+    let series = cleanExplicitSeriesName(f).replace(/\s*\(\d+ שיעורים\)\s*$/, "");
+    if (/Drive|\[\d+\]/i.test(series)) series = col?.label || "";
+    if (/[\u0590-\u05FF]/.test(series) && !/[A-Za-z]{2}/.test(series) && !context.includes(series)) push(series);
+    push(topic);
+    if (f.loc && !(f.loc.includes("טלפון") && parts.some((p) => p.includes("טלפון")))) push(f.loc);
+    if (f.sy) push(shiurYearText(f));
+    if (!parts.length) parts.push(getShortSourceName(f.src || ""));
+    return parts;
+  }
+
+  function countText(groups, lessons, recordings = lessons) {
+    const lessonTxt = lessons === 1 ? "שיעור אחד" : `${lessons} שיעורים`;
+    const head = groups === lessons ? lessonTxt : `${groups === 1 ? "סדרת שיעורים אחת" : `${groups} סדרות שיעורים`} · ${lessonTxt}`;
+    return recordings > lessons ? `${head} · ${recordings} הקלטות` : head;
+  }
+
   function renderSeriesList(container, groups, opts = {}) {
     if (!groups.length) {
       container.innerHTML = `<div class="empty-state"><h2>לא נמצאו שיעורים תואמים</h2></div>`;
@@ -6283,6 +6311,9 @@
     const useCleanCards = !!(opts.cleanCards && contextualBrowse);
     const canCollapse = contextualBrowse && groups.length > 1;
     const showSiteOrder = contextualBrowse && (useCleanCards || groups.length > 1);
+
+    const titleCounts = new Map();
+    if (!contextualBrowse) groups.forEach(({ first }) => titleCounts.set(first.t, (titleCounts.get(first.t) || 0) + 1));
 
     container.innerHTML = `<div class="series-stack">${groups.map((grp, grpIdx) => {
       if (grp.scoped || grp.customTitle || grp.rangeOnly || !GROUPS_MAP.has(grp.gid)) GROUPS_MAP.set(grp.gid, grp.tracks);
@@ -6328,7 +6359,9 @@
         || [f.b, f.v, f.sec, useCleanCards ? "" : displayedHeading, contextualBrowse ? state.browse.b : "", contextualBrowse ? state.browse.v : ""]
           .some((txt) => txt && String(txt).includes(y0));
       const yrBadge = !yrRedundant ? `<span class="badge badge-year" title="שנת המאמר / התוכן">תוכן: ${escHtml(y0)}</span>` : "";
-      const syBadge = (f.sy && (useCleanCards || (!displayedHeading.includes(f.sy) && !(contextualBrowse && state.browse.v === f.sy)))) ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">שיעור: ${escHtml(f.sy)}</span>` : "";
+      const titleNote = contextualBrowse || displayedHeading.includes(f.sy || "\0") ? ""
+        : (shiurYearText(f) || (titleCounts.get(f.t) > 1 && !f.loc && f.cat !== "ניגונים" ? "שנת השיעור לא ידועה" : ""));
+      const syBadge = (f.sy && !titleNote && (useCleanCards || (!displayedHeading.includes(f.sy) && !(contextualBrowse && state.browse.v === f.sy)))) ? `<span class="badge badge-shiur-year" title="שנת אמירת השיעור">שיעור: ${escHtml(f.sy)}</span>` : "";
       const isGenericEventLoc = f.loc === "התוועדות חסידים" && contextualBrowse && (state.browse.cat === "חזרות על התוועדויות הרבי" || state.browse.cat === "התוועדויות חסידים וזיכרונות");
       const locAlreadyShown = !f.loc
         || isGenericEventLoc
@@ -6345,7 +6378,9 @@
         cleanDurTxt ? { cls: "summary-dur", txt: cleanDurTxt } : null,
         langTxt ? { cls: "summary-lang", txt: langTxt } : null,
       ].filter(Boolean);
-      const cleanSummaryHtml = `<div class="series-clean-summary">${renderCleanSummaryHtml(cleanSummaryParts)}</div>`;
+      const [idMain, ...idRest] = useCleanCards ? describeCardIdentity(f, topic) : [];
+      const identityHtml = idMain ? `<h2 class="series-identity">${escHtml(lessonWords(f.cat, idMain))}${idRest.length ? `<span class="series-identity-rest">${escHtml(lessonWords(f.cat, idRest.join(" · ")))}</span>` : ""}</h2>` : "";
+      const cleanSummaryHtml = `${identityHtml}<div class="series-clean-summary">${renderCleanSummaryHtml(cleanSummaryParts)}</div>`;
       const parentCtx = useCleanCards ? describeParentSeriesContext(f, units, grp) : null;
 
       const buildCleanDetailsHtml = (itSingle = null, dlUrlSingle = "", hideSourceBtn = false, dupSection = null) => {
@@ -6421,7 +6456,7 @@
 
         if (useCleanCards) {
           const isDetailsOpen = state.expandedDetails.has(grp.gid);
-          btns.push(`<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-details" data-gid="${escHtml(grp.gid)}" aria-expanded="${isDetailsOpen}">${isDetailsOpen ? "סגור פרטים ▴" : "פרטים ▾"}</button>`);
+          btns.push(`<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-details" data-gid="${escHtml(grp.gid)}" aria-expanded="${isDetailsOpen}">${isDetailsOpen ? "פרטים ▴" : "פרטים ▾"}</button>`);
           btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
           return `
             <article class="series-card is-single-lesson is-clean-card has-details-toggle ${isDetailsOpen ? "is-expanded" : "is-collapsed"}" data-gid="${escHtml(grp.gid)}" data-lesson-count="1">
@@ -6458,7 +6493,7 @@
               <div class="track-main-info">
                 <div class="track-title-col">
                   ${opts.hidePath ? "" : `<div class="series-path-line">${escHtml(pathParts.join(" › "))}</div>`}
-                  ${renderCardTitleRow(siteNumBadge, seriesTitle, rawStable, rawStable.provider)}
+                  ${renderCardTitleRow(siteNumBadge, seriesTitle, rawStable, rawStable.provider, "", titleNote)}
                   ${topic && !displayedHeading.includes(topic) ? `<div class="track-topic-note">${escHtml(topic)}</div>` : ""}
                   <div class="series-badges">
                     ${dupBadge}
@@ -6484,8 +6519,9 @@
       const isCardOpen = isRangeOnly
         ? state.expandedSeries.has(grp.gid)
         : (!canCollapse || state.expandedSeries.has(grp.gid));
-      const isTrackListExpanded = opts.openAll || state.expandedSeries.has(grp.gid) || units.length <= 5;
-      const visibleUnits = isTrackListExpanded ? units : units.slice(0, 3);
+      const phoneSearch = !contextualBrowse && matchMedia("(max-width: 760px)").matches;
+      const isTrackListExpanded = opts.openAll || state.expandedSeries.has(grp.gid) || (!phoneSearch && units.length <= 5);
+      const visibleUnits = isTrackListExpanded ? units : units.slice(0, phoneSearch ? 0 : 3);
       const hiddenCnt = units.length - visibleUnits.length;
 
       // Quick primary play action visible immediately on the card
@@ -6535,11 +6571,11 @@
         ? (collapsibleCard ? isCardOpen : state.expandedDetails.has(grp.gid))
         : (contextualBrowse && isCardOpen);
       const expandBtn = isRangeOnly
-        ? `<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-series" data-gid="${escHtml(grp.gid)}" aria-expanded="${isCardOpen}">${isCardOpen ? "הסתר שיעורי הסדרה ▴" : "הצג שיעורי הסדרה ▾"}</button>`
+        ? `<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-series" data-gid="${escHtml(grp.gid)}" aria-expanded="${isCardOpen}">${isCardOpen ? "פרטים ▴" : "פרטים ▾"}</button>`
         : (canCollapse
-          ? `<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-series" data-gid="${escHtml(grp.gid)}" aria-expanded="${isCardOpen}">${isCardOpen ? "סגור פרטים ▴" : "פרטים ▾"}</button>`
+          ? `<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-series" data-gid="${escHtml(grp.gid)}" aria-expanded="${isCardOpen}">${isCardOpen ? "פרטים ▴" : "פרטים ▾"}</button>`
           : (useCleanCards
-            ? `<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-details" data-gid="${escHtml(grp.gid)}" aria-expanded="${isDetailsOpen}">${isDetailsOpen ? "סגור פרטים ▴" : "פרטים ▾"}</button>`
+            ? `<button type="button" class="btn-outline btn-sm series-toggle-btn" data-action="toggle-details" data-gid="${escHtml(grp.gid)}" aria-expanded="${isDetailsOpen}">${isDetailsOpen ? "פרטים ▴" : "פרטים ▾"}</button>`
             : `<button type="button" class="btn-ghost btn-sm" data-action="share-series" data-id="${escHtml(f.id)}" title="העתק קישור ישיר לסדרה">שתף</button>`));
 
       const summaryBadges = contextualBrowse ? `
@@ -6601,7 +6637,7 @@
       ` : `
         <div class="series-meta-col">
           ${opts.hidePath ? "" : `<div class="series-path-line">${escHtml(pathParts.join(" › "))}</div>`}
-          ${renderCardTitleRow(siteNumBadge, seriesTitle, rawStable, rawStable.provider, countBadge)}
+          ${renderCardTitleRow(siteNumBadge, seriesTitle, rawStable, rawStable.provider, countBadge, titleNote)}
           ${topic && !displayedHeading.includes(topic) ? `<div class="track-topic-note">${escHtml(topic)}</div>` : ""}
           <div class="series-badges">${summaryBadges}</div>
         </div>
@@ -6624,7 +6660,7 @@
             <div class="series-tracks-list">
               ${visibleUnits.map((u, i) => renderLessonUnitRow(u, i + 1, grp.gid)).join("")}
             </div>
-            ${hiddenCnt > 0 ? `<button type="button" class="series-expand-btn" data-action="expand-series" data-gid="${escHtml(grp.gid)}">הצג את כל ${units.length} שיעורי הסדרה (+${hiddenCnt} נוספים) ⌄</button>` : ""}
+            ${hiddenCnt > 0 ? `<button type="button" class="series-expand-btn" data-action="expand-series" data-gid="${escHtml(grp.gid)}">${lessonWords(f.cat, visibleUnits.length ? `הצג את כל ${units.length} שיעורי הסדרה (+${hiddenCnt} נוספים)` : (units.length === 1 ? "הצג את שני הצדדים" : `הצג את ${units.length} השיעורים`))} ⌄</button>` : ""}
           ` : ""}
         </article>`;
     }).join("")}</div>`;
@@ -6744,7 +6780,7 @@
     if (!cleanLinks.length) return { btn: "", drawer: "" };
     const isOpen = state.expandedDetails.has(key);
     return {
-      btn: `<button type="button" class="btn-ghost btn-sm series-toggle-btn track-links-btn" data-action="toggle-track-links" data-gid="${escHtml(key)}" aria-expanded="${isOpen}">${isOpen ? "סגור קישורים ▴" : "קישורים ▾"}</button>`,
+      btn: `<button type="button" class="btn-ghost btn-sm series-toggle-btn track-links-btn" data-action="toggle-track-links" data-gid="${escHtml(key)}" aria-expanded="${isOpen}">${isOpen ? "פרטים ▴" : "פרטים ▾"}</button>`,
       drawer: isOpen ? `<div class="track-links-drawer">${cleanLinks.join("")}</div>` : "",
     };
   }
@@ -6869,12 +6905,12 @@
       const { btn: dupBtn, drawer: dupDrawer } = renderDuplicatesToggleAndDrawer(it.id, dups);
       const dupBadge = renderDuplicateBadge(it);
       const btns = [];
-      if (validAu) btns.push(`<button type="button" class="play-chip-btn" data-action="play-audio" data-id="${escHtml(it.id)}">${resSec > 0 ? `▶ המשך מ־${formatTime(resSec)}` : "▶ האזן"}</button>`);
-      else if (it.dr) btns.push(`<button type="button" class="play-chip-btn" data-action="play-drive" data-id="${escHtml(it.id)}">▶ האזן (Drive)</button>`);
-      if (it.vi) btns.push(`<button type="button" class="play-chip-btn gold" data-action="play-video" data-id="${escHtml(it.id)}">וידאו</button>`);
-      if (it.pd) btns.push(`<button type="button" class="play-chip-btn" data-action="open-pdf" data-id="${escHtml(it.id)}">פתיחת הספר</button>`);
+      if (validAu) btns.push(`<button type="button" class="series-play-all-btn" data-action="play-audio" data-id="${escHtml(it.id)}">${resSec > 0 ? `▶ המשך מ־${formatTime(resSec)}` : "▶ האזן"}</button>`);
+      else if (it.dr) btns.push(`<button type="button" class="series-play-all-btn" data-action="play-drive" data-id="${escHtml(it.id)}">▶ האזן (Drive)</button>`);
+      if (it.vi) btns.push(`<button type="button" class="${btns.length ? "play-chip-btn gold" : "series-play-all-btn"}" data-action="play-video" data-id="${escHtml(it.id)}">וידאו</button>`);
+      if (it.pd) btns.push(`<button type="button" class="${btns.length ? "play-chip-btn" : "series-play-all-btn"}" data-action="open-pdf" data-id="${escHtml(it.id)}">פתיחת הספר</button>`);
       if (!btns.length && it.au && srcUrl) {
-        btns.push(`<a class="play-chip-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
+        btns.push(`<a class="series-play-all-btn" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${getSourceLinkLabel(it, srcUrl)} ↗</a>`);
       }
       if (dupBtn) btns.push(dupBtn);
       const btnsHasSource = Boolean(srcUrl && btns.some((b) => b.includes(`href="${escHtml(srcUrl)}"`)));
@@ -6883,6 +6919,7 @@
       links.push(reportLink(it));
       const { btn: trkBtn, drawer: trkDrawer } = buildTrackLinksDrawer(`flat_${it.id}`, links);
       if (trkBtn) btns.push(trkBtn);
+      btns.push(`<button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>`);
 
       const flatHeadline = formatCatalogHeadline(it);
       const flatRawNote = flatHeadline !== it.t ? `<div class="raw-filename-note">${escHtml(it.t)}</div>` : "";
@@ -6890,22 +6927,18 @@
       return `
         <article class="track-flat-card ${it.dupOf ? "is-duplicate-row" : ""}">
           <div>
-            <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
-              <h3 class="flat-card-title">${escHtml(flatHeadline)}</h3>
-              <button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" data-action="bookmark" data-id="${escHtml(it.id)}" aria-pressed="${isSaved}" aria-label="${isSaved ? "הסרה מהשמורים" : "שמירה ללימוד שלי"}">${isSaved ? "★" : "☆"}</button>
-            </div>
+            <${container === el.resultsList ? "h2" : "h3"} class="flat-card-title">${escHtml(flatHeadline)}${it.sy && !flatHeadline.includes(it.sy) ? `<span class="series-title-note">${escHtml(shiurYearText(it))}</span>` : ""}</${container === el.resultsList ? "h2" : "h3"}>
             ${flatRawNote}
-            <p class="flat-card-sub">${escHtml([it.r, it.b, it.v, it.sec].filter(Boolean).join(" › "))}</p>
+            <p class="flat-card-sub">${escHtml([it.r, it.b, it.v, it.sec].filter((x, i, a) => x && x !== a[i - 1]).join(" › "))}</p>
             <div class="series-badges" style="margin-top:8px;">
               ${dupBadge} ${getFormatBadges(it)} ${getLangBadges(it)}
               ${flatSeriesNote ? `<span class="badge badge-series badge-from-series">${escHtml(flatSeriesNote)}</span>` : ""}
               ${resSec > 0 ? `<span class="badge badge-resume">המשך מ־${formatTime(resSec)}</span>` : ""}
               ${it.y?.length ? `<span class="badge badge-year">תוכן: ${escHtml(it.y[0])}</span>` : ""}
-              ${it.sy ? `<span class="badge">שנת השיעור: ${escHtml(it.sy)}</span>` : ""}
               ${it.loc ? `<span class="badge">${escHtml(it.loc)}</span>` : ""}
               ${!btnsHasSource && srcUrl
-                ? `<a class="badge badge-link ${it.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${escHtml(srcName)} ↗</a>`
-                : `<span class="badge">${escHtml(srcName)}</span>`}
+                ? `<a class="badge badge-link ${it.src === "gdrive" ? "badge-gdrive" : ""}" href="${escHtml(srcUrl)}" target="_blank" rel="noopener">${escHtml(getShortSourceName(it.src))} ↗</a>`
+                : `<span class="badge">${escHtml(getShortSourceName(it.src))}</span>`}
             </div>
           </div>
           <div class="track-actions">${btns.join("")}</div>
@@ -7196,7 +7229,7 @@
         <strong>ערכים מדויקים בספרים</strong>
         <span>מעבר ישיר למאמר או לשיחה בתוכן העניינים</span>
       </div>
-      <div class="direct-matches-list">
+      <div class="direct-matches-list${state.showAllDirect === state.filters.q ? " show-all" : ""}">
         ${matches.map((m, idx) => {
           const metaParts = [m.r, m.book, m.sec ? m.v : "", m.year && !(m.v || "").includes(m.year) ? m.year : "", m.page].filter(Boolean);
           const lessonLabel = m.lessonCount === 1 ? "1 שיעור" : `${m.lessonCount.toLocaleString("he-IL")} שיעורים`;
@@ -7212,7 +7245,8 @@
               <span class="direct-match-count">${escHtml(countLbl)} ←</span>
             </button>`;
         }).join("")}
-      </div>`;
+      </div>
+      ${matches.length > 3 && state.showAllDirect !== state.filters.q ? `<button type="button" class="btn-ghost btn-sm" data-direct-more>הצג את כל ${matches.length} הערכים ▾</button>` : ""}`;
   }
 
   function computeSearchItemMatch(it, entry, qNorm, terms, chapter) {
@@ -7657,8 +7691,9 @@
       return;
     }
     el.activeChipsBar.classList.remove("hidden");
+    el.activeChipsBar.classList.toggle("only-query", chips.length === 1 && !!f.q);
     el.activeChipsBar.innerHTML = chips.map(([k, lbl]) => `
-      <span class="active-chip">${escHtml(lbl)} <button type="button" data-clear-chip="${k}" title="הסר">&times;</button></span>
+      <span class="active-chip${k === "q" ? " is-query" : ""}">${escHtml(lbl)} <button type="button" data-clear-chip="${k}" title="הסר">&times;</button></span>
     `).join("") + `<button type="button" class="text-link-btn" id="chipsClearAll">נקה הכל</button>`;
   }
 
@@ -7866,8 +7901,14 @@
   let _seekDragging = false;
   let playbackRequest = 0;
 
+  const PLAYER_ICONS = {
+    "▶": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.9-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7Z"/></svg>',
+    "⏸": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>',
+    "⏳": '<span class="player-spinner" aria-hidden="true"></span>',
+  };
+
   function setPlayButton(symbol) {
-    el.playerPlayPauseBtn.textContent = symbol;
+    el.playerPlayPauseBtn.innerHTML = PLAYER_ICONS[symbol];
     const label = symbol === "⏸" ? "השהיה" : symbol === "⏳" ? "טוען" : "ניגון";
     el.playerPlayPauseBtn.setAttribute("aria-label", label);
     el.playerPlayPauseBtn.title = label;
@@ -7909,7 +7950,7 @@
       : [qPos.sideHeb, singleSeriesNote].filter(Boolean).map((s) => ` • ${s}`).join("");
     el.playerSub.textContent = (it.dupOf || it._isDup ? "כפילות • " : "") + (SOURCES[it.src]?.name || it.src) + qNote;
     if (el.playerNextBtn) {
-      el.playerNextBtn.textContent = qPos.nextIsSideB ? "המשך לצד ב׳" : "הבא";
+      el.playerNextBtn.classList.toggle("to-side-b", qPos.nextIsSideB);
       el.playerNextBtn.title = qPos.nextIsSideB ? "המשך לצד ב׳ של שיעור זה" : "השיעור הבא בסדרה";
       el.playerNextBtn.setAttribute("aria-label", qPos.nextIsSideB ? "המשך לצד ב׳" : "השיעור הבא בסדרה");
       el.playerNextBtn.disabled = idx + 1 >= tracks.length;
@@ -8741,6 +8782,12 @@
     }));
 
     el.catalogDirectMatches?.addEventListener("click", (e) => {
+      if (e.target.closest("[data-direct-more]")) {
+        state.showAllDirect = state.filters.q;
+        renderDirectPrintedMatches();
+        el.catalogDirectMatches.querySelectorAll("[data-direct-route]")[3]?.focus();
+        return;
+      }
       const btn = e.target.closest("[data-direct-route]");
       if (!btn) return;
       const entry = state.directPrintedMatches[Number(btn.dataset.directRoute)];

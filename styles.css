@@ -1960,3 +1960,105 @@ html[data-theme="dark"] .modal-dialog { background: var(--bg-surface); }
 .active-chip button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; margin-inline-end: -6px; border: 0; border-radius: 50%; background: transparent; color: inherit; font: inherit; font-size: 1.05rem; line-height: 1; cursor: pointer; }
 .active-chip button:hover { background: var(--primary-soft); }
 #catalogExpandSearchBtn, #catalogRetryBtn { margin-bottom: 12px; }
+
+/* ==========================================================================
+   Design review, Dec 2026: distinct compact cards, one-line phone search, player icons
+   ========================================================================== */
+.series-identity {
+  margin: 0;
+  font: 700 1.08rem/1.35 var(--font-serif);
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+.series-identity-rest::before { content: " · "; }
+.series-identity-rest,.series-title-note {
+  font: 500 .86rem/1.4 var(--font-sans);
+  color: var(--text-muted);
+}
+.flat-card-title .series-title-note { display: block; }
+.series-clean-body { gap: 2px; }
+.series-clean-body .series-clean-summary { font-size: .88rem; }
+.series-clean-summary .summary-count { font-weight: 600; }
+.track-flat-card .track-actions .bookmark-btn { margin-inline-start: auto; }
+
+/* A short list of volumes fills its rows instead of leaving one alone */
+@media(min-width: 761px) {
+  .contents-grid:not(:has(> :nth-child(7))) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+
+/* Player: one family of icons; order follows the time bar */
+.ctrl-btn svg,.play-main-btn svg { width: 24px; height: 24px; fill: currentColor; display: block; flex-shrink: 0; }
+.ctrl-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 0; background: transparent; min-width: 40px; height: 40px; border-radius: 50%; }
+.ctrl-btn:hover:not(:disabled) { background: var(--primary-soft); }
+.ctrl-btn:disabled { opacity: .35; cursor: default; }
+#playerBack30Btn svg,#playerFwd30Btn svg { width: 30px; height: 30px; }
+.ctrl-btn .ln { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.ctrl-btn text { font: 700 7.6px var(--font-sans); }
+.play-main-btn { width: 48px; height: 48px; }
+.play-main-btn svg { width: 28px; height: 28px; }
+.side-b-label { display: none; }
+.to-side-b { border-radius: 20px; }
+.to-side-b .side-b-label { display: inline; font-size: .8rem; }
+.player-spinner { width: 22px; height: 22px; border: 2.5px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: player-spin .9s linear infinite; }
+@keyframes player-spin { to { transform: rotate(360deg); } }
+
+@media(max-width: 760px) {
+  /* Search: results start near the top */
+  #viewCatalog .section-header-row { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  #viewCatalog .results-summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #viewCatalog .active-chips-bar.only-query,#viewCatalog .active-chip.is-query { display: none; }
+  .results-column { position: relative; }
+  .results-toolbar { margin-bottom: 10px; }
+  .toolbar-controls { width: 100%; justify-content: space-between; flex-wrap: nowrap; gap: 10px; }
+  .view-mode-switch { flex-shrink: 0; flex-wrap: nowrap; }
+  .sort-wrap { min-width: 0; flex: 1; }
+  .sort-wrap label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sort-wrap select { width: 100%; min-width: 0; min-height: 44px; }
+
+  /* Filter panel: the "show" button has its own strip under the options */
+  .filters-sidebar { padding-bottom: 0; }
+  .sidebar-mobile-footer { margin-inline: -20px; padding: 10px 20px max(10px,env(safe-area-inset-bottom)); border-top: 1px solid var(--border); z-index: 1; }
+
+  /* Cards: text on one side, buttons on the other */
+  .single-lesson-row,
+  .series-card:not(.is-series-dir-card) > .series-card-head,
+  .track-flat-card { display: grid; grid-template-columns: minmax(0,1fr) 124px; gap: 8px 10px; align-items: center; padding: 10px 12px; }
+  .single-lesson-row > :not(.track-main-info,.series-clean-main,.track-actions),
+  .track-flat-card > :not(:first-child,.track-actions) { grid-column: 1/-1; }
+  .single-lesson-row > .track-actions,
+  .series-card:not(.is-series-dir-card) > .series-card-head > .series-head-actions,
+  .track-flat-card > .track-actions { width: 124px; gap: 4px; justify-content: space-between; }
+  .single-lesson-row > .track-actions > *,
+  .series-card:not(.is-series-dir-card) > .series-card-head > .series-head-actions > *,
+  .track-flat-card > .track-actions > * { flex: 1 1 auto; justify-content: center; }
+  .single-lesson-row .series-play-all-btn,.series-card-head .series-play-all-btn,.track-flat-card .series-play-all-btn { flex: 1 0 100%; padding-inline: 6px; min-height: 44px; }
+  .track-actions > .bookmark-btn { flex: 0 0 44px; min-height: 44px; }
+  .series-clean-main { gap: 8px; }
+  .series-badges { margin-top: 4px; gap: 4px; }
+  .series-title-row { gap: 2px 8px; }
+  .series-stack { gap: 10px; }
+
+  /* Nothing smaller than about 13px on a phone */
+  .badge,.recording-provider,.series-path-line,.player-sub,.player-timeline,.track-sub-meta,.dup-sub-meta,
+  .main-nav .nav-tab:not(.nav-tab-secondary),.flat-card-sub,.direct-match-meta,.step-card-foot,.step-card-badge,.step-card-sub,.track-num-badge { font-size: .82rem; }
+  .series-play-all-btn,.play-chip-btn,.btn-sm { font-size: .88rem; }
+  .play-main-btn { width: 52px; height: 52px; }
+  .ctrl-btn { min-width: 44px; height: 44px; }
+}
+.direct-matches-list:not(.show-all) > :nth-child(n+4) { display: none; }
+[data-direct-more] { margin-top: 6px; color: var(--primary); }
+.series-title-note + .recording-provider::before { content: "· "; }
+@media(max-width: 760px) {
+  .direct-matches-panel { padding: 10px; margin-bottom: 10px; }
+  .direct-matches-head span { display: none; }
+  .direct-match-btn { flex-wrap: nowrap; padding: 7px 10px; }
+  .direct-match-meta { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .single-lesson-row .series-title,.series-card-head .series-title { flex: 1 1 0; min-width: 0; }
+  .series-title-row > .series-title-note,.series-title-row > .recording-provider { flex-basis: 100%; }
+  #resultsList .single-lesson-row .recording-provider { display: none; }
+}
+@media(max-width: 760px) {
+  .series-clean-body .series-clean-summary { font-size: .82rem; }
+  .series-clean-summary .summary-sep { margin-inline: 0; }
+}
+@media(max-width: 760px) { .series-title-note + .recording-provider::before { content: none; } }
