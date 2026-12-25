@@ -1917,6 +1917,7 @@
       const tsInfo = tsTracks.length ? computeSeriesDirectoryInfo(tsTracks, br.b, br.ts) : null;
       crumbs.push({ label: tsInfo?.title || br.ts, level: "ts" });
     } else if (br.sgid) {
+      if (hasOwnSeriesView(br)) crumbs.push({ label: br.v, level: "vol" });
       const sgTracks = (GROUPS_MAP.get(br.sgid) || ITEMS.filter((x) => !x.dupOf && (x.gid || x.id) === br.sgid)).filter((x) => !x.dupOf);
       const sgInfo = sgTracks.length ? computeSeriesDirectoryInfo(sgTracks, br.b || sgTracks[0]?.b || "", br.sgid) : null;
       crumbs.push({ label: sgInfo?.title || "סדרת שיעורים", level: "sgid" });
@@ -1943,13 +1944,22 @@
     }
   }
 
+  // A hemshech that is one folder of a larger book, yet has its own "by series" view
+  const SERIES_VIEW_VOLUMES = new Set(['המשך תרנ"ט', 'המשך חג השבועות תרס"ה']);
+  function hasOwnSeriesView(br) {
+    return br.cat === "ספרים" && SERIES_VIEW_VOLUMES.has(br.v);
+  }
+
   function goBrowseBack() {
     const br = state.browse;
     br.stageFilter = "";
     if (br.sec) { br.sec = null; }
     else if (br.sgid) { br.sgid = null; }
     else if (br.ma) { br.ma = null; }
-    else if (br.v) { br.v = null; }
+    else if (br.v) {
+      if (hasOwnSeriesView(br)) br.bookMode = "toc";
+      br.v = null;
+    }
     else if (br.ts) { br.ts = null; }
     else if (br.b) {
       const autoBook = getAutoSingleBookForBrowse(br) || getAutoSingleBookForBrowse({ ...br, lang: "all", fmt: "all" });
@@ -1993,6 +2003,7 @@
       br.includeParshaBooks = false;
     } else if (level === "ts" || level === "sgid" || level === "vol" || level === "ma") {
       br.sec = null;
+      if (level === "vol") br.sgid = null;
     }
     renderBrowse();
     syncUrlState(true);
@@ -2378,7 +2389,7 @@
 
     // Dedicated full-series page reached via "מתוך <סדרה>" origin link or Series Directory
     if (br.sgid) {
-      const sgPool = pool.filter((x) => (x.gid || x.id) === br.sgid);
+      const sgPool = pool.filter((x) => (x.gid || x.id) === br.sgid && (!hasOwnSeriesView(br) || x.v === br.v));
       const sgTracks = (sgPool.length ? sgPool : (GROUPS_MAP.get(br.sgid) || [])).filter((x) => !x.dupOf);
       if (sgTracks.length) {
         const info = computeSeriesDirectoryInfo(sgTracks, sgTracks[0].b || br.b || "", br.sgid);
@@ -2530,6 +2541,11 @@
 
     if (br.cat === "ספרים" && !isTanya && br.bookMode === "vol" && !br.v && !br.sec && !br.sgid) {
       renderSeriesDirectoryBrowse(bookPool, br, false);
+      return;
+    }
+
+    if (br.bookMode === "vol" && hasOwnSeriesView(br) && !br.sec) {
+      renderSeriesDirectoryBrowse(bookPool.filter((x) => x.v === br.v), br, false);
       return;
     }
 
@@ -6042,7 +6058,7 @@
   }
 
   function renderSeriesDirectoryBrowse(bookPool, br, isTanya) {
-    const cacheKey = `${br.cat || ""}\0${br.r || ""}\0${br.b}\0${isTanya ? 1 : 0}\0${br.lang}\0${br.fmt}\0${ITEMS.length}\0${_loadedChunks.size}\0${bookPool.length}\0${bookPool[0]?.id || ""}\0${bookPool[bookPool.length - 1]?.id || ""}`;
+    const cacheKey = `${br.cat || ""}\0${br.r || ""}\0${br.b}\0${br.v || ""}\0${isTanya ? 1 : 0}\0${br.lang}\0${br.fmt}\0${ITEMS.length}\0${_loadedChunks.size}\0${bookPool.length}\0${bookPool[0]?.id || ""}\0${bookPool[bookPool.length - 1]?.id || ""}`;
     let entries = _seriesDirCache.get(cacheKey);
     if (!entries) {
       const map = new Map();
@@ -6112,8 +6128,9 @@
     const archiveSuffix = subsumedSeries.length
       ? ` (ועוד ${subsumedSeries.length} סדרות חופפות מקוצרות בתחתית)`
       : "";
-    el.browseStepKicker.textContent = `שלב 4 — ${br.b}`;
-    el.browseStepTitle.textContent = isTanya ? "סדרות שיעורים שלמות" : "סדרות השיעורים";
+    const inSeriesVolume = hasOwnSeriesView(br);
+    el.browseStepKicker.textContent = inSeriesVolume ? br.b : `שלב 4 — ${br.b}`;
+    el.browseStepTitle.textContent = inSeriesVolume ? `סדרות השיעורים — ${br.v}` : (isTanya ? "סדרות שיעורים שלמות" : "סדרות השיעורים");
     el.browseStepSub.textContent = multiSeries.length
       ? `נמצאו ${multiSeries.length} סדרות שיעורים${singleLessons.length ? ` ו־${singleLessons.length} שיעורים בודדים` : ""} — בחר סדרה להאזנה רצופה${archiveSuffix}`
       : (singleLessons.length
@@ -8503,7 +8520,7 @@
         state.browse.tanyaMode = "perek";
         state.browse.ts = null;
         state.browse.sgid = null;
-        state.browse.v = null;
+        if (!hasOwnSeriesView(state.browse)) state.browse.v = null;
         state.browse.sec = null;
         state.browse.ma = null;
         state.browse.stageFilter = "";

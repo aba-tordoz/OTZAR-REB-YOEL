@@ -89,6 +89,8 @@ Every track item uses a compact JSON schema (empty keys stripped):
    - **Tanya (`tm=cycle`):** Toggle between By Perek vs. Full Complete Lecture Cycles.
    - **Books with Maamarim (`bm=maamar`):** Enabled via `bookHasMultiMaamar()` whenever a book has `>= 2` distinct `ma` (`ספר המאמרים מלוקט`, `המשך תרס"ו`, `המשך תער"ב`, `ספרי המאמרים וקונטרסים`, `מאמרים (בלתי מוגה ותורת מנחם)`, `תורה אור`, `לקוטי תורה`). `ספר המאמרים מלוקט` merges 214 Maamarim across English translit/Hebrew spelling/typos (`תשד"מ`→`תשמ"ד`, `תנש"א`→`תשנ"א`) ordered chronologically via `(yn * 100) + month_offset`.
 
+5. **A hemshech inside a larger book** (`SERIES_VIEW_VOLUMES` in `app.js`: `המשך תרנ"ט`, `המשך חג השבועות תרס"ה`) has its own "לפי סדרת שיעורים" view, showing only that hemshech's series (`bm=vol&v=<volume>`). Add a volume name there to give it the same view.
+
 ### Naming and filing rules (from the owner's review, Dec 2026)
 - Everything a visitor sees is in Hebrew: titles, folders, series. Years are written as תשמ"ג, never 5743.
 - A folder is never named after where a file came from (Drive, R2, "ביידיש", a speaker's name).

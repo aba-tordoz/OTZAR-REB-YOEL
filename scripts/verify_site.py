@@ -258,6 +258,34 @@ try:
         assert vekhol.is_enabled() and "עמ׳ 235" in vekhol.inner_text()
         assert "סדרות" in vekhol.inner_text()
 
+        # A hemshech inside a larger book has its own "by series" view: only its own series, never the whole book
+        for volume, n_series in (('המשך חג השבועות תרס"ה', 8), ('המשך תרנ"ט', 3)):
+            page.goto(f"{url}?{urlencode(dict(rashab_toc, v=volume))}", wait_until="domcontentloaded")
+            page.locator("#bookContentsGrid button").first.wait_for(timeout=8000)
+            page.locator("[data-bmode='vol']").click()
+            series = page.locator("#browseStageContent .is-series-dir-card")
+            series.first.wait_for(timeout=8000)
+            assert series.count() == n_series, (volume, series.count())
+            assert volume in page.locator("#browseStepTitle").inner_text()
+            query = parse_qs(urlsplit(page.url).query)
+            assert query["v"] == [volume] and query["bm"] == ["vol"], query
+            page.reload(wait_until="domcontentloaded")
+            series.first.wait_for(timeout=8000)
+            assert series.count() == n_series
+            series.first.locator(".series-dir-open").click()
+            page.locator("#browseStageContent .series-card").first.wait_for(timeout=8000)
+            assert page.locator("#browseBreadcrumbs [data-crumb='vol']").inner_text() == volume
+            page.locator("#browseBreadcrumbs [data-crumb='vol']").click()
+            series.first.wait_for(timeout=8000)
+            assert series.count() == n_series
+            page.locator("[data-bmode='toc']").click()
+            page.locator("#bookContentsGrid button").first.wait_for(timeout=8000)
+            assert parse_qs(urlsplit(page.url).query)["v"] == [volume]
+            page.locator("[data-bmode='vol']").click()
+            series.first.wait_for(timeout=8000)
+            page.locator("#browseBackBtn").click()
+            page.locator(f"#bookContentsGrid [data-step-val='{volume}']").wait_for(timeout=8000)
+
         for volume, title, printed_page in (
             ('ספר המאמרים תרפ"ו', 'שובה ישראל', '27'),
             ('ספר המאמרים תש"ג', 'אדון עולם', '10'),
