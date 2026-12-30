@@ -34,24 +34,34 @@
     return viaServer || url.startsWith("http:") ? `${API}?url=${encodeURIComponent(url)}` : url;
   }
 
-  const audio = document.getElementById("audio");
+  /* Two elements: once a sound is tied to the clear-sound filters it can never play without them,
+     so the regular sound has an element of its own. "audio" is the one in use. */
+  const plain = document.getElementById("audio"), clear = new Audio();
+  clear.crossOrigin = "anonymous";
+  clear.preload = "none";
+  let audio = plain;
+  const quiet = () => audio.src === SILENCE;
   const bus = new EventTarget();
   const emit = name => bus.dispatchEvent(new Event(name));
 
   const state = {
     queue: [], index: -1, part: 0, status: "idle",       // idle, loading, playing, paused, ended, error
     speed: read(KEYS.speed, 1), boost: !!read(KEYS.boost, false), autoNext: read(KEYS.next, true) !== false,
-    sleepAt: 0, sleepEnd: false,
+    sleepAt: 0, sleepEnd: false, sleepMinutes: 0, autoplay: true,
   };
   if (!SPEEDS.includes(state.speed)) state.speed = 1;
   let progress = read(KEYS.progress, {});
-  let request = 0, stall = 0, pendingAt = 0, savedAt = 0, counted = false, tried = new Set(), unlocked = false, retries = 0;
+  let request = 0, stall = 0, pendingAt = 0, startedAt = 0, savedAt = 0, counted = false, tried = new Set(), retries = 0;
+  let address = "", broken = false, fellBack = false, failedAt = 0;
 
   const current = () => state.queue[state.index] || null;
   const parts = () => current()?.parts || [];
   const before = part => parts().slice(0, part).reduce((n, p) => n + (p[1] || 0), 0);
   const isVideoOnly = () => parts()[state.part]?.[0][0] === "y";
-  const time = () => before(state.part) + (pendingAt || audio.currentTime || 0);
+  // Inside the file that plays now. A YouTube lesson has no sound element: its place is always in pendingAt.
+  const position = () => pendingAt || (quiet() ? 0 : audio.currentTime) || 0;
+  const time = () => before(state.part) + position();
+  const wanted = () => state.status === "playing" || state.status === "loading";
   const total = () => parts().reduce((n, p) => n + (p[1] || 0), 0);
 
   /* ---- where the visitor stopped ---- */
@@ -71,25 +81,34 @@
     return all ? Math.min(0.99, t / all) : 0;
   }
   function remember(force) {
-    const part = parts()[state.part], t = audio.currentTime || 0;
-    if (!part || t < 5 || audio.error || pendingAt || audio.src === SILENCE) return;
-    if (!force && Math.abs(t - savedAt) < 5) return;
+    if (isVideoOnly()) return keep(pendingAt, force);
+    if (!audio.error && !pendingAt && !quiet()) keep(audio.currentTime || 0, force);
+  }
+  /* Only this one place is written: another open tab may have moved the others on */
+  function keep(t, force) {
+    const part = parts()[state.part];
+    if (!part || t < 5 || t === savedAt || !force && Math.abs(t - savedAt) < 5) return;
     savedAt = t;
-    progress[part[2]] = { t: Math.floor(t), d: Math.floor(isFinite(audio.duration) ? audio.duration : part[1] || 0), w: Math.floor(Date.now() / 1000) };
+    progress = read(KEYS.progress, {});
+    progress[part[2]] = { t: Math.floor(t), d: Math.floor(part[1] || 0), w: Math.floor(Date.now() / 1000) };
     save(KEYS.progress, progress);
   }
+  window.addEventListener("storage", e => { if (e.key === KEYS.progress) { progress = read(KEYS.progress, {}); emit("change"); } });
 
   /* ---- loading and playing ---- */
   function status(name) { if (state.status !== name) { state.status = name; emit("change"); session(); } }
 
-  /* iPhones allow sound only straight after a tap. A silent sound on the first tap opens the way
-     for a lesson whose book still has to load. */
+  /* iPhones allow sound only straight after a tap, and separately for each element. A silent sound during
+     the tap opens the way for a lesson whose book still has to load, and for the return from clear to regular sound. */
+  const awake = new Set();
   function unlock() {
-    if (unlocked || !audio.paused) return;
-    unlocked = true;
-    audio.removeAttribute("crossorigin");
-    audio.src = SILENCE;
-    audio.play().catch(() => { unlocked = false; });
+    if (state.boost) { filters(); context?.resume().catch(() => {}); }
+    for (const el of state.boost ? [clear, plain] : [plain]) {
+      if (awake.has(el) || !el.paused) continue;
+      if (el === audio && current() && !quiet()) pendingAt = position();
+      el.src = SILENCE;
+      el.play().then(() => awake.add(el)).catch(() => {});
+    }
   }
 
   function play(queue, index, options = {}) {
@@ -111,33 +130,39 @@
     return { part, at: t };
   }
 
-  function open(part, at, paused, address) {
-    const mine = ++request, item = parts()[part];
+  function open(part, at, paused, again) {
+    const mine = ++request;
     clearTimeout(stall);
     state.part = part;
-    savedAt = 0;
-    if (!address) { tried = new Set(); retries = 0; }
-    address = address || item[0];
+    if (!again) { tried = new Set(); retries = 0; }
+    address = again || parts()[part][0];
     tried.add(address);
-    pendingAt = at || 0;
+    pendingAt = startedAt = savedAt = at || 0;
+    broken = false;
     if (address[0] === "y") {                              // YouTube plays in its own frame, drawn by the page
       audio.pause();
       audio.removeAttribute("src");
+      state.autoplay = !paused;
       state.status = "";
       status("paused");
       emit("video");
       return;
     }
-    const url = playUrl(address, state.boost || !!graph);
-    if (url.startsWith(API)) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin");
+    const use = state.boost ? clear : plain;
+    if (use !== audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();                                        // lets go of the old connection
+      audio = use;
+    }
     audio.preload = paused ? "none" : "auto";
-    audio.src = url;
+    audio.src = playUrl(address, state.boost);
     audio.playbackRate = audio.defaultPlaybackRate = state.speed;
     if (paused) { status("paused"); emit("time"); return; }
     state.status = "";
     status("loading");
-    clearSound(url);
-    watch(mine);
+    wake();
+    watch();
     audio.play().catch(error => {
       if (mine !== request || error?.name === "AbortError") return;
       if (error?.name === "NotAllowedError") status("paused");
@@ -146,45 +171,63 @@
   }
 
   /* Give up on a file only after 15 seconds in which nothing at all arrived */
-  function watch(mine) {
+  function watch() {
+    const mine = request;
     clearTimeout(stall);
-    stall = setTimeout(() => { if (mine === request && audio.readyState < 2 && !audio.paused) failed(); }, 15000);
+    stall = setTimeout(() => { if (mine === request && state.status === "loading" && !audio.paused) failed(true); }, 15000);
   }
 
-  /* A file that does not play: try the other copies of the same recording, then say so. */
-  async function failed() {
+  /* A file that does not play, or stopped arriving: regular sound instead of clear, once more the same file,
+     then the other copies of the same recording, and then say so. */
+  async function failed(silent) {
     clearTimeout(stall);
-    const mine = request, item = parts()[state.part], at = pendingAt || audio.currentTime || 0;
+    const mine = request, item = parts()[state.part], at = position();
     if (!item) return;
+    if (!wanted()) { broken = true; pendingAt = at; return; }        // nobody is listening: loaded again at the next tap
     status("loading");
-    const spare = (await api.copies?.(current(), item[2]).catch(() => null)) || [];
-    if (mine !== request) return;
-    const next = [item[0], ...spare].find(a => a[0] !== "y" && !tried.has(a));
-    if (next) return open(state.part, at, false, next);
-    if (navigator.onLine !== false && retries++ < 1) { tried = new Set(); return open(state.part, at, false, item[0]); }
+    if (navigator.onLine !== false) {
+      if (state.boost) { state.boost = false; fellBack = true; return open(state.part, at, false, address); }
+      if (silent && retries++ < 1) { emit("weak"); return open(state.part, at, false, address); }
+      const spare = (await api.copies?.(current(), item[2]).catch(() => null)) || [];
+      if (mine !== request) return;
+      const next = [item[0], ...spare].find(a => a[0] !== "y" && !tried.has(a));
+      if (next) return open(state.part, at, false, next);
+      if (retries++ < 1) { tried = new Set(); return open(state.part, at, false, item[0]); }
+    }
+    if (fellBack) { fellBack = false; state.boost = true; }          // it was the file and not the clear sound
+    giveUp(at);
+  }
+  function giveUp(at) {
+    audio.pause();
     pendingAt = at;
+    failedAt = Date.now();
     status("error");
+    emit("failed");
   }
 
   function toggle() {
     if (!current()) return;
     if (state.sleepAt && Date.now() >= state.sleepAt) sleep(0);      // the time ran out while the sound was already off
-    if (isVideoOnly()) return emit("video");
-    if (!audio.paused && state.status !== "error") return audio.pause();
-    if (state.status === "error" || !audio.getAttribute("src") || audio.error || audio.src === SILENCE) return open(state.part, pendingAt || audio.currentTime || 0);
-    if (state.status === "ended") return open(0, 0);
+    // Stopped by "until the end of the lesson": the next one now. Otherwise the same lesson again.
+    if (state.status === "ended") return state.autoNext && hasNext() ? next() : open(0, 0);
+    if (isVideoOnly()) return api.video?.(wanted() ? "pause" : "play");
+    if (quiet() || broken || state.status === "error" || !audio.getAttribute("src") || audio.error) return open(state.part, position());
+    if (!audio.paused) return audio.pause();
     status("loading");
-    clearSound(audio.src);
+    wake();
+    watch();
     audio.play().catch(() => { if (audio.paused) status("paused"); });
   }
-  const pause = () => audio.pause();
+  const pause = () => (isVideoOnly() ? api.video?.("pause") : audio.pause());
 
   function seek(t) {
     const list = parts();
-    if (!list.length || isVideoOnly()) return;
-    const to = locate(Math.max(0, Math.min(t, Math.max(0, total() - 1))));
-    if (to.part !== state.part) return open(to.part, to.at, audio.paused && state.status !== "loading");
-    if (audio.readyState > 0) { pendingAt = 0; try { audio.currentTime = to.at; } catch { pendingAt = to.at; } } else pendingAt = to.at;
+    if (!list.length) return;
+    const to = locate(Math.max(0, Math.min(t, Math.max(0, total() - 1)))), listening = wanted();
+    if (state.status === "ended") status("paused");
+    if (to.part !== state.part) return open(to.part, to.at, !listening);
+    if (isVideoOnly()) { pendingAt = to.at; api.video?.("seek", to.at); }
+    else if (audio.readyState > 0 && !quiet() && !broken) { pendingAt = 0; try { audio.currentTime = to.at; } catch { pendingAt = to.at; } } else pendingAt = to.at;
     emit("time");
   }
   const skip = by => seek(time() + by);
@@ -197,9 +240,9 @@
 
   function stop() {
     remember(true);
+    pause();
     request++;
     clearTimeout(stall);
-    audio.pause();
     audio.removeAttribute("src");
     state.queue = [];
     state.index = -1;
@@ -219,43 +262,54 @@
   }
   /* minutes, 0 = off, -1 = at the end of the lesson */
   function sleep(minutes) {
+    state.sleepMinutes = minutes;
     state.sleepEnd = minutes === -1;
     state.sleepAt = minutes > 0 ? Date.now() + minutes * 60000 : 0;
     emit("change");
   }
   function autoNext(on) { state.autoNext = on; save(KEYS.next, on); emit("change"); }
 
-  let graph = null;
-  function clearSound(url) {
-    if (!state.boost && !graph) return;
-    const Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context) return;
-    if (!graph && url.includes("/api/stream")) {
-      try {
-        const context = new Context(), source = context.createMediaElementSource(audio);
-        const high = context.createBiquadFilter(), voice = context.createBiquadFilter(), press = context.createDynamicsCompressor(), gain = context.createGain();
-        high.type = "highpass";
-        voice.type = "peaking";
-        voice.frequency.value = 2200;
-        voice.Q.value = 1;
-        press.threshold.value = -24;
-        press.ratio.value = 3.5;
-        source.connect(high).connect(voice).connect(press).connect(gain).connect(context.destination);
-        graph = { context, high, voice, gain };
-      } catch { return; }
-    }
-    if (!graph) return;
-    graph.high.frequency.value = state.boost ? 130 : 10;
-    graph.voice.gain.value = state.boost ? 4.5 : 0;
-    graph.gain.gain.value = state.boost ? 1.7 : 1;
-    if (graph.context.state === "suspended") graph.context.resume().catch(() => {});
+  const Context = window.AudioContext || window.webkitAudioContext;
+  let context = null;
+  function filters() {
+    if (context || !Context) return;
+    try {
+      const made = new Context();
+      const high = made.createBiquadFilter(), voice = made.createBiquadFilter(), press = made.createDynamicsCompressor(), gain = made.createGain();
+      high.type = "highpass";
+      high.frequency.value = 130;
+      voice.type = "peaking";
+      voice.frequency.value = 2200;
+      voice.Q.value = 1;
+      voice.gain.value = 4.5;
+      press.threshold.value = -24;
+      press.ratio.value = 3.5;
+      gain.gain.value = 1.7;
+      made.createMediaElementSource(clear).connect(high).connect(voice).connect(press).connect(gain).connect(made.destination);
+      made.addEventListener("statechange", wake);
+      context = made;
+    } catch { /* wake() goes over to the regular sound */ }
+  }
+  /* The filters may be asleep ("suspended"), or on an iPhone "interrupted" after a call. If they do not wake up
+     within a second the lesson would play in silence, so the regular sound takes over. */
+  let waking = 0;
+  function wake() {
+    if (audio !== clear || !state.boost || !wanted()) return;
+    filters();
+    if (context?.state === "running") return;
+    context?.resume().catch(() => {});
+    clearTimeout(waking);
+    waking = setTimeout(() => { if (audio === clear && wanted() && context?.state !== "running") failed(); }, 1000);
   }
   function boost(on) {
+    if (on && !Context) return;
+    const listening = wanted(), at = position();
+    remember(true);
     state.boost = on;
+    fellBack = false;
     save(KEYS.boost, on);
-    const src = audio.getAttribute("src") || "";
-    if (on && current() && !src.startsWith(API) && !isVideoOnly()) open(state.part, audio.currentTime || pendingAt, audio.paused);
-    else clearSound(src);
+    if (on) filters();
+    if (current() && !isVideoOnly()) open(state.part, at, !listening);
     emit("change");
   }
 
@@ -286,8 +340,8 @@
   }
 
   /* ---- the audio element ---- */
-  audio.addEventListener("loadedmetadata", () => {
-    if (audio.src === SILENCE) return;
+  function on(name, act) { for (const el of [plain, clear]) el.addEventListener(name, () => { if (el === audio && !quiet() && current()) act(); }); }
+  on("loadedmetadata", () => {
     const part = parts()[state.part];
     if (part && isFinite(audio.duration) && audio.duration > 1) part[1] = Math.round(audio.duration);
     if (pendingAt && pendingAt < (audio.duration || Infinity)) { try { audio.currentTime = pendingAt; } catch { /* keep playing from the start */ } }
@@ -296,51 +350,77 @@
     emit("time");
     session();
   });
-  audio.addEventListener("playing", () => { unlocked = true; if (audio.src === SILENCE) return; clearTimeout(stall); status("playing"); session(); others?.postMessage("playing"); });
-  audio.addEventListener("progress", () => { if (state.status === "loading" && audio.src !== SILENCE && audio.readyState < 2) watch(request); });
-  audio.addEventListener("waiting", () => { if (!audio.paused && audio.src !== SILENCE) status("loading"); });
-  audio.addEventListener("seeked", () => { emit("time"); session(); });
-  audio.addEventListener("pause", () => {
-    if (audio.src === SILENCE || audio.ended || !current()) return;
+  on("playing", () => {
+    awake.add(audio);
+    clearTimeout(stall);
+    status("playing");
+    session();
+    others?.postMessage("playing");
+    if (fellBack) { fellBack = false; emit("plain"); }
+  });
+  on("progress", () => { if (state.status === "loading") watch(); });
+  on("waiting", () => { if (!audio.paused) { status("loading"); watch(); } });
+  on("seeked", () => { emit("time"); session(); });
+  on("pause", () => {
+    if (audio.ended) return;
     remember(true);
     if (state.status !== "error" && state.status !== "") status("paused");
   });
-  audio.addEventListener("error", () => {
-    if (!audio.getAttribute("src") || audio.src === SILENCE || !current() || state.status === "paused" && audio.preload === "none") return;
-    failed();
-  });
-  audio.addEventListener("timeupdate", () => {
-    if (audio.src === SILENCE || !current()) return;
-    if (state.sleepAt && Date.now() >= state.sleepAt) { sleep(0); audio.pause(); emit("slept"); }
+  on("error", () => { if (audio.getAttribute("src") && !(state.status === "paused" && audio.preload === "none")) failed(); });
+  on("timeupdate", () => {
     if (!audio.paused && !audio.seeking) {
-      if (audio.currentTime > 0 && state.status === "loading" && audio.readyState > 2) status("playing");
-      if (!counted && audio.currentTime >= 1) { counted = true; emit("listened"); }
-      remember(false);
+      if (audio.currentTime > 0 && state.status === "loading" && audio.readyState > 2) { clearTimeout(stall); status("playing"); }
+      if (retries && audio.currentTime > startedAt + 10) { retries = 0; tried = new Set([address]); }     // it works again
+      heard(audio.currentTime);
     }
-    emit("time");
+    tick();
   });
-  audio.addEventListener("ended", () => {
-    if (audio.src === SILENCE || !current()) return;
-    const part = parts()[state.part];
-    progress[part[2]] = { t: Math.floor(audio.duration || part[1]), d: Math.floor(audio.duration || part[1]), w: Math.floor(Date.now() / 1000) };
-    save(KEYS.progress, progress);
+  on("ended", ended);
+
+  function heard(t) {
+    if (!counted && t >= 1) { counted = true; emit("listened"); }
+    remember(false);
+  }
+  function tick() {
+    if (state.sleepAt && Date.now() >= state.sleepAt) { sleep(0); pause(); emit("slept"); }
+    emit("time");
+  }
+  function ended() {
+    const part = parts()[state.part], d = Math.floor(audio.duration || part[1]);
+    savedAt = 0;
+    keep(d, true);
     if (state.part + 1 < parts().length) return open(state.part + 1, 0);
     if (state.sleepEnd) { sleep(0); status("ended"); return emit("slept"); }
     if (state.autoNext && hasNext()) return next();
     status("ended");
     if (!hasNext()) emit("finished");
-  });
+  }
+
+  /* News from a YouTube lesson. code: 0 ended, 1 playing, 2 paused, 3 loading; others say nothing new */
+  function videoNews({ code, t, d }) {
+    if (!isVideoOnly()) return;
+    if (d > 1) parts()[state.part][1] = Math.round(d);
+    if (t > 0 && state.status !== "ended") { pendingAt = t; if (wanted()) heard(t); tick(); }
+    if (code === 1) { if (state.status !== "playing") others?.postMessage("playing"); status("playing"); }
+    else if (code === 2) { remember(true); status("paused"); }
+    else if (code === 3) status("loading");
+    else if (code === 0 && wanted()) ended();
+  }
+  /* The same file watched as a video: the place moves on with it */
+  function watched(t) { keep(t); if (!counted && t >= 1) { counted = true; emit("listened"); } }
+
   // The site open twice: the last one to play is the only one heard
   const others = "BroadcastChannel" in window ? new BroadcastChannel("otzar-player") : null;
-  if (others) others.onmessage = () => audio.pause();
+  if (others) others.onmessage = pause;
   window.addEventListener("pagehide", () => remember(true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) remember(true); });
-  window.addEventListener("online", () => { if (state.status === "error") toggle(); });
+  // The connection is back: go on by itself, but not long after the visitor gave up
+  window.addEventListener("online", () => { if (state.status === "error" && Date.now() - failedAt < 180000) toggle(); });
 
   const api = window.OtzarPlayer = {
     state, bus, SPEEDS, play, toggle, pause, stop, seek, skip, next, previous, hasNext, speed, sleep, boost, autoNext, unlock,
-    current, time, total, isVideoOnly, resumeAt, share, fileUrl, playUrl, read, save,
-    progressOf: id => progress[id], forget: () => { progress = {}; save(KEYS.progress, progress); },
-    copies: null, artwork: null,                           // set by js/app.js
+    current, time, position, total, isVideoOnly, resumeAt, share, fileUrl, playUrl, read, save, videoNews, giveUp, watched,
+    get audio() { return audio; }, canClear: !!Context, progressOf: id => progress[id],
+    copies: null, artwork: null, video: null,              // set by js/app.js
   };
 })();

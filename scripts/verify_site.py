@@ -376,6 +376,21 @@ def search():
     check("the search index stays light", os.path.getsize(os.path.join(ROOT, "data", "find.js")) < 450 * 1024, os.path.getsize(os.path.join(ROOT, "data", "find.js")))
 
 
+# As on an iPhone: an element may make sound only after play() was called on it during a tap
+TAP_ONLY = """(() => { let tap = false; const free = new WeakSet(), play = HTMLMediaElement.prototype.play;
+  for (const name of ['click', 'keydown']) addEventListener(name, () => { tap = true; setTimeout(() => { tap = false; }); }, true);
+  HTMLMediaElement.prototype.play = function () { if (tap) free.add(this); return free.has(this) ? play.call(this) : Promise.reject(new DOMException('tap first', 'NotAllowedError')); }; })()"""
+# Answers like YouTube's own frame
+TUBE = """<script>let state = -1, t = Number(new URL(location).searchParams.get('start')) || 0, page = null;
+  const tell = () => page && page.postMessage(JSON.stringify({ event: 'infoDelivery', info: { playerState: state, currentTime: t, duration: 600 } }), '*');
+  const set = s => { state = s; tell(); };
+  setInterval(() => { if (state === 1) { t += .25; tell(); } }, 250);
+  if (new URL(location).searchParams.get('autoplay') === '1') state = 1;
+  addEventListener('message', e => { const m = JSON.parse(e.data); page = e.source; if (m.event === 'listening') tell(); if (m.func === 'pauseVideo') set(2); if (m.func === 'playVideo') set(1); if (m.func === 'seekTo') { t = m.args[0]; tell(); } });</script>"""
+ON_TOP = "(() => { const b = document.getElementById('toast'), r = b.getBoundingClientRect(); return b.matches('.on') && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })()"
+STORED = "Object.keys(JSON.parse(localStorage.reb_yoel_progress_v1 || '{}'))"
+
+
 def player():
     """Listening: two tape sides are one lesson, the place is kept, Back never changes the sound, faults are explained"""
     with site("phone") as (p, log):
@@ -426,7 +441,7 @@ def player():
         check("lock screen shows the lesson", p.evaluate("navigator.mediaSession.metadata.title") == a["title"])
         p.click(".mini-open")
         p.click("[data-act=clear-sound]")
-        check("clear sound keeps playing", playing(p) and "/api/stream" in p.evaluate("audio.src"), p.evaluate("audio.src"))
+        check("clear sound keeps playing", playing(p) and "/api/stream" in p.evaluate("OtzarPlayer.audio.src"), p.evaluate("OtzarPlayer.audio.src"))
         check("no errors", not log["errors"], log["errors"][:3])
         other = p.context.new_page()
         other.goto(BASE + "nigunim")
@@ -459,6 +474,181 @@ def player():
             p.evaluate("OtzarPlayer.seek(OtzarPlayer.current().parts.slice(0, OtzarPlayer.state.part + 1).reduce((n, x) => n + x[1], 0) - 1.2)")
             p.wait_for_timeout(1800)
         check("after the last lesson the visitor is offered where to go on", until(p, "document.querySelector('#toast.on button')"), p.evaluate(STATE))
+        go(p, "melukat/jg2lekw", 500)
+        p.locator("[data-play-set]").first.click()
+        p.evaluate("OtzarPlayer.play(OtzarPlayer.state.queue, OtzarPlayer.state.queue.length - 1)")
+        check("and in the full player the next one waits under the buttons", p.evaluate("document.getElementById('fullNext').dataset.playUnit") is not None and "להמשיך אל" in p.evaluate("document.getElementById('fullNext').textContent"))
+
+
+def taps():
+    """Listening on an iPhone's rules: the first tap plays, messages are seen, two tabs do not harm each other"""
+    with site("phone") as (p, log):
+        p.add_init_script(TAP_ONLY)
+        go(p, "s/ha_3592?t=120", 700)
+        p.click("#full [data-act=toggle]")
+        check("a shared link plays at the first tap on the big button", playing(p) and p.evaluate(STATE)["t"] >= 120, p.evaluate(STATE))
+        go(p, "s/ha_3592?t=120", 700)
+        p.go_back()
+        p.wait_for_timeout(300)
+        p.click("#player [data-act=toggle]")
+        check("and on the small one", playing(p) and p.evaluate(STATE)["t"] >= 120, p.evaluate(STATE))
+        p.click(".mini-open")
+        p.click("#fullSave")
+        check("messages are seen above the open player", until(p, ON_TOP, 2))
+        p.click("#fullSleep")
+        p.click("[data-act=sleep][data-value='30']")
+        p.wait_for_timeout(400)
+        check("also after a sheet closed", until(p, ON_TOP, 2))
+        p.click("#fullSleep")
+        check("the timer sheet shows what was chosen and what is left", p.get_attribute("[data-act=sleep][data-value='30']", "aria-pressed") == "true" and "30 דקות" in p.inner_text("#sheet .hint"), p.inner_text("#sheet"))
+        p.click("[data-act=sleep][data-value='0']")
+        p.wait_for_timeout(300)
+        p.go_back()
+        go(p, "tanya", 500)
+        units = p.evaluate("(() => { const b = OtzarApp.data('books/tanya'); return b.u.filter(u => u[4].length > 1 && b.s[u[4][0]][2].length > 3).map(u => [u[0], u[4][0], u[4][1]]) })()")
+        unit, main, second = units[0]
+        go(p, f"tanya/{unit}", 500)
+        check("the big button of a new chapter only plays", "להמשיך" not in p.inner_text(".play-big"))
+        p.locator(f"[data-play-set='{main}'][data-at='1']").click()
+        playing(p)
+        p.evaluate("OtzarPlayer.seek(200)")
+        p.wait_for_timeout(600)
+        p.click("#player [data-act=toggle]")
+        kept = p.evaluate(STATE)["id"]
+        go(p, f"tanya/{unit}", 500)
+        check("the big button says where it goes on, and that row is marked", p.inner_text(".play-big").strip() == "להמשיך משיעור 2" and p.locator(".row.here").count() == 1, p.inner_text(".play-big"))
+        p.click(".play-big")
+        check("and goes on there", playing(p) and p.evaluate(STATE)["id"] == kept and p.evaluate(STATE)["t"] >= 199, p.evaluate(STATE))
+        other = p.context.new_page()
+        other.add_init_script(TAP_ONLY)
+        other.route("**/*", lambda route: route.continue_() if route.request.url.startswith(BASE) and "/api/stream" not in route.request.url else route.fulfill(status=302, headers={"location": BASE + "fake.wav?d=600"}))
+        other.goto(BASE + f"tanya/{unit}")
+        other.wait_for_timeout(500)
+        other.locator(f"[data-play-set='{main}'][data-at='2']").click()
+        playing(other)
+        other.evaluate("OtzarPlayer.seek(300)")
+        other.wait_for_timeout(500)
+        other.click("#player [data-act=toggle]")
+        other.click(".mini-open")
+        other.click("#fullSave")
+        third = other.evaluate(STATE)["id"]
+        p.bring_to_front()
+        p.evaluate("OtzarPlayer.seek(230)")
+        p.click("#player [data-act=toggle]")
+        playing(p)
+        p.click(".mini-open")
+        p.click("#fullSave")
+        p.evaluate("OtzarPlayer.pause()")
+        p.wait_for_timeout(400)
+        check("two open tabs keep each other's places and hearts", {kept, third} <= set(p.evaluate(STORED)) and p.evaluate("['ha_3592'].concat(%s).every(id => JSON.parse(localStorage.reb_yoel_bookmarks_v1).includes(id))" % json.dumps([kept, third])), p.evaluate("localStorage.reb_yoel_bookmarks_v1 + localStorage.reb_yoel_progress_v1"))
+        other.evaluate("OtzarPlayer.play(OtzarPlayer.state.queue, OtzarPlayer.state.index - 1, { paused: true })")
+        check("and see each other's hearts", until(other, "document.getElementById('fullSave').ariaPressed === 'true' && JSON.parse(localStorage.reb_yoel_bookmarks_v1).length === 3", 2))
+        other.close()
+        p.evaluate("OtzarPlayer.play(OtzarPlayer.state.queue, OtzarPlayer.state.queue.findIndex((t, i) => i > OtzarPlayer.state.index + 1 && t.parts.length === 1))")
+        playing(p)
+        p.evaluate("(OtzarPlayer.sleep(-1), OtzarPlayer.seek(OtzarPlayer.total() - 3))")
+        until(p, "OtzarPlayer.state.status === 'ended'")
+        done = p.evaluate(STATE)
+        go(p, "", 900)
+        check("after a finished lesson home offers the next one", "השיעור הבא" in p.inner_text("#homeResume") and p.get_attribute(".resume", "data-play-id") != done["id"], p.inner_text("#homeResume"))
+        go(p, "my", 500)
+        rows, places = p.locator("#page [data-track]").count(), p.evaluate(STORED)
+        p.click("[data-act=clear]")
+        p.wait_for_timeout(300)
+        check("clearing the list keeps the places", p.locator("#page [data-track]").count() == 3 and p.evaluate(STORED) == places)
+        p.click("[data-act=undo-clear]")
+        p.wait_for_timeout(300)
+        check("and can be undone", p.locator("#page [data-track]").count() == rows)
+        check("no errors", not log["errors"], log["errors"][:3])
+    with site("desktop") as (p, log):
+        go(p, "melukat", 400)
+        p.evaluate("document.querySelector('.row .disc').click()")
+        playing(p)
+        p.focus("#player [data-act=stop]")
+        p.keyboard.press("Enter")
+        p.wait_for_timeout(400)
+        check("closing the player leaves the keyboard on the page", p.evaluate("page.contains(document.activeElement)"))
+
+
+def faults():
+    """Listening when something breaks: a dead server, a missing file, a connection that hangs, filters that sleep"""
+    with site("phone") as (p, log):
+        p.add_init_script(TAP_ONLY)
+        answer = {"to": "fake.wav?d=600", "server": 502}
+
+        def sound(route):
+            if "/api/stream" in route.request.url and answer["server"]:
+                return route.fulfill(status=answer["server"], body="")
+            return route.fulfill(status=302, headers={"location": BASE + answer["to"], "access-control-allow-origin": "*"}) if answer["to"] else route.fulfill(status=404, body="")
+        p.route(lambda url: "/api/stream" in url or (not url.startswith(BASE) and url.startswith("http")), sound)
+        go(p, "derech-mitzvosecha", 400)
+        p.evaluate("localStorage.reb_yoel_audio_boost_v1 = 'true'")
+        p.reload()
+        p.wait_for_timeout(500)
+        p.locator(".row .disc").first.click()
+        check("when clear sound fails the regular sound takes over and says so", playing(p) and "/api/" not in p.evaluate("OtzarPlayer.audio.src") and until(p, "document.getElementById('toast').textContent.includes('בקול הרגיל')", 3), p.evaluate(STATE))
+        p.evaluate("OtzarPlayer.next()")
+        check("and the next lesson is not harmed", playing(p) and not p.evaluate("OtzarPlayer.state.boost"), p.evaluate(STATE))
+        p.click("#player [data-act=toggle]")
+        until(p, "OtzarPlayer.state.status === 'paused'")
+        p.evaluate("OtzarPlayer.audio.dispatchEvent(new Event('error'))")
+        p.evaluate("dispatchEvent(new Event('online'))")
+        p.wait_for_timeout(900)
+        check("a fault never starts a paused lesson", p.evaluate(STATE)["s"] == "paused", p.evaluate(STATE))
+        p.click("#player [data-act=toggle]")
+        check("and the next tap does", playing(p))
+        p.evaluate("(OtzarPlayer.autoNext(false), OtzarPlayer.seek(599))")
+        until(p, "OtzarPlayer.state.status === 'ended'")
+        p.evaluate("OtzarPlayer.skip(-60)")
+        p.click("#player [data-act=toggle]")
+        check("going back after the end plays from there", playing(p) and 535 < p.evaluate(STATE)["t"] < 550, p.evaluate(STATE))
+        answer["to"] = ""
+        p.evaluate("OtzarPlayer.next()")
+        check("a lesson that does not load says so on the page, with a way to try again", until(p, "OtzarPlayer.state.status === 'error'") and until(p, ON_TOP, 3) and p.locator("#toast [data-act=retry]").count() == 1 and p.get_attribute("#player [data-act=toggle]", "aria-label") == "לנסות שוב", p.evaluate(STATE))
+        answer["to"] = "fake.wav?d=600&stop=40"
+        p.click("#toast [data-act=retry]")
+        playing(p)
+        p.evaluate("OtzarPlayer.seek(30)")
+        check("a connection that hangs is noticed", until(p, "OtzarPlayer.state.status === 'loading' && OtzarPlayer.time() > 31", 14), p.evaluate(STATE))
+        at = p.evaluate(STATE)["t"]
+        answer["to"] = "fake.wav?d=600"
+        check("and opened again at the same place", until(p, f"OtzarPlayer.state.status === 'playing' && OtzarPlayer.time() > {at} + 1", 22) and p.evaluate(STATE)["t"] < at + 6, p.evaluate(STATE))
+    with site("phone") as (p, log):
+        p.add_init_script("""{ const Real = AudioContext; window.AudioContext = class extends Real { get state() { return 'interrupted'; } }; }""")
+        go(p, "derech-mitzvosecha", 400)
+        p.locator(".row .disc").first.click()
+        playing(p)
+        p.click(".mini-open")
+        p.click("[data-act=clear-sound]")
+        check("clear sound that stays asleep (a call on an iPhone) does not end in silence", until(p, "!OtzarPlayer.audio.src.includes('/api/') && OtzarPlayer.state.status === 'playing' && !OtzarPlayer.state.boost", 6), p.evaluate(STATE))
+
+
+def video():
+    """Lessons with a picture: the video of a lesson, and lessons from YouTube (a stand-in for its frame)"""
+    with site("desktop") as (p, log):
+        p.route("https://www.youtube-nocookie.com/**", lambda route: route.fulfill(status=200, content_type="text/html", body=TUBE))
+        go(p, "s/ha_3592?t=60", 700)
+        p.click("#fullWatch")
+        until(p, "sheet.querySelector('video').currentTime > 60")
+        p.evaluate("sheet.querySelector('video').currentTime = 400")
+        until(p, "sheet.querySelector('video').currentTime > 400.5")
+        p.focus("#sheet h2")
+        p.keyboard.press("Space")
+        p.wait_for_timeout(300)
+        check("space belongs to the open video", p.evaluate("sheet.querySelector('video').paused") and p.evaluate(STATE)["s"] == "paused", p.evaluate(STATE))
+        p.keyboard.press("Escape")
+        check("the lesson goes on from where the video stopped", until(p, "OtzarPlayer.time() >= 400 && OtzarPlayer.time() < 410", 3) and p.evaluate("JSON.parse(localStorage.reb_yoel_progress_v1).ha_3592.t") >= 399, p.evaluate(STATE))
+        go(p, "s/yt_3pu_0mzhIPw", 900)
+        a = p.evaluate(STATE)
+        p.click("#full [data-act=toggle]")
+        check("a YouTube lesson plays with the player's button", a["s"] == "paused" and until(p, "OtzarPlayer.state.status === 'playing' && OtzarPlayer.time() > 0"), p.evaluate(STATE))
+        p.evaluate("OtzarPlayer.seek(100)")
+        until(p, "OtzarPlayer.time() > 106")
+        p.keyboard.press("Escape")
+        check("it stops when the player closes, and its place is kept", until(p, "OtzarPlayer.state.status === 'paused'", 3) and p.evaluate("JSON.parse(localStorage.reb_yoel_progress_v1).yt_3pu_0mzhIPw.t") >= 105 and p.evaluate("JSON.parse(localStorage.reb_yoel_history_v1)[0]") == "yt_3pu_0mzhIPw", p.evaluate(STATE))
+        p.click("#player [data-act=toggle]")
+        check("and goes on when it opens again", until(p, "full.open && OtzarPlayer.state.status === 'playing' && OtzarPlayer.time() > 107", 4), p.evaluate(STATE))
+        check("no errors", not log["errors"], log["errors"][:3])
 
 
 AUDIT = r"""() => {
@@ -562,7 +752,7 @@ def offline():
         check("file://: Back works", p.locator(".chapter").count() > 40)
 
 
-PARTS = {f.__name__: f for f in (data, pages, links, search, player, look, offline)}
+PARTS = {f.__name__: f for f in (data, pages, links, search, player, taps, faults, video, look, offline)}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if a in PARTS]

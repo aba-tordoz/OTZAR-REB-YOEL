@@ -46,7 +46,7 @@
 | `js/early.js` | Runs before the first paint: theme, move from github.io to the live address. |
 | `js/text.js` | Spelling rules for search, shared by the build and the browser. |
 | `js/views.js` | HTML of every page as plain functions. Shared by the browser and `api/page.js`, so it must not touch `document`. A new shelf needs a sign for its small cover here (`MARK`) and two sentences in `scripts/views/shelves.js` (`ABOUT`); a new day of the year needs a reason in `holidays.json`. The "more on this parsha" links come from `scripts/views/related.js`. |
-| `js/player.js` | `OtzarPlayer`: one lesson = one timeline, also when it is stored as two tape sides. Resume, queue, speed, sleep timer, clear sound, lock screen. |
+| `js/player.js` | `OtzarPlayer`: one lesson = one timeline, also when it is stored as two tape sides. Resume, queue, speed, sleep timer, clear sound, lock screen. Two audio elements: one tied to the clear-sound filters, one regular that never is; `OtzarPlayer.audio` is the one in use. iPhones allow sound only inside a tap and per element, so every play button calls `unlock()` first. YouTube lessons are driven by messages to their frame (`P.video` in `js/app.js`). |
 | `js/app.js` | `OtzarApp`: addresses, loading, old links, sheets, saved and heard lessons, forms. |
 | `js/search.js`, `js/about.js` | Loaded only when opened. The About page (`/about`) is hidden: `noindex` and linked from nowhere until the owner approves it. |
 | `config.js` | Google Form addresses and field ids, for the browser and `api/feedback.js`. |
