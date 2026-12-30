@@ -58,7 +58,8 @@
 | `api/feedback.js` | Passes the site's own forms on to the owner's Google Forms. Stores nothing. |
 | `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources, clear sound). Only hosts in its allow-list. Every new audio host must be added there **and** to the host letters in `js/player.js` and `scripts/build_views.js`. |
 | `scripts/build_views.js` + `scripts/views/*.js` | Item store → site files. `shelves.js` the shelves; `tree.js` printed order; `edits.js` proven corrections; `order.js` calendar, parsha and topic order; `sets.js` recordings, tape sides, copies; `naming.js`, `compose.js` names on screen. |
-| `scripts/content/*.json` | Checked by hand: `edits/` (recordings moved, with the proof), `unit_names.json`, `volume_names.json`, `lesson_titles.json`, `same_recordings.json`, `start_here.json` (home page), `holidays.json`, `parsha_weeks.json`. |
+| `scripts/views/old.js` | Folder names in links of the old site → the folder or volume that holds those recordings now. |
+| `scripts/content/*.json` | Checked by hand: `search_words.json` (search: other names of books, abbreviations, standard spellings of one word), `edits/` (recordings moved, with the proof), `unit_names.json`, `volume_names.json`, `lesson_titles.json`, `same_recordings.json`, `start_here.json` (home page), `holidays.json`, `parsha_weeks.json`. |
 | `scripts/serve.js` | Local server with the same rules as Vercel: `node scripts/serve.js 8000`. |
 | `scripts/verify_site.py` | The checks (section 5). |
 | `build_site_data.py`, `harvest_all.py`, `scripts/curate.py`, `scripts/hebrew_names.py`, `scripts/melukat_toc.json`, `scripts/f_verified_lang_overrides.json`, `scripts/sync_r2_uploaded.py` | Collecting, normalising and filing the sources. `raw_cache/*.json` exists **on the owner's PC only** (section 5). |
@@ -95,6 +96,7 @@ Every track item uses a compact JSON schema (empty keys stripped):
 
 ### Correcting a recording
 - **Wrong place, year, place name or language, with proof:** add a line to a file in `scripts/content/edits/` (format at the top of `scripts/views/edits.js`). The `why` must say what the proof is.
+- **A word or book name that search does not understand:** `search_words.json`; English words in `QUESTION_PAIRS` in `js/text.js`. Standard spellings only, no guessing at typing mistakes. Add the question to `search()` in `scripts/verify_site.py`.
 - **Unclear folder name:** `unit_names.json` (`to` renames, `note` adds a small line, `into` joins it to another folder).
 - **A rule for many recordings:** `scripts/curate.py`. Never edit `data/`.
 - Then run the build and the checks.

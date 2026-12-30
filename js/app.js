@@ -138,8 +138,11 @@
     const books = { "ספר השיחות ורשימות": "ספר השיחות", 'המשך תרס"ו (ס"ו)': 'המשך תרס"ו', 'המשך תער"ב (ע"ב)': 'המשך תער"ב' };
     const key = Object.keys(old.cat).find(k => { const [c, r, name] = k.split("|"); return c === cat && (cat !== "ספרים" || (name === (books[b] || b) && (!q.get("r") || r === q.get("r")))); });
     if (!key) return "library";
-    const slug = old.cat[key], names = old.u[slug];
-    for (const k of ["ma", "sec", "v"]) if (q.get(k) && names[q.get(k)]) return `${slug}/${names[q.get(k)]}`;
+    const slug = old.cat[key], v = q.get("v");
+    for (const k of ["ma", "sec", "v", ...(cat === "ספרים" ? [] : ["b"])]) for (const name of [`${v}|${q.get(k)}`, q.get(k)]) {
+      const to = old.u[slug][name];                        // written by scripts/views/old.js
+      if (to !== undefined) return typeof to === "number" ? `${slug}?open=${to}` : to[0] === "/" ? to.slice(1) : `${slug}/${to}`;
+    }
     return slug;
   }
 
@@ -153,13 +156,23 @@
   }
   let turn = 0;
   async function open(restore) {
-    const mine = ++turn, { path, query } = readAddress();
-    route = parse(path, query);
-    try { await render(restore, mine); } catch (error) {
+    const mine = ++turn;
+    try {
+      const { path, query } = readAddress();
+      route = parse(path, query);
+      await render(restore, mine);
+      if (mine === turn && !restore && query.has("open")) toVolume(+query.get("open"));
+    } catch (error) {
       if (mine !== turn) return;
       console.warn(error);
-      show(V.head("הדף לא נטען", "כנראה אין כרגע חיבור לאינטרנט.") + `<p><button type="button" class="btn" data-act="again">לנסות שוב</button></p>`, "אין חיבור");
+      const offline = /^offline /.test(error.message);      // raised by load(); anything else is not the visitor's connection
+      show(V.head("הדף לא נטען", offline ? "כנראה אין כרגע חיבור לאינטרנט." : "משהו השתבש אצלנו. אפשר לנסות שוב, או להתחיל מדף הבית.") + `<p><button type="button" class="btn" data-act="again">לנסות שוב</button>${offline ? "" : " " + V.link("", "btn ghost", "לדף הבית")}</p>`, offline ? "אין חיבור" : "הדף לא נטען");
     }
+  }
+  /* A link to a volume (melukat?open=2) shows that volume, not the top of the book */
+  function toVolume(n) {
+    const name = loaded.get("books/" + route.slug)?.v[n]?.[0];
+    if (name) [...page.querySelectorAll(".vol")].find(x => x.querySelector("h2").textContent === name)?.scrollIntoView();
   }
   function show(html, title, options = {}) {
     page.innerHTML = html;

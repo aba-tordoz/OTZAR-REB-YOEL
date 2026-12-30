@@ -1,0 +1,42 @@
+{
+  "note": "Checked by hand, for js/search.js. books: other names of a book (Hebrew without quotes; English in any usual spelling, see latin() in js/text.js). short: abbreviations. same: standard spellings and forms of one word; a visitor who writes one finds all. No typing mistakes here.",
+  "books": {
+    "tanya": ["tanya", "likutei amarim", "sefer shel beinonim", "תניא", "לקוא", "לקוטי אמרים", "ספר של בינונים"],
+    "shaar-hayichud": ["shaar hayichud", "shaar hayichud vehaemunah", "shaar hayichud vhaemunah", "shaar hayichud veha emunah", "שעהיוהא", "שעהיחוה", "שהיוהא", "שער היחוד", "שער היחוד והאמונה", "תניא חלק ב", "תניא חלק שני"],
+    "igeres-hateshuvah": ["igeres hateshuvah", "igeret hateshuvah", "igeres hatshuvah", "אגהת", "אגת", "אגרת התשובה", "תניא חלק ג", "תניא חלק שלישי"],
+    "igeres-hakodesh": ["igeres hakodesh", "igeret hakodesh", "iggeres hakoidesh", "אגהק", "אגק", "אגרת הקודש", "תניא חלק ד", "תניא חלק רביעי"],
+    "torah-or": ["torah or", "torah ohr", "torah oir", "תוא", "תורה אור"],
+    "likutei-torah": ["likutei torah", "lekutei torah", "לקות", "לקוטי תורה"],
+    "derech-mitzvosecha": ["derech mitzvosecha", "derech mitzvotecha", "derech mitzvoisecha", "דמצ", "דרמצ", "דרך מצותיך"],
+    "samech-vov": ["samech vov", "samech vav", "samach vov", "samach vav", "hemshech samech vov", "hemshech samech vav", "hemshech tav reish samech vov", "המשך סו", "המשך תרסו"],
+    "ayin-beis": ["ayin beis", "ayin bet", "ayen beis", "hemshech ayin beis", "hemshech ayin bet", "hemshech ayen beis", "המשך עב", "המשך תערב", "המשך תרעב"],
+    "rashab": ["maamarei harashab", "maamarim rashab", "מאמרי הרשב", "מאמרי הרבי הרשב"],
+    "rayatz": ["maamarei harayatz", "maamarim rayatz", "מאמרי הרייצ", "מאמרי הריצ"],
+    "melukat": ["melukat", "melukot", "maamarim melukat", "sefer hamaamarim melukat", "מלוקט", "סהמ מלוקט", "ספר המאמרים מלוקט"],
+    "likutei-sichos": ["likutei sichos", "lekutei sichos", "likutei sichois", "לקוש", "לקוטי שיחות"],
+    "inyana": ["inyana shel toras hachassidus", "inyana shel torat hachassidut", "inyana shel chassidus", "kuntres inyana", "קונטרס ענינה", "ענינה של תורת החסידות", "ענינה של חסידות"],
+    "hadranim": ["hadranim", "הדרנים"],
+    "maamarim": ["מאמרים נוספים", "מאמרים בלתי מוגה", "bilti muga"],
+    "sefer-hasichos": ["sefer hasichos", "סהש", "ספר השיחות"],
+    "reshimos": ["reshimos", "reshimot", "רשימות"],
+    "parsha": ["parshas hashavua", "parsha", "parshiyos", "פרשת השבוע", "פרשיות", "פרשיות השבוע"],
+    "moadim": ["moadim", "yomim tovim", "holidays", "חגים", "מועדים", "ימים טובים"],
+    "topics": ["topics", "concepts", "מושגים", "סוגיות", "סוגיות בחסידות"],
+    "bemishnas": ["bemishnas rabeinu", "bemishnat rabeinu", "במשנת רבינו", "במשנת רבנו"],
+    "chazaros": ["chazaros", "chazoros", "chazarot", "חזרות"],
+    "farbrengens": ["farbrengens", "fabrengens", "farbrengen", "fabrengen", "farbreng", "התוועדויות", "התוועדות"],
+    "nigunim": ["nigunim", "niggunim", "ניגונים"]
+  },
+  "short": {
+    "סהמ": "ספר המאמרים", "רה": "ראש השנה", "יוכ": "יום כיפור", "יוהכ": "יום כיפור", "שמעצ": "שמיני עצרת", "חהש": "שבועות", "חהפ": "פסח", "חהס": "סוכות",
+    "רח": "ראש חודש", "בל": "באתי לגני", "תומ": "תורה ומצוות", "בשט": "בעל שם טוב", "בעשט": "בעל שם טוב", "אואס": "אור אין סוף", "ביהמק": "בית המקדש", "אחש": "אחרון של פסח"
+  },
+  "same": [
+    ["תפילה", "תפלה"], ["תפילת", "תפלת"], ["אגרת", "איגרת"], ["חוקת", "חקת"], ["בחוקותי", "בחקותי", "בחוקתי", "בחקתי"], ["נצבים", "ניצבים"], ["פנחס", "פינחס"], ["תבוא", "תבא"], ["תצוה", "תצווה"],
+    ["וילך", "ווילך"], ["ביאור", "באור"], ["אלקים", "אלוקים", "אלהים", "אלוהים"], ["אלקות", "אלוקות"], ["אלקינו", "אלוקינו", "אלוקנו"], ["מצוה", "מצווה", "מצוות", "מצות"], ["המצוה", "המצווה", "המצוות", "המצות"],
+    ["חשון", "חשוון", "מרחשון", "מרחשוון"], ["תחיית", "תחית"], ["בטחון", "ביטחון"], ["דוקא", "דווקא"], ["חינוך", "חנוך"], ["ענין", "עניין", "ענינים", "עניינים"], ["מידות", "מדות"], ["נסים", "ניסים"], ["שלשה", "שלושה"], ["לבוא", "לבא"],
+    ["דיבור", "דבור"], ["ייחוד", "יחוד"], ["יחודא", "ייחודא"], ["חסרון", "חיסרון"], ["צמצום", "צימצום"], ["סכות", "סוכות"], ["סוכה", "סכה"],
+    ["התוועדות", "התוועדויות", "התועדות", "התועדויות", "והתוועדות", "והתוועדויות"], ["מאמר", "מאמרים", "מאמרי"], ["שיחה", "שיחות", "שיחת"], ["ניגון", "ניגונים", "ניגוני", "נגון", "נגונים"], ["חזרה", "חזרות", "חזרת"], ["סיפור", "סיפורים", "סיפורי", "ספור", "ספורים"],
+    ["פרשת", "פרשה", "פרשיות"], ["קונטרס", "קונטרסים", "קונטרוס"], ["הדרן", "הדרנים"], ["כיפור", "כיפורים", "הכיפורים"], ["נשמה", "נשמות"], ["אמונה", "אמונת"], ["אהבה", "אהבת"], ["יראה", "יראת"]
+  ]
+}

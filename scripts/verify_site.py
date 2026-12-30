@@ -196,6 +196,79 @@ def links():
     check("the form refuses other sites, empty messages and robots", [post({"kind": "feedback", "text": "שלום"}, "https://example.com"), post({"kind": "feedback", "text": " "}, me), post({"kind": "feedback", "text": "x" * 9, "website": "x"}, me)] == [403, 400, 200])
 
 
+def search():
+    """Finding things: what a visitor types leads to the right book, volume, parsha or lesson first; old folder links open the folder"""
+    first = [  # what is typed, the title of the first result, words that must stand in the line under it
+        ("תניא פרק א", "פרק א", "תניא"), ("תניא לב", "פרק ל״ב", "תניא"), ("תניא פל״ב", "פרק ל״ב", "תניא"), ("tanya 32", "פרק ל״ב", "תניא"), ("tanya chapter 5", "פרק ה", "תניא"), ("אגה״ק סימן כ", "סימן כ", "אגרת הקודש"), ("אגה״ת ד", "פרק ד", "אגרת התשובה"),
+        ("torah or", "תורה אור", ""), ("likutei torah", "לקוטי תורה", ""), ("likkutei sichot", "ליקוטי שיחות", ""), ("shaar hayichud", "שער היחוד והאמונה", ""), ("igeres hateshuva", "אגרת התשובה", ""), ("hemshech samech vov", "המשך תרס״ו", ""), ("ayin beis", "המשך תער״ב", ""), ("tanya", "תניא", ""), ("תניא חלק ב", "שער היחוד והאמונה", ""),
+        ("לקו״ש חלק ו", "ליקוטי שיחות, חלק ו", ""), ("לקו\"ש ח\"ו", "ליקוטי שיחות, חלק ו", ""), ("לקו״ש חט״ו", "ליקוטי שיחות, חלק ט״ו", ""), ("likutei sichos 6", "ליקוטי שיחות, חלק ו", ""), ("melukat 3", "מלוקט ג׳", "מלוקט"), ("מלוקט ג", "מלוקט ג׳", "מלוקט"), ("חזרות תשמ״ג", "תשמ״ג", "חזרות"), ("המשך תרנ״ט", "המשך תרנ״ט", "הרש״ב"),
+        ("פרשת בראשית", "בראשית", "פרשת השבוע"), ("פרשת שמות", "שמות", "פרשת השבוע"), ("פרשת נח", "נח", "פרשת השבוע"), ("parshas noach", "נח", "פרשת השבוע"), ("חקת", "חוקת", "פרשת השבוע"), ("בחקתי", "בחוקותי", "פרשת השבוע"), ("בחוקתי", "בחוקותי", "פרשת השבוע"), ("ניצבים", "נצבים", "פרשת השבוע"), ("פרשת השבוע", "פרשת השבוע", ""),
+        ("אחדות השם", "אחדות ה׳", "דרך מצותיך"), ("אחדות ה׳", "אחדות ה׳", "דרך מצותיך"), ("אמונת השם", "אמונת ה׳", "הקב״ה ואמונה"), ("תחית המתים", "תחיית המתים, שכר ועונש", ""), ("באתי לגני", "באתי לגני (תשי״א)", "מלוקט"), ("basi legani", "באתי לגני (תשי״א)", "מלוקט"), ("ניגון ד בבות", "ניגון ד׳ בבות", "4 הקלטות"),
+        ("chanukah", "חנוכה", "חגים"), ("purim", "פורים", "חגים"), ("אב", "אב", "")]
+    among = [("תפילה", "שרש מצות התפלה"), ("איגרת", "אגרת התשובה"), ("בטחון", "ביטחון בביאת המשיח"), ("geulah", "גאולה"), ("גאולה", "גאולה"), ("emunah", "אמונ"), ("teshuva", "תשובה"), ("yud shvat", "יו״ד שבט"), ("gimmel tammuz", "ג׳ תמוז"), ("י״ט כסלו", "י״ט כסלו"), ("כסלו", "כסלו")]
+    with site("phone") as (p, log):
+        go(p, "search", 500)
+
+        def ask(q):
+            p.evaluate("q => { document.getElementById('q').value = q; document.getElementById('findForm').requestSubmit(); }", q)
+            return p.evaluate("[...document.querySelectorAll('#foundList .row-text')].map(x => [x.querySelector('b').textContent, x.querySelector('small').textContent])")
+        for q, title, under in first:
+            got = ask(q)
+            check(f"search: {q} -> {title}", bool(got) and got[0][0].startswith(title) and under in got[0][1], got[:3])
+        for q, title in among:
+            got = ask(q)
+            check(f"search: {q} -> {title} (first three)", any(title in t for t, _ in got[:3]), got[:3])
+        for chip in p.evaluate("(document.getElementById('q').value = '', findForm.requestSubmit(), [...document.querySelectorAll('#found .chip')].map(x => x.textContent))"):
+            got = ask(chip)
+            plain = lambda s: re.sub(r"[״׳]", "", s).replace("השם", "ה").replace("לקוש", "ליקוטי שיחות,").replace("תניא פרק", "פרק")
+            check(f"the suggestion {chip} opens with its own name", bool(got) and plain(chip) in plain(got[0][0]), got[:2])
+        count = lambda q: int(re.sub(r"\D", "", (ask(q), p.inner_text("#foundCount"))[1]) or 0)
+        one, many = count("יט כסלו התוועדות"), count("יט כסלו התוועדויות")
+        check("singular and plural find the same", one == many > 30, (one, many))
+        ask("לקו״ש חלק יב")
+        check("a volume without recordings is said plainly", "אין עדיין הקלטות על ליקוטי שיחות, חלק י״ב" in p.inner_text("#found") and "חלק י״ב" in p.text_content("#foundCount"), p.inner_text("#found")[:90])
+        check("no near results that are only noise", len(ask("קונטרס ומעין")) <= 5 and len(ask("עץ החיים")) <= 5)
+        for q in ["קשקשתא", "abcd+++", "a(b[c*\\", "השגחה פרטית"]:
+            got = ask(q)
+            check(f"nothing found is announced and helps: {q}", not got and p.text_content("#foundCount") == "לא נמצאו תוצאות" and p.locator("#found .empty .chip").count() >= 3, got[:2])
+        rows = [tuple(x) for x in ask("ניגון שמחה")]
+        check("no two rows look the same", len(rows) == len(set(rows)), [r for r in rows if rows.count(r) > 1][:2])
+        row = next(r for r in ask("תניא לב") if r[0] == "פרק ל״ב")
+        p.click("#foundList a")
+        p.wait_for_timeout(500)
+        n = re.search(r"\d+ הקלטות", row[1]).group()
+        check("search counts recordings as the page does", n in p.inner_text("main"), (row, p.inner_text("main")[:200]))
+        go(p, "search?q=" + urllib.request.quote("לקו״ש חלק ו"), 500)
+        p.click("#foundList a >> nth=0")
+        p.wait_for_timeout(700)
+        check("a volume in the results opens at that volume", "open=5" in p.url and p.evaluate("(d => d && d.querySelector('h2').textContent === 'חלק ו' && Math.abs(d.getBoundingClientRect().top) < 200)(document.querySelector('details.vol[open]'))"), p.url)
+        go(p, "search?q=abcd%2B%2B%2B", 400)
+        check("signs in a question are no fault", p.locator("#found .empty").count() == 1)
+        q = urllib.request.quote
+        for old, want, volume in [('cat=פרשיות השבוע&b=ספר בראשית', "/parsha?open=0", "ספר בראשית"), ('cat=פרשיות השבוע&b=ספר בראשית&v=בראשית', "/parsha/", ""), ('cat=ספרים&r=כ"ק אדמו"ר&b=ליקוטי שיחות&v=חלק ו', "/likutei-sichos?open=5", "חלק ו"),
+                                  ('cat=ספרים&r=כ"ק אדמו"ר&b=ספר המאמרים מלוקט&v=מלוקט (מהדורת קה"ת) — חלק א\'', "/melukat?open=0", "מלוקט א׳"), ('cat=חזרות על התוועדויות הרבי&v=תשמ"ג', "/chazaros?open=3", "תשמ״ג"), ('cat=התוועדויות חסידים וזיכרונות&v=כסלו', "/farbrengens?open=2", "כסלו"),
+                                  ('cat=חזרות על התוועדויות הרבי&v=תשמ"ג&sec=האזינו', "/chazaros/", ""), ('cat=ספרים&r=כ"ק אדמו"ר הזקן&b=תניא — לקוטי אמרים&sec=פרק א', "/tanya/", "")]:
+            go(p, "?" + "&".join(k.split("=")[0] + "=" + q(k.split("=", 1)[1]) for k in old.split("&")), 700)
+            open_now = p.evaluate("document.querySelector('details.vol[open] h2')?.textContent || ''")
+            check(f"old folder link {old[4:60]}", want in p.url and open_now == volume, (p.url, open_now))
+        check("old link to a parsha opens that parsha", "בראשית" == (go(p, "?cat=" + q("פרשיות השבוע") + "&v=" + q("בראשית"), 600), p.inner_text("h1"))[1], p.inner_text("h1"))
+        go(p, "search", 400)
+        bad = []
+        for text in ["השגחה פרטית", "מצות מילה", "ניגון שמחה", "לקו״ש חלק יב"]:
+            ask(text)
+            bad += [f"{text}: {x}" for x in p.evaluate(AUDIT)]
+        check("empty, folded and unlikely results are readable and easy to tap", not bad, bad[:5])
+        check("no errors", not log["errors"], log["errors"][:3])
+        p.route("**/data/find.js*", lambda r: r.fulfill(status=200, content_type="text/javascript", body="OTZAR.find({})"))
+        go(p, "search?q=tanya", 500)
+        check("a fault of the site is not called a missing connection", "אינטרנט" not in p.inner_text("main") and p.locator("[data-act=again]").count() == 1, p.inner_text("main")[:90])
+        p.unroute("**/data/find.js*")
+        p.route("**/data/find.js*", lambda r: r.abort())
+        go(p, "search?q=tanya", 500)
+        check("a missing connection is", "אינטרנט" in p.inner_text("main"), p.inner_text("main")[:90])
+    check("the search index stays light", os.path.getsize(os.path.join(ROOT, "data", "find.js")) < 450 * 1024, os.path.getsize(os.path.join(ROOT, "data", "find.js")))
+
+
 def player():
     """Listening: two tape sides are one lesson, the place is kept, Back never changes the sound, faults are explained"""
     with site("phone") as (p, log):
@@ -349,7 +422,7 @@ def offline():
         check("file://: Back works", p.locator(".chapter").count() > 40)
 
 
-PARTS = {f.__name__: f for f in (data, pages, links, player, look, offline)}
+PARTS = {f.__name__: f for f in (data, pages, links, search, player, look, offline)}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if a in PARTS]
