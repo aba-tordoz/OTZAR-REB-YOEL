@@ -2,7 +2,7 @@
                                         python scripts/verify_site.py data player    (only these parts)
 Needs Node.js, Google Chrome and `pip install playwright`. Uses no internet: recordings are replaced by silence.
 Must end with ALL CHECKS PASSED and exit code 0."""
-import contextlib, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
+import contextlib, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = int(os.environ.get("VERIFY_PORT", "0"))
@@ -277,16 +277,36 @@ def links():
                            ("?view=saved", "/my"), ("?view=feedback", "/feedback"), ("?view=submitArchive", "/send"), ("?view=portals", "/more"), (old, "/melukat"), ("tanya/old-name", "/tanya")]:
             go(p, path, 500)
             check(f"old link {path[:34]}", want in p.url, p.url)
+        check("a page that is gone says so above the book", "העמוד הועבר" in p.inner_text("main") and p.locator(".chapter").count() > 40)
+        p.evaluate("(() => { navigator.share = undefined; Object.defineProperty(navigator, 'share', { value: d => { window.shared = d; return Promise.resolve(); } }); })()")
+        p.locator(".chapter").nth(11).click()
+        p.wait_for_timeout(300)
+        p.click("[data-act=share-unit]")
+        unit = p.evaluate("shared.text")
+        p.click(".play-big")
+        until(p, "OtzarPlayer.current()")
+        p.click(".mini-open")
+        p.click("#full [data-act=share-now]")
+        check("what is shared names the book", "תניא" in unit and "פרק י״ב" in unit and p.evaluate("shared.text").startswith("תניא, פרק י״ב"), [unit, p.evaluate("shared.text")])
         go(p, "s/ha_3205?t=60", 600)
         a = p.evaluate(STATE)
         check("a shared lesson opens ready at its minute, silent until tapped", a["id"] == "ha_3205" and a["t"] == 60 and a["s"] == "paused" and p.evaluate("full.open"), a)
         p.go_back()
         check("no errors", not log["errors"], log["errors"][:3])
+    with site("phone") as (p, log):
+        go(p, "", 900)
+        fonts = [u.split("/")[-1] for u in log["requests"] if "woff2" in u]
+        check("a Hebrew page does not download the Latin letters", len(fonts) >= 3 and not [f for f in fonts if "latin" in f], fonts)
     html = urllib.request.urlopen(BASE + "s/ha_3205").read().decode()
-    check("a shared link shows the lesson's name", 'og:title" content="יהודי' in html and "<main" in html and "יהודי" in html.split("<main")[1], re.findall(r'og:title" content="[^"]*', html))
+    check("a shared link shows the lesson's name", 'og:title" content="מושגים בחסידות, יהודי' in html and "<main" in html and "יהודי" in html.split("<main")[1], re.findall(r'og:title" content="[^"]*', html))
+    check("its preview has the book, a picture and an address of its own", "/assets/covers/topics.png" in html and 'og:url" content="https://otzar-reb-yoel.vercel.app/s/ha_3205"' in html and '"AudioObject"' in html and '"BreadcrumbList"' in html)
+    html = urllib.request.urlopen(BASE).read().decode()
+    check("home arrives with its content", html.count('class="home"') == 1 and "<h1" in html and 'href="/tanya"' in html and 'href="/library"' in html)
+    html = urllib.request.urlopen(BASE + "library").read().decode()
+    check("other pages arrive without the home page", 'class="home"' not in html and html.count("<h1") == 1)
     html = urllib.request.urlopen(BASE + "tanya").read().decode()
     check("search engines get the chapter list", html.count('href="/tanya/') > 50 and 'canonical" href="https://otzar-reb-yoel.vercel.app/tanya"' in html)
-    for path, code in [("nothing-here", 404), ("data/none.js", 404)]:
+    for path, code in [("nothing-here", 404), ("data/none.js", 404), ("tanya/zzzz", 404), ("tanya/series/zzzz", 404), ("tanya/series", 200)]:
         try:
             got = urllib.request.urlopen(BASE + path).status
         except urllib.error.HTTPError as e:
@@ -301,6 +321,21 @@ def links():
             return e.code
     me = BASE.rstrip("/")
     check("the form refuses other sites, empty messages and robots", [post({"kind": "feedback", "text": "שלום"}, "https://example.com"), post({"kind": "feedback", "text": " "}, me), post({"kind": "feedback", "text": "x" * 9, "website": "x"}, me)] == [403, 400, 200])
+    def node(script):
+        r = subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+        return json.loads(r.stdout) if r.returncode == 0 else r.stderr[-400:]
+    got = node("""let forwarded = 0; global.fetch = async () => { forwarded++; return { ok: true }; };
+        const form = require('./api/feedback.js'), post = async (text, seconds, ip) => { const res = { setHeader() {}, end() {} };
+          await form({ method: 'POST', headers: { host: 'x', origin: 'https://x', 'x-forwarded-for': ip }, body: { kind: 'feedback', text, seconds } }, res); return res.statusCode; };
+        (async () => { const out = [await post('quick message', 1, '1'), await post('no time at all', undefined, '1'), await post('the same text', 9, '1'), await post('the same text', 9, '2')];
+          for (let i = 0; i < 200; i++) await post('message ' + i, 9, '3'); out.push(await post('one more', 9, '3'), await post('from another phone', 9, '4'), forwarded); console.log(JSON.stringify(out)); })();""")
+    check("the form cannot be flooded, and one flood does not stop others", got == [429, 429, 200, 200, 429, 200, 7], got)
+    got = node("""const { readFileSync } = require('fs'), page = require('./api/page.js'), titles = {}, about = {}; let bad = 0;
+        const rows = [...readFileSync('sitemap.xml', 'utf8').matchAll(/<loc>https:\\/\\/[^/]+\\/([^<]*)<\\/loc><lastmod>\\d{4}-\\d\\d-\\d\\d</g)].map(m => m[1]);
+        for (const path of rows.filter(Boolean)) { const res = { setHeader() {}, end(b) { this.body = b; } }; page({ url: '/' + path, query: { path } }, res); bad += res.statusCode !== 200;
+          for (const [list, pattern] of [[titles, /<title>([^<]*)/], [about, /name="description" content="([^"]*)/]]) { const t = pattern.exec(res.body)[1]; list[t] = (list[t] || 0) + 1; } }
+        const twice = o => Object.keys(o).filter(k => o[k] > 1); console.log(JSON.stringify([rows.length, bad, rows.includes('library'), twice(titles), twice(about).length]));""")
+    check("every page in the sitemap opens and has a name of its own", got[0] > 1000 and got[1:4] == [0, True, []] and got[4] < 10, got)
 
 
 def search():
@@ -310,7 +345,7 @@ def search():
         ("torah or", "תורה אור", ""), ("likutei torah", "לקוטי תורה", ""), ("likkutei sichot", "ליקוטי שיחות", ""), ("shaar hayichud", "שער היחוד והאמונה", ""), ("igeres hateshuva", "אגרת התשובה", ""), ("hemshech samech vov", "המשך תרס״ו", ""), ("ayin beis", "המשך תער״ב", ""), ("tanya", "תניא", ""), ("תניא חלק ב", "שער היחוד והאמונה", ""),
         ("לקו״ש חלק ו", "ליקוטי שיחות, חלק ו", ""), ("לקו\"ש ח\"ו", "ליקוטי שיחות, חלק ו", ""), ("לקו״ש חט״ו", "ליקוטי שיחות, חלק ט״ו", ""), ("likutei sichos 6", "ליקוטי שיחות, חלק ו", ""), ("melukat 3", "מלוקט ג׳", "מלוקט"), ("מלוקט ג", "מלוקט ג׳", "מלוקט"), ("חזרות תשמ״ג", "תשמ״ג", "חזרות"), ("המשך תרנ״ט", "המשך תרנ״ט", "הרש״ב"),
         ("פרשת בראשית", "בראשית", "פרשת השבוע"), ("פרשת שמות", "שמות", "פרשת השבוע"), ("פרשת נח", "נח", "פרשת השבוע"), ("parshas noach", "נח", "פרשת השבוע"), ("חקת", "חוקת", "פרשת השבוע"), ("בחקתי", "בחוקותי", "פרשת השבוע"), ("בחוקתי", "בחוקותי", "פרשת השבוע"), ("ניצבים", "נצבים", "פרשת השבוע"), ("פרשת השבוע", "פרשת השבוע", ""),
-        ("אחדות השם", "אחדות ה׳", "דרך מצותיך"), ("אחדות ה׳", "אחדות ה׳", "דרך מצותיך"), ("אמונת השם", "אמונת ה׳", "הקב״ה ואמונה"), ("תחית המתים", "תחיית המתים, שכר ועונש", ""), ("באתי לגני", "באתי לגני (תשי״א)", "מלוקט"), ("basi legani", "באתי לגני (תשי״א)", "מלוקט"), ("ניגון ד בבות", "ניגון ד׳ בבות", "4 הקלטות"),
+        ("אחדות השם", "אחדות ה׳", "דרך מצותיך"), ("אחדות ה׳", "אחדות ה׳", "דרך מצותיך"), ("אמונת השם", "אמונת ה׳", "הקב״ה ואמונה"), ("תחית המתים", "תחיית המתים, שכר ועונש", ""), ("באתי לגני", "באתי לגני (תשי״א)", "מלוקט"), ("basi legani", "באתי לגני (תשי״א)", "מלוקט"), ("ניגון ד בבות", "ניגון ד׳ בבות לאדמו״ר הזקן (4 הקלטות)", "ניגונים"),
         ("chanukah", "חנוכה", "חגים"), ("purim", "פורים", "חגים"), ("אב", "אב", "")]
     among = [("תפילה", "שרש מצות התפלה"), ("איגרת", "אגרת התשובה"), ("בטחון", "ביטחון בביאת המשיח"), ("geulah", "גאולה"), ("גאולה", "גאולה"), ("emunah", "אמונ"), ("teshuva", "תשובה"), ("yud shvat", "יו״ד שבט"), ("gimmel tammuz", "ג׳ תמוז"), ("י״ט כסלו", "י״ט כסלו"), ("כסלו", "כסלו")]
     with site("phone") as (p, log):
@@ -475,6 +510,7 @@ def player():
             p.wait_for_timeout(1800)
         check("after the last lesson the visitor is offered where to go on", until(p, "document.querySelector('#toast.on button')"), p.evaluate(STATE))
         go(p, "melukat/jg2lekw", 500)
+        unfold(p)
         p.locator("[data-play-set]").first.click()
         p.evaluate("OtzarPlayer.play(OtzarPlayer.state.queue, OtzarPlayer.state.queue.length - 1)")
         check("and in the full player the next one waits under the buttons", p.evaluate("document.getElementById('fullNext').dataset.playUnit") is not None and "להמשיך אל" in p.evaluate("document.getElementById('fullNext').textContent"))
@@ -509,7 +545,8 @@ def taps():
         unit, main, second = units[0]
         go(p, f"tanya/{unit}", 500)
         check("the big button of a new chapter only plays", "להמשיך" not in p.inner_text(".play-big"))
-        p.locator(f"[data-play-set='{main}'][data-at='1']").click()
+        unfold(p)
+        p.locator(f"li [data-play-set='{main}'][data-at='1']").click()
         playing(p)
         p.evaluate("OtzarPlayer.seek(200)")
         p.wait_for_timeout(600)
@@ -524,7 +561,8 @@ def taps():
         other.route("**/*", lambda route: route.continue_() if route.request.url.startswith(BASE) and "/api/stream" not in route.request.url else route.fulfill(status=302, headers={"location": BASE + "fake.wav?d=600"}))
         other.goto(BASE + f"tanya/{unit}")
         other.wait_for_timeout(500)
-        other.locator(f"[data-play-set='{main}'][data-at='2']").click()
+        unfold(other)
+        other.locator(f"li [data-play-set='{main}'][data-at='2']").click()
         playing(other)
         other.evaluate("OtzarPlayer.seek(300)")
         other.wait_for_timeout(500)
@@ -675,6 +713,10 @@ ROWS = """() => { const mid = e => { const r = e.getBoundingClientRect(); return
   return out.slice(0, 3); }"""
 
 
+def unfold(p):
+    p.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
+
+
 def details(p):
     """Small things the examiners found"""
     go(p, "farbrengens")
@@ -724,10 +766,121 @@ def look():
             check(f"{device}, {scheme}", not bad, bad[:6])
 
 
+class Copy:
+    """A copy of the site with a server of its own, where a new version can be published in the middle of a visit"""
+    def __init__(self):
+        self.root = tempfile.mkdtemp()
+        for name in ["api", "assets", "data", "js", "scripts", "config.js", "index.html", "manifest.webmanifest", "styles.css", "sw.js", "vercel.json"]:
+            source, target = os.path.join(ROOT, name), os.path.join(self.root, name)
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns("chunks", "more")) if os.path.isdir(source) else shutil.copy(source, target)
+        os.mkdir(os.path.join(self.root, "data", "more"))
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.base, self.server = f"http://127.0.0.1:{self.port}/", None
+        self.start()
+    def start(self):
+        self.server = subprocess.Popen(["node", os.path.join(self.root, "scripts", "serve.js"), str(self.port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(50):
+            with contextlib.suppress(OSError):
+                return urllib.request.urlopen(self.base + "styles.css").read()
+            time.sleep(0.1)
+    def stop(self):
+        self.server.terminate()
+        self.server.wait()
+    def edit(self, file, old, new):
+        path = os.path.join(self.root, file)
+        text = open(path, encoding="utf-8").read()
+        assert old in text, (file, old)
+        open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+    def publish(self):
+        subprocess.run(["node", "-e", "const f = require('fs').readFileSync('data/boot.js', 'utf8'), { v, files, ...boot } = JSON.parse(f.slice(f.indexOf('{'), -1)); require('./scripts/build_views.js').stamp(boot)"], cwd=self.root, check=True)
+        self.stop()
+        self.start()
+KEPT = "caches.keys().then(names => Promise.all(names.map(n => caches.open(n).then(c => c.keys()).then(k => k.map(r => n + ' ' + r.url.slice(location.origin.length)))))).then(l => l.flat().sort())"
+def updates():
+    """A new version: only what changed is downloaded, nothing stops playing, the previous site gives way"""
+    copy = Copy()
+    try:
+        with site("phone", workers="allow") as (p, log):
+            p.goto(copy.base + "tanya")
+            check("the lists of a first visit are kept", until(p, f"{KEPT}.then(k => k.some(x => x.includes('books/tanya')) && k.some(x => x.includes('index.html')))"))
+            p.goto(copy.base + "melukat")
+            until(p, f"{KEPT}.then(k => k.some(x => x.includes('books/melukat')))")
+            before = p.evaluate(KEPT)
+            p.route("**/api/stream*", lambda route: route.fulfill(status=302, headers={"location": copy.base + "fake.wav?d=600"}))
+            lesson = p.evaluate("OtzarApp.data('books/melukat').l[0][1][0][2]")
+            p.evaluate("id => { window.mark = 1; OtzarPlayer.play([{ id, title: 'שיעור', sub: '', cover: 'wine', coverName: 'מלוקט', coverPart: '', slug: 'melukat', d: 600, parts: [['uhttp://x/', 600, id]] }], 0); }", lesson)
+            check("a lesson plays", playing(p), p.evaluate(STATE))
+            copy.edit("data/books/tanya.js", "דף השער והקדמה", "דף השער המתוקן")
+            copy.publish()
+            p.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update())")
+            fresh = until(p, f"{KEPT}.then(k => k.filter(x => x.includes('data/boot.js')).length === 1 && !k.includes({json.dumps(next(x for x in before if 'data/boot.js' in x))}))")
+            after = p.evaluate(KEPT)
+            changed = sorted(re.sub(r".*/|\?.*", "", x) for x in after if x not in before and "?v=" in x)
+            check("a correction in one book downloads that book and the start file only", fresh and changed == ["boot.js", "tanya.js"] and all(x in after for x in before if not re.search("boot|tanya|index", x)), changed)
+            p.click("[data-tab=library]")
+            p.wait_for_timeout(500)
+            check("while a lesson plays the page is not reloaded", p.evaluate("window.mark === 1 && OtzarPlayer.state.status === 'playing'") and p.url.endswith("/library"), p.evaluate(STATE))
+            p.evaluate("OtzarPlayer.pause()")
+            until(p, "OtzarPlayer.state.status === 'paused'")
+            with p.expect_navigation():
+                p.click("main a[data-go='tanya']")
+            p.wait_for_timeout(500)
+            check("the next move after it opens the new version", "דף השער המתוקן" in p.inner_text("main") and p.evaluate("window.mark") is None and p.url.endswith("/tanya"), p.url)
+            check("the lesson waits in the player as before", until(p, f"OtzarPlayer.current()?.id === {json.dumps(lesson)} && OtzarPlayer.state.status === 'paused'"), p.evaluate(STATE))
+            p.click("[data-tab=library]")
+            p.wait_for_timeout(500)
+            p.evaluate("window.mark = 2")
+            p.click("main a[data-go='melukat']")
+            p.wait_for_timeout(500)
+            check("and only once", p.evaluate("window.mark") == 2)
+            # a page left open, on a phone whose worker was not updated yet
+            copy.edit("data/old.js", '"moved":{', '"moved":{"tanya/renamed":"melukat"},"was":{')
+            copy.edit("data/books/nigunim.js", '"s":[[', '"s":[[ ')
+            copy.publish()
+            p.evaluate("sessionStorage.clear()")
+            with p.expect_navigation():
+                p.evaluate("OtzarApp.go('nigunim')")
+            p.wait_for_timeout(500)
+            check("a list that is newer than the page brings the new version", p.evaluate("window.mark") is None and "ניגונים" in p.inner_text("h1"), p.url)
+            check("an address that moved leads to the new one", urllib.request.urlopen(copy.base + "tanya/renamed").url == copy.base + "melukat")
+            # a server that takes the call and never answers
+            until(p, f"{KEPT}.then(k => k.some(x => x.includes('books/nigunim')))")
+            copy.stop()
+            with socket.socket() as silent:
+                silent.bind(("127.0.0.1", copy.port))
+                silent.listen(50)
+                for path, sign in [("", ".tiles"), ("tanya", ".chapter")]:
+                    began = time.time()
+                    p.goto(copy.base + path, wait_until="commit")
+                    check(f"/{path} opens from the phone when the signal hardly works", until(p, f"!!document.querySelector('{sign}')") and time.time() - began < 6 and p.url == copy.base + path, (round(time.time() - began, 1), p.url))
+                p.evaluate("OtzarApp.go('samech-vov')")
+                check("a list that is not on the phone: an explanation and a button", until(p, "document.querySelector('[data-act=again]')", 20))
+            copy.start()
+            p.click("[data-act=again]")
+            check("and it opens when the signal returns", until(p, "document.querySelector('main h1').textContent.includes('תרס״ו')"), p.inner_text("h1"))
+        # a phone that still has the worker and the storage of the previous site
+        new = open(os.path.join(copy.root, "sw.js"), encoding="utf-8").read()
+        old = subprocess.run(["git", "show", "30e4fe7:sw.js"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
+        with site("phone", workers="allow") as (p, log):
+            open(os.path.join(copy.root, "sw.js"), "w", encoding="utf-8").write(old)
+            p.goto(copy.base)
+            until(p, "navigator.serviceWorker.controller && caches.keys().then(names => names.includes('otzar-rebyoel-2fa60ecff8'))")
+            open(os.path.join(copy.root, "sw.js"), "w", encoding="utf-8").write(new)
+            p.reload()
+            check("a phone with the previous site moves to the new one", bool(old) and until(p, f"{KEPT}.then(k => k.length > 10 && k.every(x => x.startsWith('otzar-files ')))"), p.evaluate(KEPT)[:3])
+            p.context.set_offline(True)
+            p.reload()
+            check("and the new site opens there without a connection", until(p, "!!document.querySelector('.tiles')"))
+    finally:
+        copy.stop()
+        shutil.rmtree(copy.root, ignore_errors=True)
 def offline():
     """The offline worker, and a copy opened straight from the computer (file://)"""
     with site("phone", workers="allow") as (p, log):
-        go(p, "tanya", 1500)
+        go(p, "tanya")
+        until(p, f"{KEPT}.then(k => k.some(x => x.includes('books/tanya')))")
         go(p, "", 800)
         p.context.set_offline(True)
         p.reload()
@@ -739,6 +892,7 @@ def offline():
     with site("desktop") as (p, log):
         p.goto("file:///" + ROOT.replace("\\", "/") + "/index.html")
         p.wait_for_timeout(500)
+        check("file://: one home page, with links that work there", p.locator(".home").count() == 1 and p.get_attribute(".tiles a", "href") == "#/tanya", p.get_attribute(".tiles a", "href"))
         p.click(".tiles a >> nth=0")
         p.wait_for_timeout(500)
         p.locator(".chapter").nth(1).click()
@@ -752,7 +906,7 @@ def offline():
         check("file://: Back works", p.locator(".chapter").count() > 40)
 
 
-PARTS = {f.__name__: f for f in (data, pages, links, search, player, taps, faults, video, look, offline)}
+PARTS = {f.__name__: f for f in (data, pages, links, search, player, taps, faults, video, look, offline, updates)}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if a in PARTS]

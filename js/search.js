@@ -237,8 +237,9 @@
     }
     const slug = e.shelf?.slug ?? e.unit.shelf.slug;
     if (e.kind === "unit") {
-      const [, , id, title, note, vol] = e.u;
-      return `<li class="row">${V.link(`${slug}/${id}`, "row-main", text(show(title || e.shelf.name), [show(e.shelf.name), vol !== title ? show(vol) : "", show(note), amount(e)]))}
+      const [, , id, title, note, vol] = e.u, book = vol.startsWith(e.shelf.name) ? "" : show(e.shelf.name);
+      const more = show(note), printed = slug === "melukat" && !more.includes("<mark>");      // when it was printed: a second year that only confuses here
+      return `<li class="row">${V.link(`${slug}/${id}`, "row-main", text(show(title || e.shelf.name), [book, vol !== title ? show(vol) : "", printed ? "" : more, amount(e)]))}
         <button type="button" class="disc" data-play-unit="${id}" data-slug="${slug}" aria-label="השמעה: ${esc(title)}">${icon("play")}</button></li>`;
     }
     const u = e.unit.u, said = original ? wording(e, terms) : "";
@@ -281,8 +282,9 @@
     }
     status(n ? count(n, "תוצאה אחת", "תוצאות") : "לא נמצאו תוצאות", n);
     const note = results.meant ? `<p class="hint">חיפשנו: <b>${esc(results.meant)}</b></p>` : !n ? "" : lost ? `<p class="hint">${lost} ${n === 1 ? "זו תוצאה" : "אלה תוצאות"} של שאר המילים.</p>` : near ? `<p class="hint">לא מצאנו את כל המילים יחד. ${n === 1 ? "זו התוצאה הקרובה" : "אלה התוצאות הקרובות"} ביותר.</p>` : "";
+    const yearly = list.slice(0, 6).filter(e => e.kind === "unit" && e.u[3].startsWith("באתי לגני")).length > 3 ? '<p class="hint">הרבי אמר מאמר בשם זה שנה אחר שנה, לקראת יו״ד שבט. הראשון הוא תשי״א.</p>' : "";
     const others = missing.length ? terms.map(t => t.typed).filter(w => /^[א-ת ]{3,}$/.test(w)).map(ask) : [];
-    box.innerHTML = (n ? note + `<ul class="rows" id="foundList">${rows.slice(0, shown).map(e => row(e, terms)).join("")}</ul>${rows.length > shown ? `<p><button type="button" class="btn ghost" data-act="find-more">עוד תוצאות (${V.num(rows.length - shown)})</button></p>` : ""}`
+    box.innerHTML = (n ? note + yearly + `<ul class="rows" id="foundList">${rows.slice(0, shown).map(e => row(e, terms)).join("")}</ul>${rows.length > shown ? `<p><button type="button" class="btn ghost" data-act="find-more">עוד תוצאות (${V.num(rows.length - shown)})</button></p>` : ""}`
       : `<div class="empty"><p><b>לא מצאנו את זה באוצר${lang ? ` בשיעורי ${V.LANG[lang]}` : ""}.</b></p><p>${lost || "חיפשנו בשמות השיעורים, הספרים והפרשיות."} נסו מילה אחת מתוך השם, או התחילו מכאן:</p>
         ${chips([...others, ["topics", "מושגים בחסידות"], ["tanya", "תניא"], ask("גאולה"), ["library", "כל הספרייה"]])}${lang ? `<p><button type="button" class="btn ghost" data-act="find-lang" data-value="">לחפש בכל השפות</button></p>` : ""}</div>`)
       + (maybe.length ? `<details class="vol"${n ? "" : " open"}><summary><h2>אולי קשור</h2><small>${count(maybe.length, "תוצאה אחת", "תוצאות")}</small>${icon("down")}</summary><ul class="rows">${maybe.map(e => row(e, terms, true)).join("")}</ul></details>` : "");

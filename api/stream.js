@@ -3,6 +3,9 @@
  * Enables seamless in-app <audio>/<video> streaming + Web Audio CORS + scrubbing
  * for Google Drive recordings, HTTP-only archive videos, and vocal-clarity boost.
  */
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+
 const MAX_CHUNK_BYTES = 1572864; // 1.5 MB per range chunk (well under Vercel's 4.5 MB cap)
 const DRIVE_ID_RE = /^[a-zA-Z0-9_-]{15,80}$/;
 const DRIVE_RK_RE = /^[a-zA-Z0-9_-]{6,80}$/;
@@ -26,7 +29,23 @@ const ALLOWED_HOSTS = new Set([
   "cloudfront.net",
 ]);
 
+// The Drive files of the site (written by scripts/build_views.js), so the proxy does not serve other people's files
+let driveFiles;
+function onTheSite(id) {
+  try { driveFiles ??= new Set(readFileSync(join(__dirname, "..", "data", "drive.txt"), "utf8").split("\n")); } catch { driveFiles = new Set(); }
+  return !driveFiles.size || driveFiles.has(id);           // without the list a recording is better than silence
+}
+
+/* Only sound and video leave this address. A page, picture or script from outside must never run as part of the site. */
+function mediaType(header, url) {
+  const type = (header || "").toLowerCase().split(";")[0].trim();
+  if (/^(?:audio|video)\/[\w.-]+$/.test(type)) return type;
+  if (type && !/^(?:application|binary)\/[\w.-]+$/.test(type) || /html|xml|script|json|pdf|zip/.test(type)) return "";
+  return url.includes(".mp4") ? "video/mp4" : "audio/mpeg"; // Drive and some archives call every file "octet-stream"
+}
+
 function setCorsHeaders(res) {
+  res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Range");
@@ -36,7 +55,7 @@ function setCorsHeaders(res) {
 function buildTargetUrl(query) {
   if (query.dr) {
     const dr = String(query.dr).trim();
-    if (!DRIVE_ID_RE.test(dr)) return null;
+    if (!DRIVE_ID_RE.test(dr) || !onTheSite(dr)) return null;
     const rk = query.rk ? String(query.rk).trim() : "";
     if (rk && !DRIVE_RK_RE.test(rk)) return null;
     return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(dr)}&export=download&confirm=t${rk ? `&resourcekey=${encodeURIComponent(rk)}` : ""}`;
@@ -70,6 +89,7 @@ function parseRequestedRange(rangeHeader) {
 function sendJson(res, statusCode, obj) {
   res.statusCode = statusCode;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
   res.end(JSON.stringify(obj));
 }
 
@@ -153,6 +173,13 @@ module.exports = async (req, res) => {
       return;
     }
 
+    const contentType = mediaType(rawCt, targetUrl);
+    if (!contentType) {
+      await upstream.body?.cancel().catch(() => {});
+      sendJson(res, 415, { error: "Not a recording" });
+      return;
+    }
+
     const contentRange = upstream.headers.get("content-range");
     if (start > 0 && (upstream.status !== 206 || !contentRange?.startsWith(`bytes ${start}-`))) {
       await upstream.body?.cancel().catch(() => {});
@@ -160,10 +187,6 @@ module.exports = async (req, res) => {
       return;
     }
 
-    let contentType = upstream.headers.get("content-type") || "audio/mpeg";
-    if (contentType.includes("octet-stream")) {
-      contentType = targetUrl.includes(".mp4") ? "video/mp4" : "audio/mpeg";
-    }
     const contentLength = upstream.headers.get("content-length");
 
     res.setHeader("Content-Type", contentType);

@@ -87,6 +87,9 @@
     };
   }
 
+  /* A shared lesson stands alone, so its name starts with the book: "תניא, פרק י״ב · שיעור 1" */
+  const fullTitle = t => (t.title.includes(t.coverName) ? t.title : `${t.coverName}, ${t.title}`);
+
   /* ---- small pieces ---- */
   /* A small cover has room for one sign only: a letter for a book, a picture for a collection. Colour and sign together are unique. */
   const MARK = { tanya: "ת", "shaar-hayichud": "ש", "igeres-hateshuvah": "א", "igeres-hakodesh": "ק", "torah-or": "ת", "likutei-torah": "ל", "derech-mitzvosecha": "ד", "samech-vov": "ס״ו", "ayin-beis": "ע״ב",
@@ -220,12 +223,16 @@
       <ol class="chapters">${units.filter(isChapter).map(u => `<li>${link(`${shelf.slug}/${u.id}`, "chapter", esc(u.title.split(" ")[1]), ` aria-label="${esc(u.title)}"`)}</li>`).join("")}</ol>${rows(last)}`;
   }
 
+  /* A lesson that covers two chapters stands in both, and counts once: [lessons, seconds] */
+  function amountOf(book, sets) {
+    const own = [...new Set(sets.flatMap(s => book.s[s][2]))];
+    return [own.length, own.reduce((n, l) => n + book.l[l][1].reduce((m, p) => m + p[1], 0), 0)];
+  }
   function courses(shelf, book) {
-    return `<p class="hint">כל סדרה היא לימוד רצוף של הספר, שיעור אחר שיעור.</p><ul class="rows">${book.c.map(([id, title, langList, sets, units], i) => {
-      const lessons = sets.reduce((n, s) => n + book.s[s][2].length, 0), total = sets.reduce((n, s) => n + seconds(book, s), 0);
-      const from = book.u[units[0]][1], to = book.u[units[units.length - 1]][1];
+    return `<p class="hint">כל סדרה היא לימוד רצוף של הספר, שיעור אחר שיעור.</p><ul class="rows">${book.c.map(([id, title, langList, sets, , range], i) => {
+      const [lessons, total] = amountOf(book, sets);
       return `<li class="row">${link(`${shelf.slug}/series/${id}`, "row-main", `<span class="row-text"><b>${esc(title || `סדרה ${i + 1}`)}</b>
-        <small>${esc(facts([langs(langList), `${from} עד ${to}`, count(lessons, "שיעור אחד", "שיעורים"), length(total)]))}</small></span>`)}
+        <small>${esc(facts([langs(langList), range, count(lessons, "שיעור אחד", "שיעורים"), length(total)]))}</small></span>`)}
         <button type="button" class="disc" data-play-course="${id}" data-slug="${shelf.slug}" aria-label="השמעת הסדרה: ${esc(title || `סדרה ${i + 1}`)}">${icon("play")}</button></li>`;
     }).join("")}</ul>`;
   }
@@ -233,10 +240,10 @@
   function coursePage(boot, slug, book, id) {
     const shelf = shelfOf(boot, slug), at = book.c.findIndex(c => c[0] === id);
     if (at < 0) return "";
-    const [, title, langList, sets, units] = book.c[at];
-    const total = sets.reduce((n, s) => n + seconds(book, s), 0), name = title || `סדרה ${at + 1}`;
+    const [, title, langList, sets, units, range] = book.c[at];
+    const [lessons, total] = amountOf(book, sets), name = title || `סדרה ${at + 1}`;
     return `<header class="unit-head">${link(slug + "/series", "back", `${icon("back")}<span>${esc(shelf.name)}, סדרות</span>`)}
-        <div class="shelf-id">${cover(shelf, "md")}<div><h1 tabindex="-1">${esc(name)}</h1><p class="lead">${esc(facts([shelf.name, langs(langList), length(total)]))}</p></div></div>
+        <div class="shelf-id">${cover(shelf, "md")}<div><h1 tabindex="-1">${esc(name)}</h1><p class="lead">${esc(facts([shelf.name, langs(langList), range, count(lessons, "שיעור אחד", "שיעורים"), length(total)]))}</p></div></div>
         <div class="actions"><button type="button" class="play-big" data-play-course="${id}" data-slug="${slug}">${icon("play")}<span>השמעת הסדרה</span></button></div></header>
       ${sets.map((s, k) => { const u = readUnit(book, units[k]); return `<section class="take"><h2>${esc(u.title)}</h2>${lessonRows(shelf, book, u, s, id)}</section>`; }).join("")}`;
   }
@@ -319,13 +326,17 @@
       : `הרבי אמר מאמר שנפתח ב״באתי לגני״ שנה אחר שנה, לקראת יו״ד שבט. ${first ? link(`${shelf.slug}/${first[0]}`, "", "הראשון: תשי״א") : "הראשון נאמר בתשי״א"}.`}</p>`;
   }
 
-  const takeFacts = (shelf, book, s) => esc(facts([langs(book.s[s][1]), shelf.voices === "parts" && book.s[s][2].length === 1 ? "" : pieces(shelf, book.s[s][2].length), length(seconds(book, s))]));
+  /* What the name of the recording ("9 שיעורים באידיש") does not say already */
+  const takeFacts = (shelf, book, u, s) => {
+    const name = setName(book, u, s), [, spoken, lessons] = book.s[s];
+    return esc(facts([langs(spoken), shelf.voices === "parts" && lessons.length === 1 ? "" : pieces(shelf, lessons.length), length(seconds(book, s))].filter(x => x && !name.includes(x))));
+  };
   function takeHead(shelf, book, u, s) {
-    return `<h2 id="t0" class="take-title">${esc(setName(book, u, s))}</h2><p class="take-meta">${takeFacts(shelf, book, s)}</p>${book.s[s][3] ? `<p class="take-meta">${esc(book.s[s][3])}</p>` : ""}`;
+    return `<h2 id="t0" class="take-title">${esc(setName(book, u, s))}</h2><p class="take-meta">${takeFacts(shelf, book, u, s)}</p>${book.s[s][3] ? `<p class="take-meta">${esc(book.s[s][3])}</p>` : ""}`;
   }
   function takeFold(shelf, book, u, s, open, why = "") {
     const name = setName(book, u, s), play = `data-play-set="${s}" data-at="0" data-slug="${shelf.slug}" data-unit="${u.id}"`;
-    const text = `<span class="row-text">${why ? `<small class="why">${esc(why)}</small>` : ""}<b>${esc(name)}</b><small>${takeFacts(shelf, book, s)}</small></span>`;
+    const text = `<span class="row-text">${why ? `<small class="why">${esc(why)}</small>` : ""}<b>${esc(name)}</b><small>${takeFacts(shelf, book, u, s)}</small></span>`;
     if (book.s[s][2].length === 1) {
       const id = book.l[book.s[s][2][0]][1][0][2];
       return `<div class="fold one row" data-track="${esc(id)}"><button type="button" class="row-main" ${play}>${text}${sign}</button>
@@ -337,10 +348,11 @@
 
   /* Parsha, days of the year and topics: every lesson stands on its own, so there is one flat list */
   function topicList(shelf, book, u, order) {
+    const plainName = /^(שיעור( קצר)?|סדרה של .*)$/;        // says nothing beside the name of the lesson
     return `<ul class="rows">${order.flatMap(s => book.s[s][2].map((l, at) => {
       const [own, parts] = book.l[l], id = parts[0][2], lessons = book.s[s][2].length;
       const name = own || (lessons > 1 ? `${u.title}, שיעור ${at + 1}` : u.title || shelf.name);
-      return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-set="${s}" data-at="${at}" data-slug="${shelf.slug}" data-unit="${u.id}"><span class="row-text"><b>${esc(name)}</b><small>${esc(facts([langs(book.s[s][1]), book.s[s][0], length(parts.reduce((n, p) => n + p[1], 0))]))}</small></span>${sign}</button>
+      return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-set="${s}" data-at="${at}" data-slug="${shelf.slug}" data-unit="${u.id}"><span class="row-text"><b>${esc(name)}</b><small>${esc(facts([langs(book.s[s][1]), plainName.test(book.s[s][0]) ? "" : book.s[s][0], length(parts.reduce((n, p) => n + p[1], 0))]))}</small></span>${sign}</button>
         <button type="button" class="dots" data-act="lesson" data-slug="${shelf.slug}" data-unit="${u.id}" data-set="${s}" data-at="${at}" aria-label="אפשרויות: ${esc(name)}">${icon("dots")}</button></li>`;
     })).join("")}</ul>` + elsewhere(book, u) + around(shelf, book, u);
   }
@@ -373,14 +385,31 @@
   }
 
   /* What the page is called, for the browser tab, link previews and search engines */
-  function meta(boot, slug, book, id) {
-    const shelf = shelfOf(boot, slug), u = id && unitOf(book, id);
-    if (!u) return { title: `${shelf.name}${shelf.part ? ` (${shelf.part})` : ""}`, about: `${book.a || `${shelf.about}.`} ${size(shelf)} ${ofReb(shelf)}` };
-    const takes = u.sets.length, main = u.sets[0] ?? u.wide[0];
-    return { title: `${u.title || shelf.name}${u.title && u.title !== shelf.name ? `, ${shelf.name}` : ""}`, about: `${facts([...place(shelf, u), u.note])}. ${takes > 1 && shelf.voices !== "topics" ? count(takes, "", "הקלטות") : pieces(shelf, shelf.voices === "topics" ? u.sets.reduce((n, s) => n + book.s[s][2].length, 0) : book.s[main][2].length)} ${ofReb(shelf)}` };
+  function meta(boot, slug, book, id, series) {
+    const shelf = shelfOf(boot, slug), u = id && unitOf(book, id), name = `${shelf.name}${shelf.part ? ` (${shelf.part})` : ""}`;
+    const songs = shelf.voices === "songs", words = songs ? ["ניגון אחד", "ניגונים"] : shelf.voices === "parts" ? ["הקלטה אחת", "חלקים"] : ["שיעור אחד", "שיעורים"];
+    const amount = (sets, whose) => {
+      const [lessons, total] = amountOf(book, sets), spoken = [...new Set(sets.flatMap(s => book.s[s][1].split(",")))].join(",");
+      return `${count(lessons, ...words)}${whose} (${facts([length(total), langs(spoken)]) || "להאזנה"}).`;
+    };
+    if (series) {
+      const at = book.c.findIndex(c => c[0] === series), course = book.c[at];
+      if (!course) return { title: `סדרות שלמות, ${shelf.name}`, about: `${name}: ${count(book.c.length, "סדרה אחת", "סדרות")} של לימוד ברצף, שיעור אחר שיעור, עם ר׳ יואל כהן.` };
+      const [, title, , sets, , range] = course;
+      return { title: `${title || `סדרה ${at + 1}`}, ${shelf.name}`, about: `${facts([name, range])}. ${amount(sets, " של ר׳ יואל כהן")}` };
+    }
+    if (!u) return { title: name, about: `${book.a || `${shelf.about}.`} ${count(shelf.lessons, ...words)}${songs ? "" : " של ר׳ יואל כהן"} להאזנה.` };
+    // The same name may appear in several years or volumes
+    const twin = book.u.some(x => x[1] === u.title && x[0] !== u.id), more = twin && (book.u.some(x => x[1] === u.title && x[8] !== u.vol) ? u.volume : u.note);
+    const title = `${u.title}${more ? (/^ת[א-ת]*״[א-ת]$/.test(more) ? " " : ", ") + more : ""}`;
+    const sets = u.sets.length ? u.sets : u.wide;
+    const topics = [...new Set(sets.flatMap(s => [book.s[s][3], ...book.s[s][2].map(l => book.l[l][0])]))].filter(t => t && t !== u.title).slice(0, 3).join(", ");
+    return { title: u.title && u.title !== shelf.name ? `${title}, ${shelf.name}` : shelf.name,
+      about: `${facts([u.note || topics ? "" : u.title, shelf.name, u.volume, u.note])}. ${amount(sets, songs ? "" : " של ר׳ יואל כהן")}${topics ? ` ${topics}.` : ""}` };
   }
-  const ofReb = shelf => (shelf.voices === "songs" ? "להאזנה." : "של ר׳ יואל כהן להאזנה.");
+  /* Above the book, when the visitor asked for a page of it that is not there */
+  const MOVED = '<p class="moved" role="status">העמוד הועבר. זו הרשימה המעודכנת:</p>';
 
   return { LANG, esc, icon, num, length, clock, count, shelfOf, unitOf, readUnit, seconds, setName, lessonName, lessonTopic, track, cover, chips, LANGS, link, setHref, langs, facts, head,
-    home, library, shelfPage, coursePage, unitPage, orderSets, meta, fits };
+    home, library, shelfPage, coursePage, unitPage, orderSets, meta, fits, fullTitle, MOVED };
 });

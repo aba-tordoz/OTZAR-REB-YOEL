@@ -15,7 +15,11 @@
 
   /* ================= loading data files ================= */
   const waiting = new Map(), loaded = new Map();
-  const arrive = (key, data) => { loaded.set(key, data); };
+  const arrive = (key, data) => {
+    loaded.set(key, data);
+    if (window.OTZAR.v && window.OTZAR.v !== BOOT.files[`data/${key}.js`]) outdated = true;
+    window.OTZAR.v = "";
+  };
   window.OTZAR = {
     book: (slug, data) => arrive("books/" + slug, data), more: (slug, data) => arrive("more/" + slug, data),
     ids: (n, data) => arrive("ids/" + n, data), find: data => arrive("find", data), old: data => arrive("old", data),
@@ -26,13 +30,52 @@
     if (!waiting.has(key)) {
       waiting.set(key, new Promise((done, fail) => {
         const tag = document.createElement("script");
-        tag.src = new URL(`${file}?v=${BOOT.v}`, ROOT).href;
-        tag.onload = () => { waiting.delete(key); tag.remove(); loaded.has(key) ? done(loaded.get(key)) : fail(new Error("empty " + key)); };
-        tag.onerror = () => { waiting.delete(key); tag.remove(); fail(new Error("offline " + key)); };
+        const end = error => { clearTimeout(limit); waiting.delete(key); error ? fail(new Error(`${error} ${key}`)) : done(loaded.get(key)); };
+        let late = false;                                  // a weak signal: say so after 15 seconds, and still open the page if the file comes
+        const limit = setTimeout(() => { late = true; end("offline"); }, 15000);
+        tag.src = new URL(`${file}?v=${BOOT.files[file] || BOOT.v}`, ROOT).href;
+        tag.onload = () => {
+          tag.remove();
+          if (renew()) return;
+          end(loaded.has(key) ? "" : "empty");
+          if (late && page.querySelector("[data-act=again]")) open();
+        };
+        tag.onerror = () => { tag.remove(); end("offline"); };
         document.head.append(tag);
       }));
     }
     return waiting.get(key);
+  }
+
+  /* A new version of the site while this page is open: it starts with the next move between pages, never while something plays. */
+  let outdated = false;
+  function renew() {
+    if (!outdated || ["playing", "loading"].includes(P.state.status) || P.isVideoOnly()) return false;
+    try {
+      if (Date.now() - JSON.parse(sessionStorage.getItem("otzar_renewed") || "[0]")[0] < 12e4) return false;
+      sessionStorage.setItem("otzar_renewed", JSON.stringify([Date.now(), P.current()?.id]));
+    } catch { return false; }
+    location.reload();
+    return true;
+  }
+  /* The lesson that was open before the reload waits in the player as it did */
+  async function reopen() {
+    let id = "";
+    try { const [at, was] = JSON.parse(sessionStorage.getItem("otzar_renewed") || "[0]"); if (Date.now() - at < 6e4) id = was; sessionStorage.setItem("otzar_renewed", JSON.stringify([at])); } catch { /* no storage */ }
+    const f = id && !P.current() && await findId(id);
+    if (f && !P.current()) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at), { paused: true });
+  }
+  function watchVersions() {
+    const worker = navigator.serviceWorker, mine = new URL(document.querySelector('script[src*="data/boot.js"]').src).searchParams.get("v");
+    worker.addEventListener("message", e => { if (e.data !== mine) outdated = true; });
+    // The worker did not see the lists that were loaded before it took over: it is asked to keep them too
+    worker.addEventListener("controllerchange", () => worker.controller?.postMessage(performance.getEntriesByType("resource").map(e => e.name).filter(u => u.startsWith(new URL("data/", ROOT).href))));
+    worker.register(new URL("sw.js", ROOT).href).then(registration => {
+      let last = Date.now();
+      const look = () => { if (document.visibilityState === "visible" && Date.now() - last > 6e5) { last = Date.now(); registration.update().catch(() => {}); } };
+      document.addEventListener("visibilitychange", look);
+      setInterval(look, 18e5);
+    }).catch(() => {});
   }
   const book = slug => load("books/" + slug);
 
@@ -169,12 +212,13 @@
   }
   let turn = 0;
   async function open(restore) {
+    if (renew()) return;
     const mine = ++turn;
     try {
       const { path, query } = readAddress();
       route = parse(path, query);
       await render(restore, mine);
-      if (mine === turn && !restore && query.has("open")) toVolume(+query.get("open"));
+      if (mine === turn && !restore && query.has("open") && !query.has("at")) toVolume(+query.get("open"));
     } catch (error) {
       if (mine !== turn) return;
       console.warn(error);
@@ -235,8 +279,10 @@
           openFull();
         }
       } else if (r.name === "shelf") {
-        const b = await book(r.slug);
+        const b = await book(r.slug), gone = r.unit && !V.unitOf(b, r.unit);
+        const to = gone && (await load("old").catch(() => null))?.moved[`${r.slug}/${r.unit}`];
         if (!still()) return;
+        if (to) return go(to, true);
         drawShelf(b, { all: r.query.get("all") === "1", open: r.query.has("open") ? +r.query.get("open") : undefined });
       } else show(V.head("העמוד לא נמצא", "ייתכן שהקישור שגוי או שהעמוד הועבר.") + `<p>${V.link("", "btn", "לדף הבית")} ${V.link("search", "btn ghost", "לחיפוש")}</p>`, "העמוד לא נמצא", { hidden: true, tab: "" });
     } finally { clearTimeout(slow); if (still()) page.removeAttribute("aria-busy"); }
@@ -255,20 +301,19 @@
   }
 
   function drawShelf(b, options) {
-    const { slug, unit, series } = route, m = V.meta(BOOT, slug, b, unit);
+    const { slug, unit, series } = route, m = V.meta(BOOT, slug, b, unit, series);
     let html;
     const now = P.current(), stopped = unit && options.open === undefined && V.unitOf(b, unit) ? placeIn(slug, b, V.unitOf(b, unit)) : null;
     if (stopped?.begun) options = { ...options, open: stopped.set };
     if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: language, back: backOf(b), ...options, open: options.open ?? (now?.slug === slug && now.unit === unit ? now.set : undefined) });
     else if (series && series !== true) html = V.coursePage(BOOT, slug, b, series);
     else html = V.shelfPage(BOOT, slug, b, { ...options, lang: language, courses: series === true, week: weekHtml(new Date(), slug) });
-    if (!html) {                                           // the folder was renamed since the link was made
+    if (!html) {
       history.replaceState(history.state, "", addressOf(slug));
       route = { name: "shelf", slug, unit: "", query: new URLSearchParams() };
-      html = V.shelfPage(BOOT, slug, b, { lang: language });
-      toast("הקישור ישן. זה הספר שבו השיעור נמצא.");
+      html = V.MOVED + V.shelfPage(BOOT, slug, b, { lang: language });
     }
-    show(html, m.title);
+    show(html, m.title, b.u.length === 1 && unit ? { canonical: slug } : {});
   }
   /* The link above a chapter goes back to where the visitor came from: the search results, or the same place in the list */
   function backOf(b) {
@@ -355,7 +400,18 @@
     const add = (u, s) => b.s[s][2].forEach((_, k) => { if (s === set && k === at && (u.id === unit.id || !all.found)) { index = all.length; all.found = u.id === unit.id || !all.found; } all.push(trackAt(slug, b, u, s, k)); });
     const c = b.c.find(x => (course ? x[0] === course : x[3].includes(set)));
     if (shelf.voices === "songs") b.u.forEach((_, i) => { const u = V.readUnit(b, i); add(u, u.sets[0]); });
-    else if (c && shelf.voices !== "topics") c[3].forEach((s, k) => add(V.readUnit(b, c[4][k]), s));
+    else if (c && shelf.voices !== "topics") {             // a lesson on two chapters stands in both, and plays once
+      const place = new Map();
+      c[3].forEach((s, k) => {
+        const u = V.readUnit(b, c[4][k]);
+        b.s[s][2].forEach((l, i) => {
+          const chosen = s === set && i === at && (u.id === unit.id || !all.found);
+          if (!place.has(l)) place.set(l, all.push(trackAt(slug, b, u, s, i)) - 1);
+          else if (s === set && u.id === unit.id) all[place.get(l)] = trackAt(slug, b, u, s, i);     // named after the chapter that was opened
+          if (chosen) { index = place.get(l); all.found = u.id === unit.id; }
+        });
+      });
+    }
     else if (shelf.voices === "topics") V.orderSets(b, unit.sets, language).forEach(s => add(unit, s));
     else add(unit, set);
     return [all, index];
@@ -714,7 +770,7 @@
     if (navigator.share) { try { await navigator.share(data); } catch { /* closed by the visitor */ } return; }
     try { await navigator.clipboard.writeText(data.url); toast("הקישור הועתק"); } catch { sheet("הקישור לשיעור", `<p><input class="field" readonly dir="ltr" value="${esc(data.url)}"></p>`); $("sheet").querySelector("input").select(); }
   }
-  const shareTrack = (t, at) => share(t.title, `s/${t.id}${at ? "?t=" + at : ""}`);
+  const shareTrack = (t, at) => share(V.fullTitle(t), `s/${t.id}${at ? "?t=" + at : ""}`);
 
   /* ================= home: continue listening, this week ================= */
   /* The last lesson if it is not finished, or else the one after it, or else the last one left in the middle */
@@ -799,7 +855,7 @@
   function formPage(kind, query) {
     const about = query.get("about") || "", send = kind === "send";
     return V.head(send ? "יש לכם הקלטות של ר׳ יואל?" : "כתבו לנו", send ? "ספרו לנו מה יש ואיפה, ונוסיף אותן לאוצר." : "משוב, שאלה, או טעות שמצאתם באחד השיעורים.", ["more", "עוד"])
-      + `<form class="form" data-form="${kind}" novalidate>
+      + `<form class="form" data-form="${kind}" data-since="${Date.now()}" novalidate>
         ${about ? `<p class="about-lesson">${icon("info")}<span>לגבי: <b>${esc(about)}</b></span></p><input type="hidden" name="about" value="${esc(about)}">` : ""}${query.get("id") ? `<input type="hidden" name="id" value="${esc(query.get("id"))}">` : ""}
         <p><label for="fText">${send ? "מה יש בהקלטות?" : "ההודעה"}</label><textarea id="fText" name="text" rows="5" required maxlength="4000" aria-describedby="fTextError"></textarea><span class="field-error" id="fTextError"></span></p>
         ${send ? `<p><label for="fUrl">קישור להקלטות <small>(לא חובה)</small></label><input id="fUrl" name="url" type="url" inputmode="url" dir="ltr" maxlength="500" autocomplete="off"></p>` : ""}
@@ -820,7 +876,7 @@
     state.textContent = "שולח…";
     const kind = form.dataset.form, fallback = kind === "send" ? CONFIG.googleFormArchiveUrl : CONFIG.googleFormFeedbackUrl;
     try {
-      const answer = await fetch(new URL("/api/feedback", location.protocol === "file:" ? SITE : location.href), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, ...data }) });
+      const answer = await fetch(new URL("/api/feedback", location.protocol === "file:" ? SITE : location.href), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, seconds: Math.round((Date.now() - form.dataset.since) / 1000), ...data }) });
       if (!answer.ok) throw new Error(answer.status);
       form.outerHTML = `<div class="sent" role="status" tabindex="-1">${icon("check")}<h2>ההודעה נשלחה. תודה!</h2><p>${data.email ? "נקרא ונחזור אליכם אם צריך." : "אנחנו קוראים כל הודעה."}</p><p>${V.link("", "btn", "חזרה לדף הבית")}</p></div>`;
       page.querySelector(".sent").focus();
@@ -862,7 +918,7 @@
     lesson: d => lessonSheet(trackOf(d)), "lesson-now": () => lessonSheet(P.current()), "lesson-id": async d => { const t = await trackById(d.id); if (t) lessonSheet(t); },
     details: () => detailsSheet(chosen), report: () => go(`feedback?${new URLSearchParams({ about: facts([chosen.title, chosen.sub]), id: chosen.id })}`),
     "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": () => shareTrack(P.current(), Math.floor(P.time()) > 30 && P.current().parts.length === 1 ? Math.floor(P.time()) : 0),
-    "share-unit": d => share(page.querySelector("h1").textContent, `${d.slug}/${d.unit}`),
+    "share-unit": d => share(V.meta(BOOT, d.slug, loaded.get("books/" + d.slug), d.unit).title, `${d.slug}/${d.unit}`),
     gaps: () => { const on = route.query.get("all") !== "1", y = scrollY; history.replaceState(history.state, "", addressOf(route.slug + (on ? "?all=1" : ""))); route.query = new URLSearchParams(on ? "all=1" : ""); render({ y, focus: "[data-act=gaps]" }); },
     lang: d => { language = d.value; P.save(KEYS.lang, language); render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים` : "כל השפות יחד"); },
     theme: d => { theme(d.value); render({ y: scrollY, focus: `[data-act=theme][data-value="${d.value}"]` }); },
@@ -921,12 +977,7 @@
     try { const to = await oldAddress(); if (to !== null) history.replaceState(history.state, "", addressOf(to)); } catch (error) { console.warn(error); }
     await open(history.state?.y ? history.state : undefined);
     document.documentElement.classList.add("ready");
-    if ("serviceWorker" in navigator && PATHS) {
-      const first = !navigator.serviceWorker.controller;
-      navigator.serviceWorker.register(new URL("sw.js", ROOT).href).then(() => navigator.serviceWorker.ready).then(r => {
-        // On a first visit the lists were fetched before the worker existed: ask it to keep them too
-        if (first) r.active.postMessage(performance.getEntriesByType("resource").map(e => e.name).filter(u => u.startsWith(new URL("data/", ROOT).href)));
-      }).catch(() => {});
-    }
+    if ("serviceWorker" in navigator && PATHS) watchVersions();
+    reopen().catch(() => {});
   })();
 })();

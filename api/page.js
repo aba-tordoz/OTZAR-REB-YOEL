@@ -18,6 +18,12 @@ function parsed(file, from) {
 const boot = () => parsed("data/boot.js", "{");
 const book = slug => parsed(`data/books/${slug}.js`, "{");
 
+const at = (route, name) => ({ name, item: `${SITE}/${route}` });
+/* A lesson for search engines. Its address is the shared link, which opens the player. */
+const audio = t => ({ "@type": "AudioObject", name: V.fullTitle(t), url: `${SITE}/s/${t.id}`, duration: `PT${t.d}S`,
+  ...(t.langs ? { inLanguage: t.langs.split(",") } : {}), ...(t.slug === "nigunim" ? {} : { author: { "@type": "Person", name: "הרב יואל כהן" } }) });
+const trackAt = (slug, b, unit, set, i) => ({ ...V.track(V.shelfOf(boot(), slug), b, unit, set, i), langs: b.s[set][1] });
+
 /* recording id -> place. The same rule as findId() in js/app.js */
 function find(id) {
   if (!/^[\w-]{3,120}$/.test(id)) return null;
@@ -40,21 +46,34 @@ function view(path, query) {
   if (path === "share" || (a === "s" && unit)) {
     const f = find(a === "s" ? unit : String(query.shiur || ""));
     if (!f) return { status: a === "s" ? 404 : 200, title: "", about: "", html: "", hidden: true };
-    const t = V.track(V.shelfOf(b, f.slug), f.book, f.unit, f.set, f.at);
-    return { title: t.title, about: V.facts([t.sub, t.topic, V.length(t.d), "שיעור של ר׳ יואל כהן"]), html: V.unitPage(b, f.slug, f.book, f.unit.id, { open: f.set }), canonical: `${f.slug}/${f.unit.id}`, slug: f.slug };
+    const t = trackAt(f.slug, f.book, f.unit, f.set, f.at), path = f.book.u.length > 1 ? `${f.slug}/${f.unit.id}` : f.slug;
+    return { title: V.fullTitle(t), about: V.facts([f.unit.volume, t.topic, V.length(t.d), f.slug === "nigunim" ? "" : "שיעור של ר׳ יואל כהן"]), html: V.unitPage(b, f.slug, f.book, f.unit.id, { open: f.set }),
+      canonical: path, url: `s/${t.id}`, slug: f.slug, trail: path === f.slug ? [] : [at(path, f.unit.title)], sounds: [audio(t)] };
   }
   if (PLAIN[path]) return { title: PLAIN[path][0], about: PLAIN[path][1], html: path === "library" ? V.library(b) : "", canonical: path, hidden: ["my", "about"].includes(path) };
   if (!b.shelves.some(s => s[0] === a)) return { status: 404, title: "העמוד לא נמצא", about: "", html: "", hidden: true };
-  const data = book(a), m = V.meta(b, a, data, unit === "series" ? "" : unit);
+  const data = book(a), series = unit === "series", u = !series && unit && V.unitOf(data, unit);
+  if (unit && !u && !series) {
+    const to = parsed("data/old.js", "{").moved[`${a}/${unit}`];
+    if (to) return { status: 301, to: "/" + to };
+  }
+  const m = V.meta(b, a, data, series ? "" : unit, series && (course || true));
   const html = unit === "series" ? (course ? V.coursePage(b, a, data, course) : V.shelfPage(b, a, data, { courses: true })) : unit ? V.unitPage(b, a, data, unit) : V.shelfPage(b, a, data);
-  return { ...m, html: html || V.shelfPage(b, a, data), canonical: html ? path : a, slug: a };
+  if (!html) return { ...V.meta(b, a, data), status: 404, html: V.MOVED + V.shelfPage(b, a, data), canonical: a, slug: a };
+  const main = u && (u.sets[0] ?? u.wide[0]);
+  return { ...m, html, canonical: u && data.u.length === 1 ? a : path, slug: a, trail: u && data.u.length > 1 ? [at(path, u.title)] : series ? [at(a + "/series", "סדרות שלמות")] : [],
+    sounds: u ? data.s[main][2].slice(0, 20).map((_, i) => audio(trackAt(a, data, u, main, i))) : [] };
 }
 
 function render(path, query) {
   let html = text("index.html").replace(/\b(src|href)="(?!https?:|\/|#|data:)(?:\.\/)?([^"]*)"/g, '$1="/$2"');
   let v;
   V.setHref(route => "/" + route);
-  try { v = view(path, query); } catch (error) { console.warn("page", path, error.message); return { status: 200, html }; }
+  // The file itself is the home page: its content is replaced on every other address
+  const fill = content => { html = html.replace(/(<main id="page"[^>]*?)(?: data-server="1")?><!--page-->[^]*<!--\/page-->/, (_, tag) => `${tag}${content ? ' data-server="1"' : ""}>${content}`); };
+  try { v = view(path, query); } catch (error) { console.warn("page", path, error.message); fill(""); return { status: 200, html }; }
+  if (v.to) return { status: v.status, to: v.to };
+  fill(v.html);
   const set = (pattern, value) => { html = html.replace(pattern, (_, before, after) => before + V.esc(value) + after); };
   if (v.title) {
     const title = `${v.title} | ${NAME}`;
@@ -62,10 +81,22 @@ function render(path, query) {
     set(/(<meta property="og:title" content=")[^"]*(")/, v.title);
     if (v.about) { set(/(<meta property="og:description" content=")[^"]*(")/, v.about); set(/(<meta name="description" content=")[^"]*(")/, v.about); }
   }
-  if (v.canonical) set(/(<link rel="canonical" href=")[^"]*(")/, `${SITE}/${v.canonical}`);
+  if (v.canonical) {
+    set(/(<link rel="canonical" href=")[^"]*(")/, `${SITE}/${v.canonical}`);
+    set(/(<meta property="og:url" content=")[^"]*(")/, `${SITE}/${v.url || v.canonical}`);
+  }
   if (v.hidden) html = html.replace("</title>", '</title>\n  <meta name="robots" content="noindex">');
-  if (v.slug) html = html.replace("</head>", () => `  <link rel="preload" as="script" href="/data/books/${v.slug}.js?v=${boot().v}">\n</head>`);
-  if (v.html) html = html.replace(/<main id="page"([^>]*)><!--page--><!--\/page-->/, (_, more) => `<main id="page"${more} data-server="1">${v.html}`);
+  if (v.slug) {
+    const shelf = V.shelfOf(boot(), v.slug), file = `data/books/${v.slug}.js`, trail = [at("library", "ספרייה"), at(v.slug, shelf.name), ...(v.trail || [])];
+    const graph = [{ "@type": "BreadcrumbList", itemListElement: trail.map((x, i) => ({ "@type": "ListItem", position: i + 1, ...x })) }, ...(v.sounds || [])];
+    set(/(<meta property="og:image" content=")[^"]*(")/, `${SITE}/assets/covers/${v.slug}.png`);
+    set(/(<meta property="og:image:width" content=")[^"]*(")/, "512");
+    set(/(<meta property="og:image:height" content=")[^"]*(")/, "512");
+    set(/(<meta property="og:image:alt" content=")[^"]*(")/, shelf.name);
+    set(/(<meta name="twitter:card" content=")[^"]*(")/, "summary");
+    html = html.replace("</head>", () => `  <link rel="preload" as="script" href="/${file}?v=${boot().files[file]}">
+  <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c")}</script>\n</head>`);
+  }
   return { status: v.status || 200, html };
 }
 
@@ -81,6 +112,7 @@ module.exports = (req, res) => {
     res.statusCode = 302; res.setHeader("Location", to); return res.end();
   }
   const page = render(path, query);
+  if (page.to) { res.statusCode = page.status; res.setHeader("Location", page.to); res.setHeader("Cache-Control", "public, max-age=0, s-maxage=86400"); return res.end(); }
   res.statusCode = page.status;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", page.status === 200 ? "public, max-age=0, s-maxage=86400" : "no-store");
