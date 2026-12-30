@@ -53,6 +53,8 @@
   let progress = read(KEYS.progress, {});
   let request = 0, stall = 0, pendingAt = 0, startedAt = 0, savedAt = 0, counted = false, tried = new Set(), retries = 0;
   let address = "", broken = false, fellBack = false, failedAt = 0;
+  let auto = false, misses = 0;                            // auto: this lesson started by itself. misses: how many in a row did not play
+  let offer = false;                                       // a lesson that waited since the last visit: its first tap offers the beginning too
 
   const current = () => state.queue[state.index] || null;
   const parts = () => current()?.parts || [];
@@ -116,10 +118,13 @@
     state.queue = queue;
     state.index = index;
     counted = false;
+    auto = !!options.auto;
+    if (!auto) misses = 0;
     const track = current();
     if (!track) return;
     const from = options.at === undefined ? resumeAt(track) : locate(options.at);
     open(from.part, from.at, options.paused);
+    offer = !!options.waited && options.at >= 60;
     emit("track");
     if (options.at === undefined && !options.paused && before(from.part) + from.at >= 60) emit("resumed");
   }
@@ -197,16 +202,29 @@
     if (fellBack) { fellBack = false; state.boost = true; }          // it was the file and not the clear sound
     giveUp(at);
   }
-  function giveUp(at) {
+  async function giveUp(at) {
     audio.pause();
     pendingAt = at;
     failedAt = Date.now();
     status("error");
-    emit("failed");
+    const mine = ++request;
+    if (!(auto && state.autoNext && hasNext() && misses < 2 && await online())) { if (mine === request) emit("failed"); return; }
+    // Nobody may be looking at the phone: one missing file does not end the listening. After three in a row it stops.
+    if (mine !== request || state.status !== "error") return;
+    emit("skipped");
+    setTimeout(() => { if (mine === request && state.status === "error" && hasNext()) { misses++; play(state.queue, state.index + 1, { auto: true }); } }, 2000);
+  }
+  /* Is it the file or the connection? Our own server is asked, so a weak connection does not eat up the queue. */
+  async function online() {
+    if (navigator.onLine === false) return false;
+    if (location.protocol === "file:") return true;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 5000);
+    try { return (await fetch("/api/health", { cache: "no-store", signal: stop.signal })).ok; } catch { return false; } finally { clearTimeout(timer); }
   }
 
   function toggle() {
     if (!current()) return;
+    auto = false;                                                    // the visitor is here and wants this lesson
     if (state.sleepAt && Date.now() >= state.sleepAt) sleep(0);      // the time ran out while the sound was already off
     // Stopped by "until the end of the lesson": the next one now. Otherwise the same lesson again.
     if (state.status === "ended") return state.autoNext && hasNext() ? next() : open(0, 0);
@@ -223,6 +241,7 @@
   function seek(t) {
     const list = parts();
     if (!list.length) return;
+    offer = false;
     const to = locate(Math.max(0, Math.min(t, Math.max(0, total() - 1)))), listening = wanted();
     if (state.status === "ended") status("paused");
     if (to.part !== state.part) return open(to.part, to.at, !listening);
@@ -357,6 +376,7 @@
     session();
     others?.postMessage("playing");
     if (fellBack) { fellBack = false; emit("plain"); }
+    if (offer) { offer = false; emit("resumed"); }
   });
   on("progress", () => { if (state.status === "loading") watch(); });
   on("waiting", () => { if (!audio.paused) { status("loading"); watch(); } });
@@ -370,7 +390,7 @@
   on("timeupdate", () => {
     if (!audio.paused && !audio.seeking) {
       if (audio.currentTime > 0 && state.status === "loading" && audio.readyState > 2) { clearTimeout(stall); status("playing"); }
-      if (retries && audio.currentTime > startedAt + 10) { retries = 0; tried = new Set([address]); }     // it works again
+      if ((retries || misses) && audio.currentTime > startedAt + 10) { retries = misses = 0; tried = new Set([address]); }     // it works again
       heard(audio.currentTime);
     }
     tick();
@@ -382,16 +402,24 @@
     remember(false);
   }
   function tick() {
-    if (state.sleepAt && Date.now() >= state.sleepAt) { sleep(0); pause(); emit("slept"); }
+    timeUp();
     emit("time");
+  }
+  /* The sleep timer. Also asked by a lesson watched as a video. */
+  function timeUp() {
+    if (!state.sleepAt || Date.now() < state.sleepAt) return false;
+    sleep(0);
+    pause();
+    emit("slept");
+    return true;
   }
   function ended() {
     const part = parts()[state.part], d = Math.floor(audio.duration || part[1]);
     savedAt = 0;
     keep(d, true);
-    if (state.part + 1 < parts().length) return open(state.part + 1, 0);
+    if (state.part + 1 < parts().length) { auto = true; return open(state.part + 1, 0); }
     if (state.sleepEnd) { sleep(0); status("ended"); return emit("slept"); }
-    if (state.autoNext && hasNext()) return next();
+    if (state.autoNext && hasNext()) return play(state.queue, state.index + 1, { auto: true });
     status("ended");
     if (!hasNext()) emit("finished");
   }
@@ -415,11 +443,11 @@
   window.addEventListener("pagehide", () => remember(true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) remember(true); });
   // The connection is back: go on by itself, but not long after the visitor gave up
-  window.addEventListener("online", () => { if (state.status === "error" && Date.now() - failedAt < 180000) toggle(); });
+  window.addEventListener("online", () => { if (state.status === "error" && Date.now() - failedAt < 180000) { const was = auto; toggle(); auto = was; } });
 
   const api = window.OtzarPlayer = {
     state, bus, SPEEDS, play, toggle, pause, stop, seek, skip, next, previous, hasNext, speed, sleep, boost, autoNext, unlock,
-    current, time, position, total, isVideoOnly, resumeAt, share, fileUrl, playUrl, read, save, videoNews, giveUp, watched,
+    current, time, position, total, isVideoOnly, resumeAt, share, fileUrl, playUrl, read, save, videoNews, giveUp, watched, timeUp,
     get audio() { return audio; }, canClear: !!Context, progressOf: id => progress[id],
     copies: null, artwork: null, video: null,              // set by js/app.js
   };

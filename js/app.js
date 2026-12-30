@@ -53,17 +53,35 @@
     if (!outdated || ["playing", "loading"].includes(P.state.status) || P.isVideoOnly()) return false;
     try {
       if (Date.now() - JSON.parse(sessionStorage.getItem("otzar_renewed") || "[0]")[0] < 12e4) return false;
-      sessionStorage.setItem("otzar_renewed", JSON.stringify([Date.now(), P.current()?.id]));
+      sessionStorage.setItem("otzar_renewed", JSON.stringify([Date.now()]));
     } catch { return false; }
     location.reload();
     return true;
   }
-  /* The lesson that was open before the reload waits in the player as it did */
+  /* The lesson in the player and its minute, kept as long as this tab lives. Phones reload a tab that slept, and then
+     the lesson waits in the player as it did, also one that came by a shared link and was not played yet. */
+  const NOW = "otzar_now";
+  let notedAt = 0;
+  function note() {
+    const t = P.current();
+    notedAt = P.time();
+    try {
+      if (t) sessionStorage.setItem(NOW, JSON.stringify([t.id, P.state.status === "ended" ? 0 : Math.floor(notedAt), t.slug, t.unit, t.set]));
+      else sessionStorage.removeItem(NOW);
+    } catch { /* no storage */ }
+  }
+  function noted() { try { return JSON.parse(sessionStorage.getItem(NOW)); } catch { return null; } }
+  P.bus.addEventListener("track", note);
+  P.bus.addEventListener("time", () => { if (P.current() && Math.abs(P.time() - notedAt) >= 5) note(); });
+  for (const name of ["pagehide", "visibilitychange"]) addEventListener(name, () => { if (P.current()) note(); });
   async function reopen() {
-    let id = "";
-    try { const [at, was] = JSON.parse(sessionStorage.getItem("otzar_renewed") || "[0]"); if (Date.now() - at < 6e4) id = was; sessionStorage.setItem("otzar_renewed", JSON.stringify([at])); } catch { /* no storage */ }
-    const f = id && !P.current() && await findId(id);
-    if (f && !P.current()) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at), { paused: true });
+    const [id, at, slug, unit, set] = noted() || [];
+    if (!id || P.current()) return;
+    const b = BOOT.shelves.some(s => s[0] === slug) && await book(slug), u = b && V.unitOf(b, unit);
+    const place = u ? (b.s[set]?.[2] || []).findIndex(l => b.l[l][1][0][2] === id) : -1;
+    // The same recording it was heard in. If the book has changed since, wherever the lesson is now.
+    const f = place >= 0 ? { slug, book: b, unit: u, set, at: place } : await findId(id);
+    if (f && !P.current()) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at), { paused: true, waited: true, at });
   }
   function watchVersions() {
     const worker = navigator.serviceWorker, mine = new URL(document.querySelector('script[src*="data/boot.js"]').src).searchParams.get("v");
@@ -204,6 +222,7 @@
   /* ---- moving between pages ---- */
   function go(to, replace) {
     leaveLayers(() => {
+      replace ||= new URL(addressOf(to), location.href).href === location.href;      // already here: no second step for Back
       const { path, query } = readAddress(), from = replace ? history.state?.from : path + (`${query}` && `?${query}`);
       if (!replace) history.replaceState({ ...history.state, y: scrollY }, "");
       history[replace ? "replaceState" : "pushState"]({ n: (history.state?.n || 0) + (replace ? 0 : 1), from }, "", addressOf(to));
@@ -304,7 +323,7 @@
     const { slug, unit, series } = route, m = V.meta(BOOT, slug, b, unit, series);
     let html;
     const now = P.current(), stopped = unit && options.open === undefined && V.unitOf(b, unit) ? placeIn(slug, b, V.unitOf(b, unit)) : null;
-    if (stopped?.begun) options = { ...options, open: stopped.set };
+    if (stopped?.begun && !(now?.slug === slug && now.unit === unit)) options = { ...options, open: stopped.set };
     if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: language, back: backOf(b), ...options, open: options.open ?? (now?.slug === slug && now.unit === unit ? now.set : undefined) });
     else if (series && series !== true) html = V.coursePage(BOOT, slug, b, series);
     else html = V.shelfPage(BOOT, slug, b, { ...options, lang: language, courses: series === true, week: weekHtml(new Date(), slug) });
@@ -348,8 +367,20 @@
       if (back?.isConnected) back.focus({ preventScroll: true });
     }
   }
+  /* The step of a player or sheet that is no longer open, after a reload or the browser's Forward button, is passed over.
+     Otherwise the next Back would do nothing. */
+  let passed = null;
+  function passOver(steps) {
+    return new Promise(done => {
+      const end = passed = () => { clearTimeout(timer); passed = null; done(); };
+      const timer = setTimeout(() => { if (passed === end) end(); }, 1000);
+      history.go(-steps);
+    });
+  }
   addEventListener("popstate", e => {
     const want = e.state?.layer || 0;
+    if (want > layers.length) return void passOver(want - layers.length);
+    if (passed) return passed();
     if (layers.length) {
       shut(want);
       const then = afterLayers;
@@ -357,7 +388,6 @@
       if (then) then();
       return;
     }
-    if (want) return;
     open(e.state || {});
   });
   addEventListener("hashchange", () => { if (!layers.length && !history.state) open(); });
@@ -418,9 +448,13 @@
   }
   function playAt(slug, b, unit, set, at, course) {
     const id = b.l[b.s[set][2][at]][1][0][2];
-    if (P.current()?.id === id && P.current().slug === slug) return P.toggle();
+    if (P.current()?.id === id && P.current().slug === slug) return playSame();
     P.play(...queueOf(slug, b, unit, set, at, course));
   }
+  /* The lesson in the player was chosen again. One that ended starts over; only the player's own button goes on to the next. */
+  const playSame = () => (P.state.status === "ended" ? P.play(P.state.queue, P.state.index, { at: 0 }) : P.toggle());
+  /* Does the lesson in the player belong to this recording, which is shown as one closed row? */
+  const inFold = d => { const now = P.current(); return !!now && now.slug === d.slug && !!loaded.get("books/" + d.slug)?.s[d.playSet]?.[2].includes(now.lesson); };
   /* Where the big button starts: the recording heard last, at the lesson where the visitor stopped. Otherwise the first one. */
   function placeIn(slug, b, unit) {
     const sets = unit.sets.length ? V.orderSets(b, unit.sets, language) : unit.wide;
@@ -504,13 +538,14 @@
       row.classList.toggle("begun", part > 0 && part < 1);
       row.classList.toggle("heard", part === 1);
     }
-    for (const b of document.querySelectorAll("[data-play-unit], [data-play-course], [data-play-shelf], [data-play-id]")) {
+    for (const b of document.querySelectorAll("[data-play-unit], [data-play-course], [data-play-shelf], [data-play-id], .fold > .disc")) {
       const d = b.dataset;
-      const on = !!now && active && (d.playUnit ? now.slug === d.slug && now.unit === d.playUnit : d.playId ? now.id === d.playId : d.playShelf ? now.slug === d.playShelf
+      const on = !!now && active && (d.playUnit ? now.slug === d.slug && now.unit === d.playUnit : d.playId ? now.id === d.playId : d.playSet ? inFold(d) : d.playShelf ? now.slug === d.playShelf
         : now.slug === d.slug && loaded.get("books/" + d.slug)?.c.find(c => c[0] === d.playCourse)?.[3].includes(now.set));
       b.classList.toggle("on", !!on);
       const use = b.querySelector("use"), label = b.querySelector("span");
       if (use) use.setAttribute("href", on ? "#i-pause" : "#i-play");
+      if (b.hasAttribute("aria-label")) { d.says ??= b.getAttribute("aria-label"); b.setAttribute("aria-label", on ? d.says.replace(/^[^:]+/, "השהיה") : d.says); }
       if (b !== big) continue;
       d.own ??= label.textContent;
       label.textContent = on ? "השהיה" : further.text || d.own;
@@ -544,6 +579,7 @@
     }
     for (const el of document.querySelectorAll("[data-now=title]")) el.textContent = t.title;
     for (const el of document.querySelectorAll("[data-now=sub]")) el.textContent = stuck ? trouble() : t.sub;
+    mini.querySelector(".mini-open").setAttribute("aria-label", `פתיחת הנגן: ${t.title}, ${stuck ? trouble() : t.sub}`);
     if (mini.dataset.slug !== t.slug) {
       mini.dataset.slug = t.slug;
       for (const el of document.querySelectorAll("[data-now=cover]")) el.innerHTML = V.cover(shelf);
@@ -619,7 +655,7 @@
     if (e.origin !== TUBE || !frame || e.source !== frame.contentWindow) return;
     let message;
     try { message = JSON.parse(e.data); } catch { return; }
-    if (!answers) { answers = true; order("addEventListener", "onStateChange"); order("addEventListener", "onError"); }
+    if (!answers) { answers = true; order("addEventListener", "onStateChange"); order("addEventListener", "onError"); order("setPlaybackRate", P.state.speed); }
     const info = message.info;
     if (message.event === "onError") P.giveUp(P.position());
     else if (message.event === "onStateChange") P.videoNews({ code: info });
@@ -639,7 +675,7 @@
     if (answers) order("pauseVideo"); else dropFrame();
   });
 
-  let dragging = false;
+  let dragging = false, letGo = 0;
   const seekBar = $("fullSeek");
   function drawTime() {
     if (!P.current()) return;
@@ -657,14 +693,19 @@
     const row = page.querySelector(".row.now");
     if (row) row.style.setProperty("--done", part);
   }
-  seekBar.addEventListener("input", () => { dragging = true; $("fullTime").textContent = clock(seekBar.value); seekBar.style.setProperty("--done", seekBar.value / seekBar.max); seekBar.setAttribute("aria-valuetext", clock(seekBar.value)); });
+  seekBar.addEventListener("input", () => { clearTimeout(letGo); dragging = true; $("fullTime").textContent = clock(seekBar.value); seekBar.style.setProperty("--done", seekBar.value / seekBar.max); seekBar.setAttribute("aria-valuetext", clock(seekBar.value)); });
   seekBar.addEventListener("change", () => { dragging = false; P.seek(+seekBar.value); });
+  // "change" does not come when the finger returned to where it began, or when the phone took the touch away
+  for (const name of ["pointerup", "pointercancel", "touchend", "touchcancel", "blur"]) seekBar.addEventListener(name, () => {
+    clearTimeout(letGo);
+    letGo = setTimeout(() => { if (dragging) { dragging = false; drawTime(); } }, 200);
+  });
   function openFull() { if (!P.current()) return; layer(full); drawPlayer(); $("fullTitle").focus({ preventScroll: true }); }
 
   P.bus.addEventListener("change", drawPlayer);
-  P.bus.addEventListener("track", drawPlayer);
+  P.bus.addEventListener("track", () => { dragging = false; drawPlayer(); });
   P.bus.addEventListener("time", drawTime);
-  P.bus.addEventListener("video", () => { dropFrame(); openFull(); });
+  P.bus.addEventListener("video", () => { dropFrame(); if (P.state.autoplay || full.open) openFull(); });
   P.bus.addEventListener("resumed", () => toast(`ממשיכים מ־${clock(P.time())}`, '<button type="button" data-act="from-start">מההתחלה</button>'));
   P.bus.addEventListener("finished", () => {              // the last lesson: offer the next chapter or maamar
     const t = P.current(), next = unitAfter(t);
@@ -673,6 +714,7 @@
   P.bus.addEventListener("slept", () => toast("טיימר השינה עצר את ההשמעה"));
   P.bus.addEventListener("weak", () => toast("החיבור חלש. מנסים שוב."));
   P.bus.addEventListener("plain", () => toast("הקול הצלול לא זמין כרגע. ממשיכים בקול הרגיל."));
+  P.bus.addEventListener("skipped", () => toast("ההקלטה לא נטענה. ממשיכים להקלטה הבאה."));
   P.bus.addEventListener("failed", () => { if (!full.open) toast(trouble() + ".", '<button type="button" data-act="retry">לנסות שוב</button>'); });
   P.bus.addEventListener("listened", () => {
     const t = P.current();
@@ -760,23 +802,35 @@
     sheet(t.title, `<video class="video" controls autoplay playsinline src="${esc(P.playUrl(address, false))}"></video><p class="player-error" role="alert"></p>`);
     const video = openVideo(), same = () => P.current() === t && P.state.part === part;
     let seen = false;
+    video.defaultPlaybackRate = video.playbackRate = P.state.speed;
     video.addEventListener("loadedmetadata", () => { if (at && at < video.duration) video.currentTime = at; }, { once: true });
-    video.addEventListener("timeupdate", () => { if (!video.paused && same()) { seen = true; P.watched(video.currentTime); } });
+    video.addEventListener("timeupdate", () => { if (!video.paused && same()) { seen = true; P.watched(video.currentTime); } if (!video.paused && P.timeUp()) video.pause(); });
     video.addEventListener("error", () => { if (video.isConnected) $("sheet").querySelector(".player-error").textContent = "הווידאו לא נטען. אפשר לסגור ולהמשיך לשמוע."; });
     // The lesson goes on from where the video was closed
     $("sheet").addEventListener("close", () => { if (seen && same()) P.seek(P.time() - P.position() + video.currentTime); }, { once: true });
   }
   P.bus.addEventListener("change", () => { if (P.state.status === "playing") openVideo()?.pause(); });
-  $("sheet").addEventListener("close", () => { $("sheet").innerHTML = ""; });
+  $("sheet").addEventListener("close", () => { if (!$("sheet").open) $("sheet").innerHTML = ""; });
 
   /* ================= sharing ================= */
-  async function share(title, path) {
+  async function share(title, path, from = "") {            // from: "12:00" when the link opens in the middle of the lesson
     const base = location.protocol === "file:" || /github\.io$/.test(location.hostname) ? SITE + "/" : new URL("/", location.href).href;
-    const data = { title: `${title} | ${NAME}`, text: title, url: base + path };
+    const data = { title: `${title} | ${NAME}`, text: title + (from && ` (מ־${from})`), url: base + path };
     if (navigator.share) { try { await navigator.share(data); } catch { /* closed by the visitor */ } return; }
-    try { await navigator.clipboard.writeText(data.url); toast("הקישור הועתק"); } catch { sheet("הקישור לשיעור", `<p><input class="field" readonly dir="ltr" value="${esc(data.url)}"></p>`); $("sheet").querySelector("input").select(); }
+    try { await navigator.clipboard.writeText(data.url); toast(from ? `הקישור הועתק. ההשמעה תתחיל מ־${from}.` : "הקישור הועתק"); } catch {
+      const show = () => { sheet("הקישור לשיעור", `<p><input class="field" readonly dir="ltr" value="${esc(data.url)}"></p>`); $("sheet").querySelector("input").select(); };
+      if ($("sheet").open) $("sheet").addEventListener("close", show, { once: true }); else show();      // the sheet with the button is just closing
+    }
   }
-  const shareTrack = (t, at) => share(V.fullTitle(t), `s/${t.id}${at ? "?t=" + at : ""}`);
+  const shareTrack = t => share(V.fullTitle(t), `s/${t.id}`);
+  /* From the player: after the first half minute the visitor says from where. The minute belongs to the file that plays now, so its own id is sent. */
+  function shareNow() {
+    const t = P.current(), at = Math.floor(P.position()), from = clock(P.time()), id = t.parts[P.state.part][2];
+    if (P.time() <= 30) return shareTrack(t);
+    chosen = t;
+    sheet("שיתוף", `<p class="hint">מאיפה תתחיל ההשמעה למי שיפתח את הקישור?</p><ul class="options">
+      ${option("share-track", "share", "מההתחלה")}${option("share-here", "share", `מהמקום שבו אתם עכשיו, ${from}`, ` data-path="s/${esc(id)}?t=${at}" data-from="${from}"`)}</ul>`);
+  }
 
   /* ================= home: continue listening, this week ================= */
   /* The last lesson if it is not finished, or else the one after it, or else the last one left in the middle */
@@ -916,14 +970,14 @@
       toast("הרשימה נוקתה. המקום שבו עצרתם נשמר.", '<button type="button" data-act="undo-clear">ביטול</button>');
     },
     "undo-clear": () => { history40 = [...new Set([...list(KEYS.history), ...cleared])].slice(0, 40); P.save(KEYS.history, history40); if (route.name === "my") render({ y: scrollY }); },
-    speed: d => { P.speed(+d.value); closeLayer(); }, jump: d => { closeLayer(); if (+d.at !== P.state.index) P.play(P.state.queue, +d.at); else P.toggle(); },
+    speed: d => { P.speed(+d.value); order("setPlaybackRate", +d.value); closeLayer(); }, jump: d => { closeLayer(); if (+d.at !== P.state.index) P.play(P.state.queue, +d.at); else playSame(); },
     sleep: d => { P.sleep(+d.value); closeLayer(); toast(+d.value === 0 ? "הטיימר כבוי" : +d.value === -1 ? "ההשמעה תיעצר בסוף השיעור" : `ההשמעה תיעצר בעוד ${d.value} דקות`); },
     "from-start": () => P.seek(0),
     retry: () => P.toggle(), "clear-sound": () => { P.boost(!P.state.boost); toast(P.state.boost ? "קול צלול פועל: הדיבור מודגש ומוגבר" : "קול צלול כבוי"); },
     save: () => keep(P.current()), keep: () => { const t = chosen; closeLayer(); keep(t); },
     lesson: d => lessonSheet(trackOf(d)), "lesson-now": () => lessonSheet(P.current()), "lesson-id": async d => { const t = await trackById(d.id); if (t) lessonSheet(t); },
     details: () => detailsSheet(chosen), report: () => go(`feedback?${new URLSearchParams({ about: facts([chosen.title, chosen.sub]), id: chosen.id })}`),
-    "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": () => shareTrack(P.current(), Math.floor(P.time()) > 30 && P.current().parts.length === 1 ? Math.floor(P.time()) : 0),
+    "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": shareNow, "share-here": d => { const t = chosen; closeLayer(); share(V.fullTitle(t), d.path, d.from); },
     "share-unit": d => share(V.meta(BOOT, d.slug, loaded.get("books/" + d.slug), d.unit).title, `${d.slug}/${d.unit}`),
     gaps: () => { const on = route.query.get("all") !== "1", y = scrollY; history.replaceState(history.state, "", addressOf(route.slug + (on ? "?all=1" : ""))); route.query = new URLSearchParams(on ? "all=1" : ""); render({ y, focus: "[data-act=gaps]" }); },
     lang: d => { language = d.value; P.save(KEYS.lang, language); render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים` : "כל השפות יחד"); },
@@ -940,10 +994,11 @@
     }
     if (el.closest("#toast")) hideToast();
     if (d.act) return ACTS[d.act]?.(d, el);
-    if (d.playId) return start(el, () => (P.current()?.id === d.playId ? P.toggle() : playId(d.playId)));
+    if (d.playId) return start(el, () => (P.current()?.id === d.playId ? playSame() : playId(d.playId)));
     const slug = d.slug || d.playShelf, ready = loaded.get("books/" + slug);
     const play = b => {
-      if (d.playSet) playAt(slug, b, V.unitOf(b, d.unit), +d.playSet, +d.at, d.course);
+      if (d.playSet && el.matches(".fold > .disc") && inFold(d) && (P.state.status !== "ended" || P.hasNext())) P.toggle();
+      else if (d.playSet) playAt(slug, b, V.unitOf(b, d.unit), +d.playSet, +d.at, d.course);
       else if (d.playUnit) playUnit(slug, b, V.unitOf(b, d.playUnit));
       else if (d.playCourse) playCourse(slug, b, d.playCourse);
       else if (P.current()?.slug === slug) P.toggle();
@@ -979,8 +1034,11 @@
   /* ================= start ================= */
   (async () => {
     history.scrollRestoration = "manual";
+    if (history.state?.layer) await passOver(history.state.layer);      // reloaded with the player or a sheet open
     if (!history.state) history.replaceState({ n: 0 }, "");
     try { const to = await oldAddress(); if (to !== null) history.replaceState(history.state, "", addressOf(to)); } catch (error) { console.warn(error); }
+    const [, , slug, unit] = noted() || [];
+    if (slug && readAddress().path === `${slug}/${unit}`) await reopen().catch(() => {});      // its own page: drawn with the lesson's row open
     await open(history.state?.y ? history.state : undefined);
     document.documentElement.classList.add("ready");
     if ("serviceWorker" in navigator && PATHS) watchVersions();
