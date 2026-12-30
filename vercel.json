@@ -4,6 +4,9 @@
   "functions": {
     "api/page.js": {
       "includeFiles": "{index.html,data/boot.js,data/old.js,data/books/*.js,data/ids/*.js}"
+    },
+    "api/stream.js": {
+      "includeFiles": "data/drive.txt"
     }
   },
   "rewrites": [
@@ -87,15 +90,6 @@
       ]
     },
     {
-      "source": "/api/stream",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800"
-        }
-      ]
-    },
-    {
       "source": "/(.*)",
       "headers": [
         {
@@ -117,6 +111,15 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    },
+    {
+      "source": "/api/stream",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "sandbox; default-src 'none'"
         }
       ]
     }

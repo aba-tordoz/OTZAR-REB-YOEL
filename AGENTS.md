@@ -41,7 +41,7 @@
 
 | Path | Role |
 |---|---|
-| `index.html` | The page frame: header, tabs, side menu, player bar, full-screen player, sheets, icons (SVG symbols). `?v=` versions are written by the build. |
+| `index.html` | The page frame: header, tabs, side menu, player bar, full-screen player, sheets, icons (SVG symbols). The build writes the home page into it (between the `<!--page-->` marks) and the `?v=` versions. |
 | `styles.css` | All styling. Light and dark colours at the top. Sizes in rem: must survive 200% text. |
 | `js/early.js` | Runs before the first paint: theme, move from github.io to the live address. |
 | `js/text.js` | Spelling rules for search, shared by the build and the browser. |
@@ -50,15 +50,17 @@
 | `js/app.js` | `OtzarApp`: addresses, loading, old links, sheets, saved and heard lessons, forms. |
 | `js/search.js`, `js/about.js` | Loaded only when opened. The About page (`/about`) is hidden: `noindex` and linked from nowhere until the owner approves it. |
 | `config.js` | Google Form addresses and field ids, for the browser and `api/feedback.js`. |
-| `sw.js` | Offline worker: opened pages and lists stay available; recordings are never stored. |
+| `sw.js` | Offline worker: opened pages and lists stay available, also when the signal hardly works; recordings are never stored. Its `FILES` list (every file and its own version) is written by the build, so an update downloads only what changed. `js/app.js` (`renew`) moves an open page to the new version on the next move between pages, never while something plays. |
 | `data/boot.js` | About 10 KB: shelves, counts, home page, calendar. The only data loaded at the start. |
 | `data/books/<shelf>.js` | One shelf: contents, recordings, lessons, addresses. `data/more/<shelf>.js`: details and spare copies. |
 | `data/find.js`, `data/ids/<0-15>.js`, `data/old.js` | Search index; recording id → place; addresses of the old site. Loaded only when needed. |
+| `data/drive.txt` | The Google Drive files that `api/stream.js` may pass on. |
 | `api/page.js` | Every address that is not a file: the same page with its title, link preview and content for WhatsApp and search engines. |
 | `api/feedback.js` | Passes the site's own forms on to the owner's Google Forms. Stores nothing. |
 | `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources, clear sound). Only hosts in its allow-list. Every new audio host must be added there **and** to the host letters in `js/player.js` and `scripts/build_views.js`. |
 | `scripts/build_views.js` + `scripts/views/*.js` | Item store → site files. `shelves.js` the shelves; `tree.js` printed order; `edits.js` proven corrections; `order.js` calendar, parsha and topic order; `sets.js` recordings, tape sides, copies; `naming.js`, `compose.js` names on screen. |
 | `scripts/content/*.json` | Checked by hand: `edits/` (recordings moved, with the proof), `unit_names.json`, `volume_names.json`, `lesson_titles.json`, `same_recordings.json`, `start_here.json` (home page), `holidays.json`, `parsha_weeks.json`. |
+| `scripts/content/addresses.json` | Written by the build and **must be committed**: every folder address the site ever had, with one recording that was there. When a folder is renamed, its old address leads (301) to where that recording is now. |
 | `scripts/serve.js` | Local server with the same rules as Vercel: `node scripts/serve.js 8000`. |
 | `scripts/verify_site.py` | The checks (section 5). |
 | `build_site_data.py`, `harvest_all.py`, `scripts/curate.py`, `scripts/hebrew_names.py`, `scripts/melukat_toc.json`, `scripts/f_verified_lang_overrides.json`, `scripts/sync_r2_uploaded.py` | Collecting, normalising and filing the sources. `raw_cache/*.json` exists **on the owner's PC only** (section 5). |
@@ -129,7 +131,7 @@ Every track item uses a compact JSON schema (empty keys stripped):
 ```bash
 python build_site_data.py
 ```
-After a change to only `js/`, `styles.css`, `index.html` or `scripts/content/`, this is enough: `node scripts/build_views.js`. Both write the new `?v=` version, which is how returning visitors get new files.
+After a change to only `js/`, `styles.css`, `index.html` or `scripts/content/`, this is enough: `node scripts/build_views.js`. Both write the new `?v=` version of each changed file, which is how returning visitors get new files.
 
 ### Local preview
 ```bash

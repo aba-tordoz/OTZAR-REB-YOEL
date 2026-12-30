@@ -30,6 +30,16 @@ function toForm(data) {
   return { url: (send ? CONFIG.googleFormArchiveUrl : CONFIG.googleFormFeedbackUrl).replace(/\/viewform.*$/, "/formResponse"), fields };
 }
 
+/* Against flooding: a few messages from one address, and never the same one twice. The counts live in the memory of
+   this function, so they are a brake and not a wall. */
+const WINDOW = 6e5, MOST = 5, FASTEST = 3;
+const sent = new Map();                                     // address or text -> times
+const recent = key => (sent.get(key) || []).filter(t => Date.now() - t < WINDOW);
+function note(key) {
+  if (sent.size > 2000) for (const k of sent.keys()) if (!recent(k).length) sent.delete(k);
+  sent.set(key, [...recent(key), Date.now()]);
+}
+
 module.exports = async (req, res) => {
   if (req.method !== "POST") return answer(res, 405, { error: "POST only" });
   const host = req.headers["x-forwarded-host"] || req.headers.host;
@@ -42,12 +52,18 @@ module.exports = async (req, res) => {
   if (data.website) return answer(res, 200, { ok: true });   // a hidden field that only robots fill in
   const form = toForm(data);
   if (!form) return answer(res, 400, { error: "Empty message" });
+  const from = "from " + (String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket?.remoteAddress), same = "text " + form.fields;
+  if (recent(same).length) return answer(res, 200, { ok: true }); // sent twice by mistake: the first one arrived
+  if (!(data.seconds >= FASTEST) || recent(from).length >= MOST) return answer(res, 429, { error: "Too fast" });
+  note(from);
+  note(same);
   try {
     const reply = await fetch(form.url, { method: "POST", body: form.fields, redirect: "follow", signal: AbortSignal.timeout(9000) });
     if (!reply.ok) throw new Error("form answered " + reply.status);
     answer(res, 200, { ok: true });
   } catch (error) {
     console.warn("feedback", error.message);
+    sent.delete(same);
     answer(res, 502, { error: "Not delivered" });
   }
 };

@@ -81,6 +81,9 @@
     };
   }
 
+  /* A shared lesson stands alone, so its name starts with the book: "תניא, פרק י״ב · שיעור 1" */
+  const fullTitle = t => (t.title.includes(t.coverName) ? t.title : `${t.coverName}, ${t.title}`);
+
   /* ---- small pieces ---- */
   function cover(shelf, cls = "") {
     const long = shelf.name.length > 14 ? " long" : shelf.name.length > 8 ? " mid" : "";
@@ -294,13 +297,31 @@
   }
 
   /* What the page is called, for the browser tab, link previews and search engines */
-  function meta(boot, slug, book, id) {
-    const shelf = shelfOf(boot, slug), u = id && unitOf(book, id);
-    if (!u) return { title: `${shelf.name}${shelf.part ? ` (${shelf.part})` : ""}`, about: `${shelf.about}. ${count(shelf.lessons, "שיעור אחד", "שיעורים")} של ר׳ יואל כהן להאזנה.` };
-    const lessons = u.sets.reduce((n, s) => n + book.s[s][2].length, 0) || 1;
-    return { title: `${u.title || shelf.name}${u.title && u.title !== shelf.name ? `, ${shelf.name}` : ""}`, about: `${facts([shelf.name, u.volume, u.note])}. ${count(lessons, "שיעור אחד", "שיעורים")} של ר׳ יואל כהן להאזנה.` };
+  function meta(boot, slug, book, id, series) {
+    const shelf = shelfOf(boot, slug), u = id && unitOf(book, id), name = `${shelf.name}${shelf.part ? ` (${shelf.part})` : ""}`;
+    const songs = shelf.voices === "songs", words = songs ? ["ניגון אחד", "ניגונים"] : shelf.voices === "parts" ? ["הקלטה אחת", "חלקים"] : ["שיעור אחד", "שיעורים"];
+    const amount = (sets, whose) => {
+      const lessons = sets.flatMap(s => book.s[s][2]), spoken = [...new Set(sets.flatMap(s => book.s[s][1].split(",")))].join(",");
+      return `${count(lessons.length, ...words)}${whose} (${facts([length(sets.reduce((n, s) => n + seconds(book, s), 0)), langs(spoken)]) || "להאזנה"}).`;
+    };
+    if (series) {
+      const at = book.c.findIndex(c => c[0] === series), course = book.c[at];
+      if (!course) return { title: `סדרות שלמות, ${shelf.name}`, about: `${name}: ${count(book.c.length, "סדרה אחת", "סדרות")} של לימוד ברצף, שיעור אחר שיעור, עם ר׳ יואל כהן.` };
+      const [, title, , sets, units] = course;
+      return { title: `${title || `סדרה ${at + 1}`}, ${shelf.name}`, about: `${name}, ${book.u[units[0]][1]} עד ${book.u[units[units.length - 1]][1]}. ${amount(sets, " של ר׳ יואל כהן")}` };
+    }
+    if (!u) return { title: name, about: `${shelf.about}. ${count(shelf.lessons, ...words)}${songs ? "" : " של ר׳ יואל כהן"} להאזנה.` };
+    // The same name may appear in several years or volumes
+    const twin = book.u.some(x => x[1] === u.title && x[0] !== u.id), more = twin && (book.u.some(x => x[1] === u.title && x[8] !== u.vol) ? u.volume : u.note);
+    const title = `${u.title}${more ? (/^ת[א-ת]*״[א-ת]$/.test(more) ? " " : ", ") + more : ""}`;
+    const sets = u.sets.length ? u.sets : u.wide;
+    const topics = [...new Set(sets.flatMap(s => [book.s[s][3], ...book.s[s][2].map(l => book.l[l][0])]))].filter(t => t && t !== u.title).slice(0, 3).join(", ");
+    return { title: u.title && u.title !== shelf.name ? `${title}, ${shelf.name}` : shelf.name,
+      about: `${facts([u.note || topics ? "" : u.title, shelf.name, u.volume, u.note])}. ${amount(sets, songs ? "" : " של ר׳ יואל כהן")}${topics ? ` ${topics}.` : ""}` };
   }
+  /* Above the book, when the visitor asked for a page of it that is not there */
+  const MOVED = '<p class="moved" role="status">העמוד הועבר. זו הרשימה המעודכנת:</p>';
 
   return { LANG, esc, icon, num, length, clock, count, shelfOf, unitOf, readUnit, seconds, setName, lessonName, lessonTopic, track, cover, link, setHref, langs, facts, head,
-    home, library, shelfPage, coursePage, unitPage, orderSets, meta, fits };
+    home, library, shelfPage, coursePage, unitPage, orderSets, meta, fits, fullTitle, MOVED };
 });

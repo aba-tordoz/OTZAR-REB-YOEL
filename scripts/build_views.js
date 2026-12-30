@@ -5,7 +5,9 @@
      data/more/<slug>.js   source titles, source pages and spare copies (loaded only when needed)
      data/find.js          search index (loaded when the search page opens)
      data/ids/<n>.js       recording id -> shelf and lesson, for shared links and saved lessons
-     data/old.js           addresses of the previous version of the site
+     data/old.js           addresses of the previous version of the site, and addresses that moved since
+     data/drive.txt        Google Drive files that api/stream.js may pass on
+     index.html, sw.js     the home page itself, and the version of every file
    Run by build_site_data.py. Can also run alone:  node scripts/build_views.js */
 "use strict";
 const fs = require("fs");
@@ -19,6 +21,7 @@ const { buildClusters } = require("./views/sets.js");
 const { load: loadContent } = require("./views/content.js");
 const { homePage } = require("./views/home.js");
 const { normSearchText } = require("../js/text.js");
+const V = require("../js/views.js");
 
 const ROOT = path.join(__dirname, "..");
 const DATA = path.join(ROOT, "data");
@@ -62,13 +65,11 @@ function build() {
   const content = loadContent();
   const clusters = buildClusters(items, content.same);
   E.apply(items, clusters, E.load());
-  const hash = crypto.createHash("sha256");
   const sizes = {};
   const write = (file, text) => {
     const full = path.join(DATA, file);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, text);
-    hash.update(text);
     sizes[file] = Buffer.byteLength(text);
   };
   for (const dir of ["books", "more", "ids"]) fs.rmSync(path.join(DATA, dir), { recursive: true, force: true });
@@ -78,7 +79,6 @@ function build() {
   const books = new Map();
   const find = { u: [], l: [] };
   const old = { cat: {}, u: {} };
-  const pages = [""];
   const report = { units: 0, sets: 0, lessons: 0, empty: 0 };
   const distinct = new Map();                    // every recording once, however many copies it has
 
@@ -136,7 +136,6 @@ function build() {
         const wide = u.wide.map(s => putSet(s, index));
         book.u[index] = [u.id, u.title, u.note, u.number || "", sets, wide, u.extra ? 1 : 0, position, volIndex];
         list.push(index);
-        pages.push(`${shelf.slug}/${u.id}`);
 
         // old addresses named the folder, the section or the maamar of a recording
         const tracks = [...u.sets, ...u.wide].flatMap(s => s.items);
@@ -168,7 +167,6 @@ function build() {
     write(`books/${shelf.slug}.js`, `OTZAR.book(${js(shelf.slug)},${js(book)})`);
     write(`more/${shelf.slug}.js`, `OTZAR.more(${js(shelf.slug)},${js(more)})`);
     books.set(shelf.slug, book);
-    pages.push(shelf.slug);
     old.cat[`${shelf.cat || "ספרים"}|${shelf.rebbe || ""}|${shelf.raw || ""}`] ??= shelf.slug;
     old.u[shelf.slug] = Object.fromEntries([...oldNames].map(([name, [id]]) => [name, id]));
     shelves.push([shelf.slug, shelf.name, shelf.part, shelf.about, shelf.cover, REBBES.findIndex(r => r.raw === shelf.rebbe),
@@ -192,15 +190,19 @@ function build() {
   }
   idRows.forEach((rows, n) => write(`ids/${n}.js`, `OTZAR.ids(${n},${js(rows.sort().join("\n"))})`));
   write("find.js", `OTZAR.find(${js(find)})`);
+  const { dates, moved } = addresses(books, where);
+  old.moved = moved;
   write("old.js", `OTZAR.old(${js(old)})`);
+
+  write("drive.txt", [...new Set(items.filter(it => it.dr).map(it => address(it.au || it.vi ? { dr: it.dr } : it).slice(1).split("|")[0]))].sort().join("\n"));
 
   const boot = {
     shelves, rebbes: REBBES.map(r => [r.name, r.about]), groups: GROUPS,
     recordings: distinct.size, hours: Math.round([...distinct.values()].reduce((a, b) => a + b, 0) / 3600),
     ...homePage(books, content, shortId),
   };
-  const version = stamp(hash, boot, write);
-  sitemap(pages);
+  const version = stamp(boot);
+  sitemap(dates);
   console.log(`BUILT site files v=${version}: ${report.units} folders, ${report.sets} recordings, ${report.lessons} lessons; ${boot.recordings} different recordings, ${boot.hours} hours; `
     + `${report.empty} printed entries without a recording. boot ${kb(fs.statSync(path.join(DATA, "boot.js")).size)}, find ${kb(sizes["find.js"])}, old ${kb(sizes["old.js"])}, `
     + `books ${kb(sum(sizes, "books/"))}, more ${kb(sum(sizes, "more/"))}, ids ${kb(sum(sizes, "ids/"))}`);
@@ -236,36 +238,69 @@ function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found
   }));
 }
 
-/* Every file gets a version in its address, so a returning visitor never mixes old and new files. */
-function stamp(hash, data, write) {
-  for (const file of [...ASSETS.filter(f => !f.startsWith("data/")), "manifest.webmanifest"]) {
-    const full = path.join(ROOT, file);
-    if (fs.existsSync(full)) hash.update(fs.readFileSync(full));
+/* The address of a folder is made from its name, so a renamed folder gets a new address. The ledger remembers every
+   address the site ever had with one recording that was there: the old address leads to where that recording is now.
+   It also remembers when each page last changed, for the sitemap. */
+function addresses(books, where) {
+  const file = path.join(__dirname, "content", "addresses.json"), today = new Date().toISOString().slice(0, 10);
+  const ledger = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+  const dates = new Map([["", ""], ["library", ""]]), moved = {};
+  for (const [slug, book] of books) {
+    let latest = "";
+    for (const u of book.u) {
+      const sets = [...u[4], ...u[5]].map(s => book.s[s]), key = `${slug}/${u[0]}`;
+      const v = versionOf(js([u.slice(1, 4), book.v[u[8]][0], sets.map(s => [s[0], s[1], s.slice(3), s[2].map(l => book.l[l])])]));
+      if (ledger[key]?.[1] !== v) ledger[key] = [book.l[sets[0][2][0]][1][0][2], v, today];
+      if (book.u.length > 1) dates.set(key, ledger[key][2]);
+      if (ledger[key][2] > latest) latest = ledger[key][2];
+    }
+    dates.set(slug, latest);
+    if (latest > dates.get("")) dates.set("", latest).set("library", latest);
   }
-  const page = path.join(ROOT, "index.html");
-  hash.update(fs.readFileSync(page, "utf8").replace(/\?v=[\w-]+/g, ""));
-  hash.update(js(data));
-  const v = hash.digest("hex").slice(0, 10);
-  const boot = `window.OTZAR_BOOT=${js({ v, ...data })};`;
-  fs.writeFileSync(path.join(DATA, "boot.js"), boot);
-  let text = fs.readFileSync(page, "utf8");
-  for (const file of ASSETS) {
-    text = text.replace(new RegExp(`(["'])(${file.replace(/[.]/g, "\\.")})(?:\\?v=[\\w-]+)?\\1`, "g"), `$1$2?v=${v}$1`);
+  for (const [key, [id]] of Object.entries(ledger)) {
+    const [from, unit] = key.split("/");
+    if (books.get(from)?.u.some(u => u[0] === unit) || !where.has(id)) continue;
+    const [slug, lesson] = where.get(id), book = books.get(slug), holds = row => u => u[row].some(s => book.s[s][2].includes(lesson));
+    moved[key] = `${slug}/${(book.u.find(holds(4)) || book.u.find(holds(5)))[0]}`;
   }
-  fs.writeFileSync(page, text);
-  const sw = path.join(ROOT, "sw.js");
-  fs.writeFileSync(sw, fs.readFileSync(sw, "utf8").replace(/const BUILD_VERSION = "[^"]*"/, `const BUILD_VERSION = "${v}"`));
+  fs.writeFileSync(file, "{\n" + Object.keys(ledger).sort().map(k => `${js(k)}:${js(ledger[k])}`).join(",\n") + "\n}\n");
+  return { dates, moved };
+}
+
+/* Every file has a version of its own in its address, so a correction makes a returning phone download only what
+   changed. A data file also says its version inside: js/app.js notices when the site was updated under an open page. */
+const versionOf = text => crypto.createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex").slice(0, 8);
+
+function stamp(data) {
+  const read = file => fs.readFileSync(path.join(ROOT, file), "utf8"), save = (file, text) => fs.writeFileSync(path.join(ROOT, file), text);
+  const files = {};
+  for (const file of ASSETS) if (!file.startsWith("data/")) files[file] = versionOf(read(file));
+  for (const dir of ["data", "data/books", "data/ids", "data/more"]) {
+    for (const name of fs.readdirSync(path.join(ROOT, dir)).filter(n => n.endsWith(".js") && n !== "boot.js").sort()) {
+      const file = `${dir}/${name}`, text = read(file).replace(/^OTZAR\.v='\w+';/, "");
+      files[file] = versionOf(text);
+      save(file, `OTZAR.v='${files[file]}';${text}`);
+    }
+  }
+  V.setHref(route => "/" + route);
+  const page = read("index.html").replace(/\?v=[\w-]+/g, "").replace(/<!--page-->[^]*?<!--\/page-->/, () => `<!--page-->${V.home(data)}<!--/page-->`);
+  const v = versionOf(js([files, data]) + page + read("manifest.webmanifest"));
+  const boot = `window.OTZAR_BOOT=${js({ v, ...data, files })};`;
+  save("data/boot.js", boot);
+  files["data/boot.js"] = versionOf(boot);
+  save("index.html", page.replace(/(["'])([\w/]+\.(?:js|css))\1/g, (all, quote, file) => (files[file] ? `${quote}${file}?v=${files[file]}${quote}` : all)));
+  save("sw.js", read("sw.js").replace(/const FILES = \{[^}]*\}/, `const FILES = ${js(files)}`));
   return v;
 }
 
 const kb = n => `${Math.round((n || 0) / 1024)} KB`;
 const sum = (sizes, prefix) => Object.entries(sizes).filter(([f]) => f.startsWith(prefix)).reduce((n, [, s]) => n + s, 0);
 
-function sitemap(pages) {
-  const rows = pages.map(p => `  <url><loc>${SITE}/${p}</loc></url>\n`).join("");
+function sitemap(dates) {
+  const rows = [...dates].map(([p, date]) => `  <url><loc>${SITE}/${p}</loc><lastmod>${date}</lastmod></url>\n`).join("");
   fs.writeFileSync(path.join(ROOT, "sitemap.xml"),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows}</urlset>\n`);
 }
 
 if (require.main === module) build();
-module.exports = { build, HOSTS, ASSETS, idFile };
+module.exports = { build, stamp, HOSTS, ASSETS, idFile };
