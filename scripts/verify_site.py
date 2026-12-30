@@ -113,7 +113,7 @@ def data():
             if voices[s] in ("topics", "songs"):
                 shown = [b["l"][l][0] or f"{u[1]} {n if len(x[2]) > 1 else ''}" for x in sets for n, l in enumerate(x[2])]
             alike += [(s, u[1], x) for x in set(shown) if shown.count(x) > 1]
-        series = [c[1] for c in b["c"]]
+        series = [c[1] for c in b["c"] if len(c) < 7]
         alike += [(s, "series", x) for x in set(series) if series.count(x) > 1]
         everything = [v[0] for v in b["v"]] + [t for u in b["u"] for t in u[1:3]] + [t for x in b["s"] for t in (x[0], x[3], x[5])] + [l[0] for l in b["l"]] + series
         words += [(s, t) for t in everything if t and re.search(r"""["“”]|[א-ת]'| - |צד [אב]|קלטת \d|^קלטות|(^| )לקות( |$)|לגירסא|לעיונא|אדמוה|לשויו|פינחס|תשד״מ|\(מספר""", t)]
@@ -166,6 +166,27 @@ def data():
     check("recordings under three minutes stand last in their folder", not first, first[:5])
     check("and are called short pieces, not lessons", not named, named[:5])
     check("one file saved twice is one recording", not twice, twice[:5])
+    # a recording that is in a fuller one is no choice of its own: its links open the same lesson there, and an old series keeps its address
+    place = {row.split(" ")[0]: row.split(" ")[1:] for n in range(16) for row in read(f"data/ids/{n}.js", '"').split("\n")}
+    opens = lambda i: (lambda b, l, part: b["l"][l][1][part][1])(books[boot["shelves"][int(place[i][0])][0]], int(place[i][1]), int((place[i] + ["0"])[2]))
+    lengths = {i["id"]: i.get("d") for i in items}
+    folded = {i: (lengths[i], opens(i)) for i in ["r2_5a1248ef", "r2_a3b70c64", "r2_e62f2721", "r2_988be6db", "oz_10019", "oz_10018"]}
+    check("the link of a copy opens the same lesson in the fuller recording", all(abs(a - b) < 3 for a, b in folded.values()), folded)
+    old = [c for c in books["tanya"]["c"] if c[0] == "13yqpoi"]
+    check("a series that was a second copy keeps its address, and is listed once", old and old[0][6] and [c[3] for c in books["tanya"]["c"]].count(old[0][3]) == 2, [c[:2] for c in old])
+    ranges = [(s, x[0]) for s, b in books.items() for x in b["s"] if re.search(r"\d+ (?:פרקים|סימנים|מאמרים)|מ?פרק \S+ עד|סדרה (?:ב|מ)", x[0])]
+    check("on a chapter page a recording is not named by the chapters of its series", not ranges, ranges[:5])
+    scraps = [(s, u[1]) for s, b in books.items() if voices[s] in ("lessons", "parts") for u in b["u"] if u[4] and 0 < total(b, u[4][0]) < 600 and not any(b["l"][l][0] for l in b["s"][u[4][0]][2]) and max(total(b, x) for x in u[4]) >= 2 * total(b, u[4][0])]
+    check("a short piece is never first where there is a longer recording", not scraps, scraps[:5])
+    songs = books["nigunim"]
+    listed = [[songs["l"][l][0] for s in u[4] for l in songs["s"][s][2]] for u in songs["u"]]
+    named, others = [[x for x, u in zip(listed, songs["u"]) if u[6] == k] for k in (0, 1)]
+    check("the melodies that have a name come first, the numbered ones after them", [u[6] for u in songs["u"]] == sorted(u[6] for u in songs["u"]) and len(sum(named, [])) > 25 and not [x for x in sum(named, []) if re.search(r" (?:[א-ת]׳|י״[א-ת])$|מס׳", x)]
+          and sum(map(len, listed)) == len(songs["l"]) and not [x for x in sum(listed, []) if re.search("אשרנו|פרענק|כשאמיל|שמחה התוועדות", x)], named[:3])
+    remarks = [(s, u[1], l[0]) for s, b in books.items() for u in b["u"] for x in u[4] for l in [b["l"][i] for i in b["s"][x][2]] if re.search(r"^חלקי|^חסרה? |\(חלקי|\(חסר", l[0])]
+    check("what is missing in a recording is said in full words", not remarks, remarks[:5])
+    last = books["topics"]["v"][-1]
+    check("the topics end with the events, and a lesson on a parsha is not among them", last[0] == "הרצאות וכינוסים" and len(last[1]) == 3 and not any("נצבים" in l[0] for l in books["topics"]["l"]), last)
     counted = [x for slug in ("chazaros", "nigunim") for x in [u[1] for u in books[slug]["u"]] + [l[0] for l in books[slug]["l"]] if re.search(r"\d+ מתוך \d", x)]
     check("different evenings and melodies are not numbered as parts of one", not counted, counted[:3])
     short_names = [(slug, u[1]) for slug, b in books.items() for u in b["u"] if re.search(r"(?<![א-ת])ש״פ|נצו״י|אתדל|שמח״ת|ושמ״ע", u[1] + " " + u[2]) or (slug == "torah-or" and not re.search(" · דף [א-ת]{1,3}, [א-ד]$", u[1]))]
@@ -316,6 +337,17 @@ def plain_words(p):
     check("series are not called complete, and gaps are told", "שלמות" not in p.inner_text(".tabs2") and "דילוגים" in p.inner_text(".tabs2 + .hint") and re.search(r"\d+ פרקים, מפרק", p.inner_text("main")))
     text = unit("farbrengens", "כסלו (שנה לא ידועה)")
     check("recordings of an unknown date are not called one event", "אותו אירוע" not in text and "הקלטה 1" in text and "רביעית" not in text, text[:200])
+    evenings = p.evaluate("OtzarApp.go('farbrengens') || OtzarApp.book('farbrengens').then(b => b.f.map(([id]) => { const u = b.u.find(x => x[0] === id); return [u[1], b.s[u[4][0]][1], b.s[u[4][0]][2].flatMap(l => b.l[l][1].map(x => x[1])).reduce((x, y) => x + y, 0), u[4].length]; }))")
+    p.wait_for_timeout(250)
+    check("the farbrengens open with a few evenings to begin with, each with its reason: one in Hebrew, one short, one of י״ט כסלו", p.locator("[aria-labelledby=f0] .row .why").count() == len(evenings) == 4
+          and any(x[1] == "he" for x in evenings) and any(1200 < x[2] < 1800 for x in evenings) and any("י״ט כסלו" in x[0] for x in evenings) and all(x[3] == 1 for x in evenings), evenings)
+    text = unit("samech-vov", "החודש הזה וההמשך — מאמר שלא זוהה")
+    check("six hours are not called the shortest", "הקצרה ביותר" not in text and "מתחילים מהראשונה" in text and "״השמעה״" not in text, text[:300])
+    go(p, "chazaros/2nyh3f8", 250)
+    row = p.inner_text(".lessons .row-text").split("\n")
+    check("an evening whose end is missing keeps its name, and says so in the small line", row[0] == "פרשת בלק" and row[-1].endswith("הסוף חסר בהקלטה"), row)
+    go(p, "nigunim", 250)
+    check("the numbered melodies are closed groups, and the big button starts a melody with a name", p.locator(".contents details:not([open])").count() > 5 and p.evaluate("document.querySelector('main').innerText.indexOf('שלש תנועות') < 400"), p.inner_text("main")[:300])
     text = unit("moadim", "י״ט כסלו")
     check("the page of a day leads to its farbrengens", "עוד על י״ט כסלו" in text and p.locator(".elsewhere [data-go^='farbrengens/']").count() > 30, text[-200:])
     text = unit("moadim", "חנוכה")
@@ -358,7 +390,7 @@ def choosing(p):
     check("אגרת הקודש says what has no recording yet", "עדיין אין הקלטה של סימן ל ושל קונטרס אחרון" in text and text.count("קונטרס אחרון") == 1, text[-200:])
     go(p, "tanya/series", 250)
     check("the series page offers a few first, each with a reason, and all of them are there", 3 <= p.locator("[aria-labelledby=c0] .row").count() <= 4 and p.locator("[aria-labelledby=c0] .why").count() == p.locator("[aria-labelledby=c0] .row").count()
-          and p.evaluate("document.querySelectorAll('main .rows .row').length") == p.evaluate("OtzarApp.book('tanya').then(b => b.c.length)"), p.inner_text("main")[:400])
+          and p.evaluate("document.querySelectorAll('main .rows .row').length") == p.evaluate("OtzarApp.book('tanya').then(b => b.c.filter(c => !c[6]).length)"), p.inner_text("main")[:400])
     p.click("main .chips [data-value=he]")
     p.wait_for_timeout(200)
     check("in the chosen language, which is said once in a row", all(t.count("עברית") == 1 for t in p.locator("[aria-labelledby=c0] .row .row-text").all_inner_texts()), p.inner_text("[aria-labelledby=c0]"))
@@ -1377,6 +1409,13 @@ def look():
             p.wait_for_timeout(200)
             bad += [f"player: {x}" for x in p.evaluate(AUDIT)]
             check(f"{device}, {scheme}", not bad, bad[:6])
+    with site("phone") as (p, _):
+        go(p, "", 300)
+        check("the frame around a card reached by keyboard is not cut off", p.evaluate("Math.min(...[...document.querySelectorAll('.shelf')].map(s => s.querySelector('.card').getBoundingClientRect().top - s.getBoundingClientRect().top))") >= 5)
+        go(p, "tanya/1opulek", 250)
+        p.evaluate("document.documentElement.style.fontSize = '130%'; document.querySelectorAll('main details').forEach(d => { d.open = true; })")
+        broken = p.evaluate("""[...document.querySelectorAll('main small .nb')].filter(e => e.offsetHeight > 1.9 * parseFloat(getComputedStyle(e).fontSize)).map(e => e.innerText)""")
+        check("a line never breaks inside a short detail or after its dot", p.locator("main small .nb").count() > 10 and not broken, broken[:5])
     large_text()
 
 

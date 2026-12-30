@@ -11,5 +11,12 @@
     { "id": "pod_podcast_tanya_51", "title": "תניא, פרק ג", "note": "פרק שלם" },
     { "id": "vc_4740", "note": "הכנה ליום כיפור" },
     { "id": "pod_podcast_tanya_54", "title": "תניא, פרק א", "note": "הפרק הראשון" }
+  ],
+  "evenings_note": "The first evenings offered on the shelf of the farbrengens: id = one recording of the evening, why = a fact about it. Only evenings recorded from beginning to end (every part of the source is there), never a promise about the sound or the content.",
+  "evenings": [
+    { "id": "ha_13278", "why": "חג הגאולה של אדמו״ר הזקן, ראש השנה לחסידות" },
+    { "id": "ha_13526", "why": "קצרה, פחות מחצי שעה" },
+    { "id": "pod_podcast_fabrenguen_1", "why": "בעברית, לחג הגאולה של אדמו״ר מוהריי״צ" },
+    { "id": "r2_b627a162", "why": "על נושא אחד" }
   ]
 }

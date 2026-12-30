@@ -108,39 +108,51 @@ function buildClusters(items, same = []) {
     members.get(to).push(...members.get(from));
     members.delete(from);
   };
-  return { of: it => (parent.has(it.id) ? find(it.id) : it.id), members, join, twins: new Set() };
+  const first = new Map(items.map(it => [it.id, find(it.id)]));
+  /* first: the copies the sources know of. join adds those of joinSameFiles, and twins says which lesson each of them is. series: how many recordings a set has in the whole book. */
+  return { of: it => (parent.has(it.id) ? find(it.id) : it.id), first: it => first.get(it.id) || it.id, members, join, twins: new Map(), series: new Map() };
 }
 
-/* Two recordings of one folder that are proven to be one file, saved twice: equal to the second, lesson by lesson and side
-   by side, and nothing known about them disagrees. One lesson must also have the same source title. Several lessons must
-   not all be of one length: many tapes were copied in pieces of a fixed length, so 2826 + 2826 seconds proves nothing. */
+/* Two recordings of one folder that are proven to be one, saved twice: every lesson of the shorter one is in the fuller one,
+   equal to the second, side by side, and nothing known about them disagrees. Equal lengths are a proof only for two or more
+   lessons that stand one after the other in the fuller one too, and that are not all of one length: many tapes were copied in
+   pieces of a fixed length, so 2826 + 2826 seconds proves nothing. Otherwise the source titles must be the same as well, and one
+   lesson out of a fuller recording also needs a note that calls it a copy ("copies" in scripts/content/edits).
+   With such a note a second more or less is only the rounding of another source. */
 const FACTS = ["l", "sy", "loc"];
 const told = v => (Array.isArray(v) ? [...v].sort().join() : v || "");
 const agree = (a, b) => FACTS.every(k => !told(a[k]) || !told(b[k]) || told(a[k]) === told(b[k]));
 const source = it => (it.ot || it.t).toLowerCase().replace(/\s*(?:\(\d{1,2}\)|- copy)\s*$/, "").replace(/\s+/g, "");
+const tail = it => source(it).replace(/^.*—/, "").replace(/(?<!\d)0+(?=\d)/g, "").replace(/[^a-z0-9א-ת]/g, "");      // without the name of its source folder; "009-10" is "9-10"
+const variety = list => new Set(list).size;
 function sameFile(a, b) {
-  if (a.lessons.length !== b.lessons.length) return null;
-  const pairs = [];
-  for (const [i, x] of a.lessons.entries()) {
-    const y = b.lessons[i];
-    if (x.parts.length !== y.parts.length) return null;
-    x.parts.forEach((p, k) => pairs.push([p.it, y.parts[k].it]));
+  const x = a.lessons.flatMap(l => l.parts.map(p => p.it)), y = b.lessons.flatMap(l => l.parts.map(p => p.it));
+  const equal = (p, q, off = 0) => p.d && Math.abs(p.d - q.d) <= off && agree(p, q);
+  if (x.length > y.length || !x.every(p => y.some(q => equal(p, q, 1)))) return null;
+  const pairs = list => (list.every(Boolean) && variety(list) === x.length ? x.map((p, i) => [p, list[i]]) : null);
+  const several = a.lessons.length > 1 && variety(a.lessons.map(l => l.d)) > 1, copies = x.every(p => p.copies) || y.every(q => q.copies);
+  if (!several && !copies) return a.lessons.length === 1 && b.lessons.length === 1 && x.length === y.length && x.every((p, i) => equal(p, y[i]) && source(p) === source(y[i])) ? pairs(y) : null;
+  if (several) {
+    const shape = s => s.lessons.map(l => l.parts.length), starts = b.lessons.map((_, i) => shape(b).slice(0, i).reduce((n, k) => n + k, 0));
+    const whole = i => shape(b).slice(starts.indexOf(i), starts.indexOf(i) + a.lessons.length).join() === shape(a).join();      // the same lessons, and not only the same files
+    const runs = y.map((_, i) => i).filter(i => x.every((p, k) => y[i + k] && equal(p, y[i + k])) && (whole(i) || variety(x.map(p => p.d)) > 3));
+    if (runs.length === 1) return pairs(x.map((_, k) => y[runs[0] + k]));
   }
-  if (!pairs.every(([x, y]) => x.d && x.d === y.d && agree(x, y))) return null;
-  const proven = a.lessons.length > 1 ? new Set(a.lessons.map(l => l.d)).size > 1 : pairs.every(([x, y]) => source(x) === source(y));
-  return proven ? pairs : null;
+  const alone = p => { const like = y.filter(q => equal(p, q)); return like.length === 1 ? like[0] : null; };
+  return pairs(x.map(p => y.find(q => equal(p, q, copies ? 1 : 0) && tail(p) === tail(q)))) || (several && copies ? pairs(x.map(alone)) : null);
 }
 /* The second file stays as a spare copy, and what is known about one of them is known about the other. */
 function joinSameFiles(vols, clusters) {
   let joined = 0;
+  for (const it of new Set(vols.flatMap(v => v.units.flatMap(u => u.tracks)))) clusters.series.set(setKey(it), (clusters.series.get(setKey(it)) || 0) + 1);
   for (const vol of vols) for (const u of vol.units) {
     const sets = unitSets([...new Set([...u.tracks, ...u.range])], clusters);
-    sets.forEach((a, i) => sets.slice(i + 1).forEach(b => {
-      const pairs = sameFile(a, b);
+    sets.forEach((b, i) => sets.slice(i + 1).forEach(a => {      // the fuller one comes first
+      const pairs = sameFile(a, b) || sameFile(b, a);
       if (!pairs) return;
       if (pairs.some(([x, y]) => clusters.of(x) !== clusters.of(y))) joined++;
-      for (const s of [a, b]) clusters.twins.add(s.items[0]);
       for (const [x, y] of pairs) {
+        for (const [p, q] of [[x, y], [y, x]]) clusters.twins.set(p, [...clusters.twins.get(p) || [], q]);
         clusters.join(x, y);
         for (const k of FACTS) if (told(x[k])) y[k] = x[k]; else if (told(y[k])) x[k] = y[k];
       }
@@ -154,16 +166,24 @@ function unitSets(tracks, clusters) {
   const byKey = new Map();
   for (const it of tracks) { const k = setKey(it); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(it); }
   let sets = [...byKey].map(([key, list]) => {
-    const lessons = toLessons(list, clusters.of);
-    return { key, items: list, lessons, clusters: new Set(list.map(clusters.of)), d: lessons.reduce((n, l) => n + l.d, 0), absorbed: [] };
+    const lessons = toLessons(list, clusters.first);
+    return { key, items: list, lessons, clusters: new Set(list.map(clusters.first)), d: lessons.reduce((n, l) => n + l.d, 0), absorbed: [] };
   });
   sets.sort((a, b) => b.clusters.size - a.clusters.size || direct(b) - direct(a) || known(b) - known(a) || (a.key < b.key ? -1 : 1));
+  const played = s => s.lessons.flatMap(l => l.parts.map(p => p.it));      // the other items are second copies of these
+  const twin = (i, k) => clusters.twins.get(i)?.some(t => k.items.includes(t));
+  const holds = (k, s) => played(s).every(i => k.clusters.has(clusters.first(i)) || twin(i, k));
+  const more = (k, s) => played(k).length - played(s).length || (clusters.series.get(k.key) || 0) - (clusters.series.get(s.key) || 0);
+  sets.forEach((s, i) => {                                 // of two that are one recording, the one that plays more goes first, or that belongs to the longer series
+    const j = sets.findIndex((k, n) => n > i && s.items.some(x => twin(x, k)) && more(k, s) > 0 && holds(k, s));
+    if (j > 0) [sets[i], sets[j]] = [sets[j], s];
+  });
   const kept = [];
   for (const s of sets) {
-    const host = kept.find(k => [...s.clusters].every(c => k.clusters.has(c)));
+    const host = kept.find(k => holds(k, s));
     if (!host) { kept.push(s); continue; }
     host.absorbed.push(s);
-    if (clusters.twins.has(s.items[0]) && host.clusters.size === s.clusters.size) (host.also ??= []).push(s.key);      // stands for it in its series too
+    if (s.items.some(i => twin(i, host))) (host.also ??= []).push(s.key);      // stands for it in its series too
   }
   return kept;
 }

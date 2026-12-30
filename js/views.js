@@ -48,11 +48,13 @@
   const seconds = (book, set) => book.s[set][2].reduce((n, l) => n + book.l[l][1].reduce((k, p) => k + p[1], 0), 0);
   const partial = (book, set) => book.s[set][2].some(l => book.l[l][1].some(p => !p[1]));
   const time = (book, set) => length(seconds(book, set), partial(book, set));
-  /* A recording under three minutes is a scrap: never recommended, never what "השמעה" starts, and listed last.
-     The rule for a build that has other data at hand is isScrap(length, whether all of it is known). */
-  const isScrap = (d, partial) => d > 0 && d < 180 && !partial;
-  const scrap = (book, set) => isScrap(seconds(book, set), partial(book, set));
-  const wholeOnes = (book, sets) => { const list = sets.filter(s => !scrap(book, s)); return list.length ? list : sets; };
+  /* A recording is a scrap when it is under three minutes, or under ten beside one twice as long, or under a quarter of an hour beside one
+     five times as long: never recommended, never what "השמעה" starts, and listed last. A lesson with a subject of its own is measured by itself.
+     The rule for a build that has other data at hand is isScrap(length, whether part of it is unknown, the longest of the folder). */
+  const isScrap = (d, partial, longest = 0) => d > 0 && !partial && d < (longest >= 5 * d ? 900 : longest >= 2 * d ? 600 : 180);
+  const scrap = (book, sets, set) => isScrap(seconds(book, set), partial(book, set), book.s[set][2].some(l => subject(book.l[l][0])) ? 0 : Math.max(...sets.map(s => seconds(book, s))));
+  const scrapOf = (book, u, set) => scrap(book, u.sets.includes(set) ? u.sets : u.wide, set);
+  const wholeOnes = (book, sets) => { const list = sets.filter(s => !scrap(book, sets, s)); return list.length ? list : sets; };
   /* The languages of these recordings, "yi,he" */
   const spokenIn = (book, sets) => Object.keys(LANG).filter(l => sets.some(s => book.s[s][1].split(",").includes(l))).join(",");
 
@@ -70,12 +72,15 @@
     : unit.volume.includes(shelf.name) ? [unit.volume] : [shelf.name, unit.volume]);
 
   const partWord = { lessons: "שיעור", parts: "חלק", topics: "שיעור", songs: "ניגון" };
+  /* Said of the recording and not of what is learned in it: never the name of a lesson, only a remark in its small line */
+  const REMARK = /^(?:הקלטה(?: חלקית| נוספת)+|(?:הסוף|ההתחלה) חסרה? בהקלטה)$/;
+  const subject = topic => (topic && !REMARK.test(topic) ? topic : "");
   /* Name of a lesson inside its folder: "שיעור 2" , or what it is about */
   function lessonName(shelf, book, unit, set, at) {
     const [, , lessons, topic] = book.s[set];
-    const own = book.l[lessons[at]][0];
+    const own = subject(book.l[lessons[at]][0]);
     if (shelf.voices === "songs") return own || unit.title;
-    if (lessons.length > 1 && shelf.voices === "lessons" && scrap(book, set)) return `קטע ${at + 1}`;
+    if (lessons.length > 1 && shelf.voices === "lessons" && scrapOf(book, unit, set)) return `קטע ${at + 1}`;
     if (shelf.voices === "topics" && (own || lessons.length === 1)) return own || topic || unit.title;
     if (lessons.length === 1) return own || unit.title;
     return `${partWord[shelf.voices] || "שיעור"} ${at + 1}`;
@@ -143,6 +148,11 @@
   const setHref = fn => { href = fn; };
   const langs = list => list.split(",").filter(Boolean).map(l => LANG[l]).join(" ו");
   const facts = list => list.filter(Boolean).join(" · ");
+  /* The same as HTML: a line does not break inside a short fact ("2 שיעורים") while there is room for it, and a dot stands with the fact after it. rich: the list is HTML already */
+  const line = (list, rich) => list.filter(Boolean).map((x, i) => {
+    const text = rich ? x : esc(x), at = text.indexOf(" "), whole = at < 0 || x.length <= 18 || x[0] === "<", dot = i ? "· " : "";
+    return whole ? `<span class="nb">${dot}${text}</span>` : `<span class="nb">${dot}${text.slice(0, at)}</span>${text.slice(at)}`;
+  }).join(" ");
 
   function head(title, sub, back) {
     return `<header class="page-head">${back ? link(back[0], "back", `${icon("back")}<span>${esc(back[1])}</span>`) : ""}
@@ -168,7 +178,7 @@
       <section aria-labelledby="hStart"><h2 id="hStart">להתחיל מכאן</h2>
         <p class="hint">שיעורים בודדים על נושא אחד. לוחצים ושומעים.</p>
         <ul class="rows">${start.map(([slug, unit, id, title, note, min, l]) => `<li class="row"><button type="button" class="row-main" data-play-id="${esc(id)}" data-slug="${esc(slug)}" data-unit="${esc(unit)}">
-          <span class="row-text"><b>${esc(title)}</b><small>${esc(facts([note, langs(l), length(min * 60)]))}</small></span><span class="disc">${icon("play")}</span></button></li>`).join("")}</ul></section>
+          <span class="row-text"><b>${esc(title)}</b><small>${line([note, langs(l), length(min * 60)])}</small></span><span class="disc">${icon("play")}</span></button></li>`).join("")}</ul></section>
       <section aria-labelledby="hBooks"><div class="h-line"><h2 id="hBooks">ספרים</h2>${link("library", "more-link", "כל הספרייה")}</div>
         <div class="shelf">${books.map(bookCard).join("")}</div></section>
       <section aria-labelledby="hMore"><h2 id="hMore">ר׳ יואל מתוועד</h2>
@@ -194,9 +204,14 @@
         ${link(slug + "/series", "tab2" + (opts.courses ? " on" : ""), "סדרות", opts.courses ? ' aria-current="true"' : "")}</div>` : "";
     return `<header class="shelf-head">${link("library", "back", `${icon("back")}<span>ספרייה</span>`)}
         <div class="shelf-id">${cover(shelf, "md")}<div><h1 tabindex="-1">${esc(shelf.name)}</h1>${shelf.part ? `<p class="meta">${esc(shelf.part)}</p>` : ""}
-        <p class="meta">${esc(facts([size(shelf), length(shelf.hours * 3600), one(book) ? langs(spokenIn(book, every(book))) : ""]))}</p></div></div>
+        <p class="meta">${line([size(shelf), length(shelf.hours * 3600), one(book) ? langs(spokenIn(book, every(book))) : ""])}</p></div></div>
         <p class="lead">${esc(book.a || shelf.about)}</p>${firstMaamar(shelf, book)}${noLessons(shelf, book, every(book), opts.lang)}</header>
-      ${opts.week || ""}${tabs}${opts.courses ? courses(shelf, book, opts.lang) : contents(shelf, book, opts)}`;
+      ${opts.week || ""}${book.f ? firstEvenings(shelf, book, opts.lang) : ""}${tabs}${opts.courses ? courses(shelf, book, opts.lang) : contents(shelf, book, opts)}`;
+  }
+  /* Evenings to begin with, each with the fact it was chosen for: scripts/content/start_here.json */
+  function firstEvenings(shelf, book, lang) {
+    const list = book.f.map(([id, why]) => ({ u: unitOf(book, id), why })).sort((a, b) => fits(book.s[b.u.sets[0]][1], lang) - fits(book.s[a.u.sets[0]][1], lang));
+    return `<section aria-labelledby="f0"><h2 id="f0">לא יודעים במה להתחיל?</h2><ul class="rows">${list.map(({ u, why }) => unitRow(shelf, book, u, why)).join("")}</ul></section>`;
   }
   const every = book => book.s.map((_, s) => s);
   const one = book => book.s.every(s => s[1] && s[1] === book.s[0][1]);      // one language on the whole shelf: said once, at the top
@@ -241,7 +256,7 @@
       if (!list.length && !opts.all) return "";
       const missing = (book.e.find(e => e[0] === v) || [0, []])[1];
       const rows = list.map(i => ({ p: book.u[i][7], html: unitRow(shelf, book, readUnit(book, i)) }));
-      if (opts.all) for (const [p, title, note, number] of missing) rows.push({ p, html: `<li class="row none"><span class="row-main">${number ? `<span class="n">${esc(number)}</span>` : ""}<span class="row-text"><b>${esc(title)}</b><small>${esc(facts([note, "עדיין אין הקלטה"]))}</small></span></span></li>` });
+      if (opts.all) for (const [p, title, note, number] of missing) rows.push({ p, html: `<li class="row none"><span class="row-main">${number ? `<span class="n">${esc(number)}</span>` : ""}<span class="row-text"><b>${esc(title)}</b><small>${line([note, "עדיין אין הקלטה"])}</small></span></span></li>` });
       rows.sort((a, b) => a.p - b.p);
       const body = chapters ? chapterGrid(shelf, book, list) : `<ul class="rows">${rows.map(r => r.html).join("")}</ul>`;
       if (!name || book.v.length === 1) return body;
@@ -257,7 +272,7 @@
     return `<div class="contents">${many && ORDER[shelf.slug] ? `<h2>${ORDER[shelf.slug]}</h2>` : ""}${blocks}</div>${toggle}`;
   }
 
-  function unitRow(shelf, book, u) {
+  function unitRow(shelf, book, u, why = "") {
     const sets = wholeOnes(book, u.sets.length ? u.sets : u.wide), lessons = u.sets.reduce((n, s) => n + book.s[s][2].length, 0);
     const main = sets[0], takes = sets.length;
     const single = takes === 1 && book.s[main][2].length === 1;
@@ -266,7 +281,7 @@
       : shelf.voices === "topics" ? [note, pieces(shelf, lessons)]
       : takes > 1 ? [note, count(takes, "", "הקלטות")] : [note, pieces(shelf, book.s[main][2].length), time(book, main)];
     if (!one(book)) info.push(langs(spokenIn(book, [...sets, ...u.wide])));
-    const text = `${u.number ? `<span class="n">${esc(u.number)}</span>` : ""}<span class="row-text"><b>${esc(u.title || "שיעורים נוספים")}</b><small>${esc(facts(info))}</small></span>`;
+    const text = `${u.number ? `<span class="n">${esc(u.number)}</span>` : ""}<span class="row-text">${why ? `<small class="why">${esc(why)}</small>` : ""}<b>${esc(u.title || "שיעורים נוספים")}</b><small>${line(info)}</small></span>`;
     return `<li class="row">${link(`${shelf.slug}/${u.id}`, "row-main", text)}
       <button type="button" class="disc" data-play-unit="${u.id}" data-slug="${shelf.slug}" aria-label="השמעה: ${esc(u.title)}">${icon("play")}</button></li>`;
   }
@@ -291,13 +306,14 @@
     const own = [...new Set(sets.flatMap(s => book.s[s][2]))], parts = own.flatMap(l => book.l[l][1]);
     return [own.length, length(parts.reduce((n, p) => n + p[1], 0), parts.some(p => !p[1]))];
   }
+  const seriesOf = book => book.c.filter(c => !c[6]);      // [6]: another address of a series that is in the list already
   function courses(shelf, book, lang) {
-    const gaps = book.c.some(c => !/כל הספר$/.test(c[5] || c[1]) || /כמעט/.test(c[5] || c[1]));
-    const all = book.c.map((c, i) => ({ c, name: c[1] || `סדרה ${i + 1}` })).sort((a, b) => fits(b.c[2], lang) - fits(a.c[2], lang));
+    const gaps = seriesOf(book).some(c => !/כל הספר$/.test(c[5] || c[1]) || /כמעט/.test(c[5] || c[1]));
+    const all = seriesOf(book).map((c, i) => ({ c, name: c[1] || `סדרה ${i + 1}` })).sort((a, b) => fits(b.c[2], lang) - fits(a.c[2], lang));
     const row = ({ c: [id, , langList, sets, , range], name }, why = "") => {
       const [lessons, total] = amountOf(book, sets), spoken = langs(langList);
       return `<li class="row">${link(`${shelf.slug}/series/${id}`, "row-main", `<span class="row-text">${why ? `<small class="why">${esc(why)}</small>` : ""}<b>${esc(name)}</b>
-        <small>${esc(facts([name.includes(spoken) ? "" : spoken, range, count(lessons, "שיעור אחד", "שיעורים"), total]))}</small></span>`)}
+        <small>${line([name.includes(spoken) ? "" : spoken, range, count(lessons, "שיעור אחד", "שיעורים"), total])}</small></span>`)}
         <button type="button" class="disc" data-play-course="${id}" data-slug="${shelf.slug}" aria-label="השמעת הסדרה: ${esc(name)}">${icon("play")}</button></li>`;
     };
     const first = all.length > 6 ? firstCourses(shelf, book, all, lang) : [], rest = all.filter(x => !first.some(([y]) => y === x));
@@ -332,42 +348,44 @@
     const [, title, langList, sets, units, range] = book.c[at];
     const [lessons, total] = amountOf(book, sets), name = title || `סדרה ${at + 1}`;
     return `<header class="unit-head">${link(slug + "/series", "back", `${icon("back")}<span>${esc(shelf.name)}, סדרות</span>`)}
-        <div class="shelf-id">${cover(shelf, "md")}<div><h1 tabindex="-1">${esc(name)}</h1><p class="lead">${esc(facts([shelf.name, langs(langList), range, count(lessons, "שיעור אחד", "שיעורים"), total]))}</p></div></div>
+        <div class="shelf-id">${cover(shelf, "md")}<div><h1 tabindex="-1">${esc(name)}</h1><p class="lead">${line([shelf.name, langs(langList), range, count(lessons, "שיעור אחד", "שיעורים"), total])}</p></div></div>
         <div class="actions"><button type="button" class="play-big" data-play-course="${id}" data-slug="${slug}">${icon("play")}<span>השמעת הסדרה</span></button></div></header>
       ${sets.map((s, k) => { const u = readUnit(book, units[k]), names = book.u.filter(x => x[4].includes(s) || x[5].includes(s)).map(x => x[1]);
         return `<section class="take"><h2>${esc(names.length > 3 ? `${names[0]} עד ${names[names.length - 1]}` : names.join(" · "))}</h2>${lessonRows(shelf, book, u, s, id)}</section>`; }).join("")}`;
   }
 
   /* ---- one chapter, maamar or farbrengen ---- */
-  function lessonRows(shelf, book, u, set, course = "", more = []) {
-    return `<ol class="rows lessons">${book.s[set][2].map((l, at) => {
+  const lessonRows = (...of) => `<ol class="rows lessons">${rowsOf(...of)}</ol>`;
+  function rowsOf(shelf, book, u, set, course = "", more = [], before = 0) {
+    return book.s[set][2].map((l, at) => {
       const parts = book.l[l][1], id = parts[0][2], topic = lessonTopic(shelf, book, u, set, at), d = length(parts.reduce((n, p) => n + p[1], 0), parts.some(p => !p[1]));
       const video = /^[ycp]/.test(parts[0][0]) || parts[0][3];
       return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-set="${set}" data-at="${at}" data-slug="${shelf.slug}" data-unit="${u.id}"${course ? ` data-course="${course}"` : ""}>
-        <span class="n"><i>${at + 1}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span>
-        <span class="row-text"><b>${esc(lessonName(shelf, book, u, set, at))}</b><small>${facts([d ? `<span class="time">${esc(d)}</span>` : "", video ? "וידאו" : "", ...more.map(esc), esc(topic)])}</small></span>${sign}</button>
+        <span class="n"><i>${before + at + 1}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span>
+        <span class="row-text"><b>${esc(lessonName(shelf, book, u, set, at))}</b><small>${line([d ? `<span class="time">${esc(d)}</span>` : "", video ? "וידאו" : "", ...more.map(esc), esc(topic)], true)}</small></span>${sign}</button>
         <button type="button" class="dots" data-act="lesson" data-slug="${shelf.slug}" data-unit="${u.id}" data-set="${set}" data-at="${at}" aria-label="אפשרויות: ${esc(lessonName(shelf, book, u, set, at))}">${icon("dots")}</button></li>`;
-    }).join("")}</ol>`;
+    }).join("");
   }
 
   /* The recordings offered first: at most three, each with the reason it was chosen. The big button plays the first. */
   function picks(shelf, book, order) {
     const all = order.map(s => ({ s, d: seconds(book, s), langs: book.s[s][1].split(",").filter(Boolean), course: book.c.find(c => c[3].includes(s)) }));
     const known = all.filter(x => x.d && !partial(book, x.s)), first = all[0], both = twoLanguages(book, order), chosen = [[first, series(first.course)]];
-    // "the longest" and "the shortest" are said only when the lengths are known. A clip of a minute is not offered.
+    // "the longest" and "the shortest" are said only when the lengths are known, and "the shortest" only when that saves real time
     const longest = known.find(x => all.every(y => y === x || y.d < x.d - 60)), least = known.length === all.length ? Math.min(...known.map(x => x.d)) : 0;
     const shortest = known.filter(x => x.d >= 300).reduce((x, y) => (y.d < x.d ? y : x), first), brief = shortest.d === least ? "הקצרה ביותר" : "קצרה יותר";
+    const brisk = x => x.d <= 90 * 60 && x.d <= Math.max(...all.map(y => y.d)) * 0.9 && !/המלאה/.test(book.s[x.s][0]);
     const add = (x, why) => { if (x && chosen.length < 3 && !chosen.some(([y]) => y === x)) chosen.push([x, why]); };
     if (!chosen[0][1]) {
       const minutes = book.s[first.s][2].map(l => Math.ceil(book.l[l][1].reduce((n, p) => n + p[1], 0) / 60)), most = Math.max(...minutes);
-      chosen[0][1] = first === longest && first.d > least ? (shelf.voices === "lessons" && minutes.length > 1 ? "הארוכה והמפורטת ביותר" : "הארוכה ביותר") : first.d === least && first !== longest ? "הקצרה ביותר"
+      chosen[0][1] = first === longest && first.d > least ? (shelf.voices === "lessons" && minutes.length > 1 && !/לימוד מהיר/.test(book.s[first.s][0]) ? "הארוכה והמפורטת ביותר" : "הארוכה ביותר") : first.d === least && brisk(first) ? "הקצרה ביותר"
         : minutes.length > 4 && Math.min(...minutes) && most <= 20 ? `בשיעורים קצרים, עד ${most} דק׳ כל אחד` : "";
     }
     if (both && first.langs.length) {
       const other = first.langs.includes("he") ? "yi" : "he";
       add(all.find(x => x.langs.includes(other) && !x.langs.some(l => first.langs.includes(l))), `ב${LANG[other]}`);
     }
-    if (shortest.d < first.d && !partial(book, shortest.s)) add(shortest, brief);
+    if (shortest.d <= first.d * 0.9 && brisk(shortest) && !partial(book, shortest.s)) add(shortest, brief);
     add(longest, "הארוכה ביותר");
     for (const x of all) if (x.course) add(x, series(x.course));
     for (const x of all) if (all.length <= 3) add(x, "");
@@ -382,11 +400,8 @@
     const spoken = langs(book.s[best[0]][1]);
     return `<p class="hint">רוצים רק לטעום? <button type="button" class="link" data-play-set="${best[0]}" data-at="0" data-slug="${shelf.slug}" data-unit="${u.id}">השמעה של שיעור אחד${spoken ? ` ב${spoken}` : ""}, ${length(best[1])}</button></p>`;
   }
-  function series(course) {
-    if (!course) return "";
-    const range = course[5];                                // empty when the name of the series says it already
-    return "חלק מסדרה" + (!range ? "" : /כל הספר$/.test(range) ? ` על ${range}` : `: ${range}`);
-  }
+  /* Which chapters a series covers is told on its own page: here it does not help to choose */
+  const series = course => (!course ? "" : /כל הספר$/.test(course[5] || course[1]) ? `חלק מסדרה על ${/כמעט/.test(course[5] || course[1]) ? "כמעט " : ""}כל הספר` : "חלק מסדרה");
   const twoLanguages = (book, sets) => ["yi", "he"].every(l => sets.some(s => book.s[s][1].split(",").includes(l)));
   const askLanguage = (book, sets, lang) => (twoLanguages(book, sets) ? `<div class="ask-lang"><span>יש כאן שיעורים באידיש ובעברית:</span>${chips("lang", lang || "", LANGS)}</div>` : "");
 
@@ -397,7 +412,7 @@
     const [back, backName, came] = opts.back || [slug, shelf.name], title = u.title || shelf.name;
     const top = `<header class="unit-head">${alone ? link("library", "back", `${icon("back")}<span>ספרייה</span>`) : link(back, "back", `${icon("back")}<span>${esc(backName)}</span>`, came ? " data-back" : "")}
       <div class="shelf-id">${cover(shelf, "md")}<div><h1 tabindex="-1">${esc(title)}</h1>
-        <p class="lead">${esc(alone ? shelf.part : facts([...place(shelf, u), shelf.part && !u.volume ? shelf.part : ""]))}</p>${u.note ? `<p class="meta">${esc(slug === "melukat" ? facts([saidIn(u), printedIn(u)]) : u.note)}</p>` : ""}</div></div>
+        <p class="lead">${line(alone ? [shelf.part] : [...place(shelf, u), shelf.part && !u.volume ? shelf.part : ""])}</p>${u.note ? `<p class="meta">${line(slug === "melukat" ? [saidIn(u), printedIn(u)] : [u.note])}</p>` : ""}</div></div>
       ${alone ? `<p class="lead">${esc(book.a || shelf.about)}</p>` : basiLegani(boot, shelf, book, u)}
       <div class="actions"><button type="button" class="play-big" data-play-unit="${u.id}" data-slug="${slug}">${icon("play")}<span>השמעה</span></button>
         <button type="button" class="round" data-act="share-unit" data-slug="${slug}" data-unit="${u.id}" aria-label="שיתוף">${icon("share")}</button></div></header>`;
@@ -412,7 +427,7 @@
     } else if (order.length) {
       const first = picks(shelf, book, order), rest = order.filter(s => !first.some(([x]) => x === s));
       body = `<section class="takes" aria-labelledby="t0"><h2 id="t0">${count(order.length, "", shelf.voices === "parts" && !/לא ידוע|לא זוה/.test(`${u.title} ${u.note}`) ? "הקלטות של אותו אירוע" : "הקלטות לבחירה")}</h2>
-        <p class="hint">לא יודעים במה לבחור? לוחצים על ״השמעה״, והראשונה מתחילה.</p>${taste(shelf, book, u, order, opts.lang)}${askLanguage(book, order, opts.lang)}
+        <p class="hint">לא יודעים במה לבחור? מתחילים מהראשונה.</p>${taste(shelf, book, u, order, opts.lang)}${askLanguage(book, order, opts.lang)}
         ${first.map(([s, why]) => takeFold(shelf, book, u, s, opts.open === s, why)).join("")}
         ${rest.length ? `<details class="vol more-takes"${rest.includes(opts.open) ? " open" : ""}><summary><h3>${count(rest.length, "עוד הקלטה אחת", "הקלטות").replace(/^(?=\d)/, "עוד ")}</h3>${icon("down")}</summary>${rest.map(s => takeFold(shelf, book, u, s, opts.open === s)).join("")}</details>` : ""}</section>`;
     }
@@ -434,7 +449,7 @@
   /* What the name of the recording ("9 שיעורים באידיש") does not say already */
   const takeFacts = (shelf, book, u, s) => {
     const name = setName(book, u, s), [, spoken, lessons] = book.s[s];
-    return esc(facts([langs(spoken), (shelf.voices === "parts" && lessons.length === 1) || scrap(book, s) ? "" : pieces(shelf, lessons.length), time(book, s)].filter(x => x && !name.includes(x))));
+    return line([langs(spoken), lessons.length === 1 || scrapOf(book, u, s) ? "" : pieces(shelf, lessons.length), time(book, s)].filter(x => x && !name.includes(x)));
   };
   function takeHead(shelf, book, u, s) {
     return `<h2 id="t0" class="take-title">${esc(setName(book, u, s))}</h2><p class="take-meta">${takeFacts(shelf, book, u, s)}</p>${book.s[s][3] ? `<p class="take-meta">${esc(book.s[s][3])}</p>` : ""}`;
@@ -457,7 +472,7 @@
     return `<ul class="rows">${order.flatMap(s => book.s[s][2].map((l, at) => {
       const [own, parts] = book.l[l], id = parts[0][2], lessons = book.s[s][2].length;
       const name = own || (lessons > 1 ? `${u.title}, שיעור ${at + 1}` : u.title || shelf.name);
-      return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-set="${s}" data-at="${at}" data-slug="${shelf.slug}" data-unit="${u.id}"><span class="row-text"><b>${esc(name)}</b><small>${esc(facts([langs(book.s[s][1]), plainName.test(book.s[s][0]) ? "" : book.s[s][0].split(", ").filter(x => !name.includes(x)).join(", "), length(parts.reduce((n, p) => n + p[1], 0))]))}</small></span>${sign}</button>
+      return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-set="${s}" data-at="${at}" data-slug="${shelf.slug}" data-unit="${u.id}"><span class="row-text"><b>${esc(name)}</b><small>${line([langs(book.s[s][1]), plainName.test(book.s[s][0]) ? "" : book.s[s][0].split(", ").filter(x => !name.includes(x)).join(", "), length(parts.reduce((n, p) => n + p[1], 0))])}</small></span>${sign}</button>
         <button type="button" class="dots" data-act="lesson" data-slug="${shelf.slug}" data-unit="${u.id}" data-set="${s}" data-at="${at}" aria-label="אפשרויות: ${esc(name)}">${icon("dots")}</button></li>`;
     })).join("")}</ul>` + elsewhere(shelf, book, u) + around(shelf, book, u);
   }
@@ -480,13 +495,18 @@
     return `<nav class="nears" aria-label="הקודם והבא">${one(prev, "הקודם")}${one(next, "הבא")}</nav>`;
   }
 
-  const orderSets = (book, sets, lang) => [...sets].sort((a, b) => scrap(book, a) - scrap(book, b) || (lang ? fits(book.s[b][1], lang) - fits(book.s[a][1], lang) : 0));
+  const orderSets = (book, sets, lang) => [...sets].sort((a, b) => scrap(book, sets, a) - scrap(book, sets, b) || (lang ? fits(book.s[b][1], lang) - fits(book.s[a][1], lang) : 0));
 
+  /* The melodies that have a name, and after them the others, closed (extra): songPage in scripts/views/compose.js */
   function songs(boot, shelf, book) {
+    const all = book.u.map((_, i) => readUnit(book, i)), named = all.filter(u => !u.extra), rest = all.filter(u => u.extra);
+    const inNames = u => book.s[u.sets[0]][2].every(l => book.l[l][0].includes(u.title.replace(/^ניגוני /, "")));      // "ניגון קול דודי לאדמו״ר הזקן" says its source already
+    let n = 0;
     return `<header class="shelf-head">${link("library", "back", `${icon("back")}<span>ספרייה</span>`)}<div class="shelf-id">${cover(shelf, "md")}<div><h1 tabindex="-1">${esc(shelf.name)}</h1>
-      <p class="meta">${esc(facts([size(shelf), length(shelf.hours * 3600)]))}</p></div></div><p class="lead">${esc(book.a || shelf.about)}</p>
+      <p class="meta">${line([size(shelf), length(shelf.hours * 3600)])}</p></div></div><p class="lead">${esc(book.a || shelf.about)}</p>
       <div class="actions"><button type="button" class="play-big" data-play-shelf="${shelf.slug}">${icon("play")}<span>השמעה ברצף</span></button></div></header>
-      ${book.u.map((_, i) => readUnit(book, i)).map(u => `<section class="take" id="u-${u.id}"><h2>${esc(u.title)}</h2>${lessonRows(shelf, book, u, u.sets[0])}</section>`).join("")}`;
+      <section class="take"><h2>ניגונים ששמם ידוע</h2><ol class="rows lessons">${named.map(u => { const from = n; n += book.s[u.sets[0]][2].length; return rowsOf(shelf, book, u, u.sets[0], "", inNames(u) ? [] : [u.title], from); }).join("")}</ol></section>
+      <div class="contents"><h2>עוד ניגונים, לפי מקור</h2>${rest.map(u => `<details class="vol"><summary><h3>${esc(u.title.replace(/, עוד ניגונים$/, ""))}</h3><small>${pieces(shelf, book.s[u.sets[0]][2].length)}</small>${icon("down")}</summary>${lessonRows(shelf, book, u, u.sets[0])}</details>`).join("")}</div>`;
   }
 
   /* What the page is called, for the browser tab, link previews and search engines */
@@ -499,7 +519,7 @@
     };
     if (series) {
       const at = book.c.findIndex(c => c[0] === series), course = book.c[at];
-      if (!course) return { title: `סדרות, ${shelf.name}`, about: `${name}: ${count(book.c.length, "סדרה אחת", "סדרות")} של שיעורים מאת ר׳ יואל כהן, לפי סדר הספר.` };
+      if (!course) return { title: `סדרות, ${shelf.name}`, about: `${name}: ${count(seriesOf(book).length, "סדרה אחת", "סדרות")} של שיעורים מאת ר׳ יואל כהן, לפי סדר הספר.` };
       const [, title, , sets, , range] = course;
       return { title: `${title || `סדרה ${at + 1}`}, ${shelf.name}`, about: `${facts([name, range])}. ${amount(sets, " של ר׳ יואל כהן")}` };
     }
@@ -515,6 +535,6 @@
   /* Above the book, when the visitor asked for a page of it that is not there */
   const MOVED = '<p class="moved" role="status">העמוד הועבר. זו הרשימה המעודכנת:</p>';
 
-  return { LANG, NOUNS, esc, icon, num, length, clock, count, shelfOf, unitOf, readUnit, seconds, setName, lessonName, lessonTopic, track, cover, chips, LANGS, link, setHref, langs, facts, head,
-    home, library, shelfPage, coursePage, unitPage, orderSets, isScrap, wholeOnes, meta, fits, fullTitle, placeOf, holds, MOVED };
+  return { LANG, NOUNS, esc, icon, num, length, clock, count, shelfOf, unitOf, readUnit, seconds, setName, lessonName, lessonTopic, track, cover, chips, LANGS, link, setHref, langs, facts, line, head,
+    home, library, shelfPage, coursePage, unitPage, orderSets, isScrap, subject, wholeOnes, meta, fits, fullTitle, placeOf, holds, MOVED };
 });

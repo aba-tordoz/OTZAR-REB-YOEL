@@ -80,10 +80,10 @@ function composeShelf(shelf, vols, clusters, content) {
         const places = new Set(unit.sets.map(s => s.place).filter(Boolean)), [place] = places;
         if (!unit.note && places.size === 1 && !unit.title.includes(place)) unit.note = place;
       }
-      for (const key of ["sets", "wide"]) if (shelf.voices !== "songs") unit[key].sort((a, b) => K.scrap(a) - K.scrap(b));
+      for (const key of ["sets", "wide"]) if (shelf.voices !== "songs") unit[key].sort((a, b) => K.scrap(a, unit[key]) - K.scrap(b, unit[key]));
       units.push(unit);
     }
-    out.push({ name: nice(vol.name), raw: vol.raw, extra: vol.extra, units });
+    out.push({ name: nice(vol.name), raw: vol.raw, extra: vol.extra, units: shelf.voices === "songs" ? songPage(units) : units });
   }
   K.nameShelf(shelf, out, list => facts({ items: list }), nice);
   const wrong = K.check(shelf, out);
@@ -144,8 +144,9 @@ function lessonTopic(lesson, u, vol, shelf, content) {
   return nice(raw.replace(/\s*[-–—]\s*\d+$/, ""));
 }
 
-const SONG_WORDS = [["לאדמוה״ז", "לאדמו״ר הזקן"], ["אדמוה״ז", "אדמו״ר הזקן"], ["אדמוה״א", "אדמו״ר האמצעי"], ["לשויו״ט", "לשבת ויום טוב"], ["לחסידי צ״צ", "לחסידי אדמו״ר הצמח צדק"], ["רקוד", "ריקוד"], ["אלוקנו", "אלוקינו"]];
-const SONG_NAMES = { "ניגון שמחה (ניגון שמחת תורה ניקאלאיעוו)": "ניגון שמחת תורה מניקאלאיעוו", "ניגון לשבת ויום טוב — ניגון הכנה — ניגון הרש״ב": "ניגון הכנה של אדמו״ר הרש״ב" };
+const SONG_WORDS = [["לאדמוה״ז", "לאדמו״ר הזקן"], ["אדמוה״ז", "אדמו״ר הזקן"], ["אדמוה״א", "אדמו״ר האמצעי"], ["לשויו״ט", "לשבת ויום טוב"], ["לחסידי צ״צ", "לחסידי אדמו״ר הצמח צדק"], ["רקוד", "ריקוד"], ["אלוקנו", "אלוקינו"], ["״אשרנו״", "״אשרינו״"], ["שמחה התוועדות", "שמחה והתוועדות"]];
+const SONG_NAMES = { "ניגון שמחה (ניגון שמחת תורה ניקאלאיעוו)": "ניגון שמחת תורה מניקאלאיעוו", "ניגון לשבת ויום טוב — ניגון הכנה — ניגון הרש״ב": "ניגון הכנה של אדמו״ר הרש״ב", "אשרינו — שמחה": "אשרינו, ניגון שמחה",
+  "ניגון מיוחס לר׳ אליהו-חיים אלטהויז, מתחיל כשאמיל": "ניגון מיוחס לר׳ אליהו־חיים אלטהויז" };      // what the last words mean is not known: search finds them (open_questions.md, 37)
 function songName(it) {
   const name = nice(it.t.replace(/\s*[-–—]\s*#?\d+\s*$/, "").replace(/\s*\((?:\d+)\)\s*$/, ""));
   const full = SONG_WORDS.reduce((s, [short, long]) => s.replace(new RegExp(`(^|[ (])${short}(?=$|[ )])`), `$1${long}`), name);
@@ -163,6 +164,20 @@ function songs(lessons, names) {
     else out.push({ ...list[0], parts: list.flatMap(l => l.parts), d: list.reduce((n, l) => n + l.d, 0), topic: list.length > 1 ? `${name} (${list.length} הקלטות)` : name });
   }
   return out;
+}
+/* The page of the melodies opens with those that have a name of their own. The others, "ניגון שמחה ד׳", stand after them in one closed group for each source (extra). */
+const NAMELESS = /^ניגון (?:שמחה|שמחת תורה|ריקוד|התוועדות(?! \()|יחידות|לשבת|קלימאוויטש|שלא זוהה|ישן|מיוחס|[לם]?ר׳|מר׳)|^ניגוני /;
+const SOURCES = ["הבעש״ט ותלמידיו", "אדמו״ר הזקן", "אדמו״ר הצמח צדק וחסידיו", "אדמו״ר מהר״ש וחסידיו", "חסידי אדמו״ר הרש״ב", "ניגונים שהרבי לימד אותם", "חסידי אדמו״ר הזקן", "חסידי אדמו״ר האמצעי", "ר׳ הלל פאריטשער",
+  "חסידי חב״ד מעיר ניקאלאיעוו", "חסידי חב״ד מעיר קלימאוויטש", "ניגונים מיוחדים לחגים", "שבת ויום טוב", "התוועדות", "שמחה וריקוד", "חסידים", "חב״ד", "נוסח ימים נוראים", "ניגונים שונים"];
+function songPage(units) {
+  const place = u => { const i = SOURCES.indexOf(u.title.replace(/^ניגוני /, "")); return i < 0 ? SOURCES.length : i; };
+  const half = (u, named) => {
+    const [set] = u.sets, city = /מעיר (\S+)$/.exec(u.title)?.[1];      // the city is in the heading, and not in every name
+    const lessons = set.lessons.filter(l => !NAMELESS.test(l.topic) === named).map(l => ({ ...l, topic: city ? l.topic.replace(` מ${city}`, "") : l.topic })).sort((a, b) => (a.d < 60) - (b.d < 60));      // a clip of a few seconds last
+    return lessons.length ? [{ ...u, sets: [{ ...set, lessons, d: lessons.reduce((n, l) => n + l.d, 0) }], extra: named ? 0 : 1, ...(lessons.length === set.lessons.length ? {} : named ? { id: shortId(`${u.id}|names`) } : { title: `${u.title}, עוד ניגונים` }) }] : [];
+  };
+  const sorted = [...units].sort((a, b) => place(a) - place(b));
+  return [...sorted.flatMap(u => half(u, true)), ...sorted.flatMap(u => half(u, false))];
 }
 
 module.exports = { foldersOf, composeShelf, nice, shortId, facts };

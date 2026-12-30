@@ -60,7 +60,7 @@
 | `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources, clear sound). Only the hosts and folders in its list, and where they may send on to. Every new audio host or folder must be added there **and** to the host letters in `js/player.js` and `scripts/build_views.js`. |
 | `scripts/build_views.js` + `scripts/views/*.js` | Item store → site files. `shelves.js` the shelves; `tree.js` printed order; `edits.js` proven corrections; `order.js` calendar, parsha and topic order; `sets.js` recordings, tape sides, copies; `naming.js`, `compose.js` names on screen; `takes.js` names of the recordings of one folder and of whole series (the build stops when two are alike). |
 | `scripts/views/old.js` | Folder names in links of the old site → the folder or volume that holds those recordings now. |
-| `scripts/content/*.json` | Checked by hand: `search_words.json` (search: other names of books, abbreviations, standard spellings of one word), `edits/` (recordings moved, with the proof), `unit_names.json`, `volume_names.json`, `lesson_titles.json`, `same_recordings.json`, `start_here.json` (home page), `holidays.json`, `parsha_weeks.json`. |
+| `scripts/content/*.json` | Checked by hand: `search_words.json` (search: other names of books, abbreviations, standard spellings of one word), `edits/` (recordings moved, with the proof), `unit_names.json`, `volume_names.json`, `lesson_titles.json`, `same_recordings.json`, `start_here.json` (home page, and the evenings offered first on the shelf of the farbrengens), `holidays.json`, `parsha_weeks.json`. |
 | `scripts/content/addresses.json` | Written by the build and **must be committed**: every folder address the site ever had, with one recording that was there. When a folder is renamed, its old address leads (301) to where that recording is now. |
 | `scripts/serve.js` | Local server with the same rules as Vercel: `node scripts/serve.js 8000`. |
 | `scripts/verify_site.py` | The checks (section 5). |
@@ -98,6 +98,7 @@ Every track item uses a compact JSON schema (empty keys stripped):
 
 ### Correcting a recording
 - **Wrong place, year, place name or language, with proof:** add a line to a file in `scripts/content/edits/` (format at the top of `scripts/views/edits.js`). The `why` must say what the proof is.
+- **A recording that is in a fuller one of the same folder** is not a choice of its own: its files become spare copies and its links open the same lesson there (`joinSameFiles` in `scripts/views/sets.js`). The proof is two or more lessons in a row of equal, different lengths. `"copies": true` in an edit says that its files are known copies, `same_recordings.json` joins two files checked by hand. One equal lesson alone is no proof.
 - **Unclear folder name:** `unit_names.json` (`to` renames, `note` adds a small line, `into` joins it to another folder, `undated` = the number of a tape without a date).
 - **A word or book name that search does not understand:** `search_words.json`; English words in `QUESTION_PAIRS` in `js/text.js`. Standard spellings only, no guessing at typing mistakes. Add the question to `search()` in `scripts/verify_site.py`.
 - **A rule for many recordings:** `scripts/curate.py`. Never edit `data/`.
@@ -112,7 +113,7 @@ Every track item uses a compact JSON schema (empty keys stripped):
 - Farbrengens go under "התוועדויות חסידים וזיכרונות" by month, not under "ענינא דיומא". A shiur on a maamar goes to that maamar, not to "סוגיות בחסידות".
 - Nigunim have no language and are called "ניגון", not "שיעור".
 - R2 files carry an album tag (`alb`, build-time only) that is often more exact than the folder name.
-- A recording under three minutes is called "קטע קצר", stands last in its folder and is never recommended or started by "השמעה" while a longer one exists (`isScrap` in `js/views.js`). Nigunim are not included.
+- A recording under three minutes, or under ten beside one twice as long, or under a quarter of an hour beside one five times as long, is called "קטע קצר", stands last in its folder and is never recommended or started by "השמעה" while a longer one exists (`isScrap` in `js/views.js`). Nigunim are not included.
 - Two recordings of one folder are joined by the build only when they are proven to be one file (`joinSameFiles` in `scripts/views/sets.js`): equal to the second, nothing known about them disagrees, and also the same source title, or several lessons of different lengths. Equal length alone proves nothing: many tapes were copied in pieces of a fixed length.
 - The first lessons on the home page (`start_here.json`) stand alone; they are not taken from the middle of a series.
 - A duplicate recording is filed with its main copy, unless its own label is more exact.
