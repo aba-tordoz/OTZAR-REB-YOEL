@@ -47,4 +47,11 @@ function homePage(books, content) {
   return { weeks: { first: weeks.first, names: weeks.names, abroad: weeks.abroad, israel: weeks.israel, units, langs }, months: holidays.months, days, start };
 }
 
-module.exports = { homePage, dayNote };
+/* The evenings offered first on the shelf of the farbrengens: [folder, why] */
+const firstEvenings = book => read("start_here.json").evenings.map(({ id, why }) => {
+  const u = book.u.find(x => x[4].some(s => book.s[s][2].some(l => book.l[l][1].some(p => p[2] === id))));
+  if (!u) throw new Error(`start_here.json: evening ${id} is not on the shelf of the farbrengens`);
+  return [u[0], why];
+});
+
+module.exports = { homePage, firstEvenings, dayNote };

@@ -164,3 +164,9 @@ Each link opens one of the recordings. Two or three links are given for each que
 36. **Is the last part of the י"ט כסלו תשמ"ד farbrengen ([this recording](https://otzar-reb-yoel.vercel.app/?shiur=gd_1UoAnn7WqQvVxx6m-q1C2L8Hz26EJXURf)) really from תשמ"ה?** (12 recordings)  
    The reviewer matched it by sound to which is labelled תשמ"ה, and the lengths are identical. One evening may now sit in two folders.  
    Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=gd_1-C7wfreiwYdIf3f172K1EZYRa-pZfKQV), [2](https://otzar-reb-yoel.vercel.app/?shiur=gd_17m1SVc8un0U42K4IvvX6wpTMe_SN_jpL), [3](https://otzar-reb-yoel.vercel.app/?shiur=r2_57e0ee0b)
+
+## Nigunim
+
+37. **What do two notes on the nigunim mean: "דער פרענק" beside סלח לנו, and "מתחיל כשאמיל" beside the nigun attributed to R' Eliyahu Chaim Althaus?** (2 recordings)  
+   The names on the site now leave these words out, and search still finds them. Tell us if they should be shown, and how.  
+   Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=gd_0B6M-QDrxB03bbFdTMVQ2Zjhfb0k), [2](https://otzar-reb-yoel.vercel.app/?shiur=r2_da771c30)

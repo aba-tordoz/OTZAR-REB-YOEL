@@ -19,7 +19,7 @@ const { SHELVES, ABOUT, REBBES, GROUPS } = require("./views/shelves.js");
 const { foldersOf, composeShelf, nice, shortId } = require("./views/compose.js");
 const { buildClusters, joinSameFiles } = require("./views/sets.js");
 const { load: loadContent } = require("./views/content.js");
-const { homePage, dayNote } = require("./views/home.js");
+const { homePage, firstEvenings, dayNote } = require("./views/home.js");
 const { scrap } = require("./views/takes.js");
 const { related, relatedDays } = require("./views/related.js");
 const { normSearchText, atzeres, englishKey } = require("../js/text.js");
@@ -61,6 +61,7 @@ function address(it) {
 }
 const rank = it => (it.au ? 0 : it.vi && !it.vi.startsWith("yt:") ? 1 : it.dr ? 2 : it.vi ? 3 : 9);
 const close = (a, b) => !a.d || !b.d || Math.abs(a.d - b.d) <= Math.max(20, a.d * 0.03);
+const apart = (a, b) => (a.d && b.d ? Math.abs(a.d - b.d) : 0);
 const js = v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, "");
 const idFile = id => { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521; return n % ID_FILES; };
 
@@ -105,7 +106,7 @@ function build() {
       const parts = lesson.parts.map(({ it, spare }) => {
         const group = clusters.members.get(clusters.of(it)) || [it];
         const copies = [it, ...spare, ...group.filter(x => x !== it && !spare.includes(x) && close(it, x))]
-          .filter(x => rank(x) < 9).sort((a, b) => rank(a) - rank(b) || (a === it ? -1 : b === it ? 1 : 0));
+          .filter(x => rank(x) < 9).sort((a, b) => rank(a) - rank(b) || (a === it ? -1 : b === it ? 1 : apart(a, it) - apart(b, it)));
         const main = copies[0] || it;
         more[it.id] = [nice(it.t), it.ot && it.ot !== it.t ? it.ot : "", it.src, it.pg || "", copies.slice(1, 4).map(address), nice(it.sub || "")];
         const video = copies.find(x => x.vi && x !== main);
@@ -160,16 +161,18 @@ function build() {
     // a copy that was folded into a fuller recording still answers to its old link
     for (const it of items) {
       if (where.has(it.id) || it.cat !== (shelf.cat || "ספרים")) continue;
-      const twin = (clusters.members.get(clusters.of(it)) || []).find(x => where.get(x.id)?.[0] === shelf.slug);
+      const list = [...clusters.twins.get(it) || [], ...clusters.members.get(clusters.of(it)) || []].filter(x => where.get(x.id)?.[0] === shelf.slug);
+      const twin = list.filter(x => close(it, x)).sort((a, b) => apart(a, it) - apart(b, it))[0] || list[0];      // its cluster may also hold a piece of it
       if (twin) where.set(it.id, where.get(twin.id));
     }
 
-    for (const [key, c] of courses) {
-      book.c.push([shortId(shelf.slug + key), c.title, c.langs.join(","), c.sets, c.units, c.range]);
-    }
+    const courseRow = (key, c) => [shortId(shelf.slug + key), c.title, c.langs.join(","), c.sets, c.units, c.range];
+    for (const [key, c] of courses) book.c.push(courseRow(key, c));
     book.c.sort((a, b) => b[4].length - a[4].length);
+    const seriesOf = [...book.c];
+    for (const c of courses.values()) for (const key of c.also) book.c.push([...courseRow(key, c), 1]);      // the old address of a second copy: not listed
     const lessonsOf = list => new Set(list.flatMap(s => book.s[s][2])).size, speaks = (s, lang) => book.s[s][1].split(",").includes(lang);
-    for (const [id, title, langs, list, , range] of book.c) if (langs) find.c.push([shelfIndex, id, title, langs, range, lessonsOf(list)]);
+    for (const [id, title, langs, list, , range] of seriesOf) if (langs) find.c.push([shelfIndex, id, title, langs, range, lessonsOf(list)]);
     for (const lang of ["he", "yi"]) {                     // what a book has in one language, counted as its own page counts
       const n = shelf.voices === "parts" ? book.u.filter(u => u[4].some(s => speaks(s, lang))).length : lessonsOf(book.s.map((_, s) => s).filter(s => speaks(s, lang)));
       if (n) find.by[lang].push([shelfIndex, n]);
@@ -188,7 +191,8 @@ function build() {
 
   books.get("parsha").x = related(books);
   books.get("moadim").x = relatedDays(books);
-  for (const slug of ["parsha", "moadim"]) write(`books/${slug}.js`, `OTZAR.book(${js(slug)},${js(books.get(slug))})`);
+  books.get("farbrengens").f = firstEvenings(books.get("farbrengens"));
+  for (const slug of ["parsha", "moadim", "farbrengens"]) write(`books/${slug}.js`, `OTZAR.book(${js(slug)},${js(books.get(slug))})`);
 
   for (const it of items) {                                // a corrected copy opens where its twin was placed
     if (where.has(it.id)) continue;
@@ -238,7 +242,7 @@ function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found
   const words = s => normSearchText(atzeres(s)).split(" ").filter(Boolean);
   const base = new Set([u.title, u.note, vol.name, shelf.name, shelf.part].flatMap(words));
   const extra = [...new Set([u.raw, vol.raw, shelf.raw || ""].flatMap(words))].filter(w => !base.has(w));
-  const whole = u.sets.filter(s => !scrap(s)), shown = whole.length ? whole : u.sets;      // what the folder's own page counts
+  const whole = u.sets.filter(s => !scrap(s, u.sets)), shown = whole.length ? whole : u.sets;      // what the folder's own page counts
   const minutes = Math.round(u.sets.reduce((n, s) => n + s.d, 0) / 60);
   const list = key => [...new Set(u.sets.map(s => s[key]).filter(Boolean))].map(nice).join(",");
   const row = find.u.length;
@@ -252,12 +256,12 @@ function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found
     found.add(lesson);
     const own = [...new Set(l.parts.flatMap(({ it }) => [it.t, it.ot || "", it.sec || "", it.ma || ""]).flatMap(words))]
       .filter(w => !base.has(w) && !DULL.test(w));
-    const topicWords = new Set(words(l.topic));
+    const topic = V.subject(l.topic), topicWords = new Set(words(l.topic));
     const text = own.filter(w => !topicWords.has(w)).join(" ");
     const label = labelOf.get(l.parts[0].it.id) || "";        // the words the home page uses for it
-    if (!l.topic && (!text || seen.has(text))) return;
+    if (!topic && (!text || seen.has(text))) return;
     seen.add(text);
-    find.l.push([row, lesson, l.parts[0].it.id, l.topic, s.lessons.length > 1 ? k + 1 : 0, Math.round(l.d / 60), s.langs.join(","), text, ...(label && !words(label).every(w => base.has(w) && u.title.includes(label)) ? [label] : [])]);
+    find.l.push([row, lesson, l.parts[0].it.id, topic, s.lessons.length > 1 ? k + 1 : 0, Math.round(l.d / 60), s.langs.join(","), text, ...(label && !words(label).every(w => base.has(w) && u.title.includes(label)) ? [label] : [])]);
   }));
 }
 /* Where a folder begins in Hebrew or in Yiddish, when its first recording is in the other language */

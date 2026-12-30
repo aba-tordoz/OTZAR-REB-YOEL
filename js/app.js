@@ -937,14 +937,14 @@
       const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()), week = Math.ceil((today - first) / 6048e5);
       const israel = Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Jerusalem";
       const mark64 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_".indexOf((israel ? w.israel : w.abroad)[week] || ".");
-      if (mark64 >= 0) for (const name of w.names[mark64].split("־")) cards2.push(["parsha", w.units[name], "פרשת " + name, facts(["פרשת השבוע", V.langs(w.langs[name])])]);
+      if (mark64 >= 0) for (const name of w.names[mark64].split("־")) cards2.push(["parsha", w.units[name], "פרשת " + name, V.line(["פרשת השבוע", V.langs(w.langs[name])])]);
       const { month, day } = hebrewDate(now), names = month === "Adar II" ? "Adar" : month === "Adar I" ? "" : month, date = (BOOT.months.indexOf(names) + 1) * 100 + day;
       const hit = BOOT.days.find(([from, to]) => (from <= to ? date >= from && date <= to : date >= from || date <= to));
-      if (hit && date > 100) for (const [id, title, why, spoken] of hit[2]) cards2.push(["moadim", id, title.replace(/ \(.*\)$/, ""), facts([why || "בימים אלה", V.langs(spoken)])]);
+      if (hit && date > 100) for (const [id, title, why, spoken] of hit[2]) cards2.push(["moadim", id, title.replace(/ \(.*\)$/, ""), V.line([why || "בימים אלה", V.langs(spoken)])]);
       if (only) cards2.splice(0, cards2.length, ...cards2.filter(c => c[0] === only));
     } catch { return ""; }                                  // a browser without the Hebrew calendar shows no "this week"
     if (!cards2.length) return "";
-    return `<section aria-labelledby="hWeek"><h2 id="hWeek">${only === "moadim" ? "בימים אלה" : "השבוע"}</h2><div class="wides">${cards2.map(([slug, id, title, small]) => `<div class="wide">${V.link(`${slug}/${id}`, "wide-main", `${V.cover(V.shelfOf(BOOT, slug), "sm")}<span class="row-text"><b>${esc(title)}</b><small>${esc(small)}</small></span>`)}
+    return `<section aria-labelledby="hWeek"><h2 id="hWeek">${only === "moadim" ? "בימים אלה" : "השבוע"}</h2><div class="wides">${cards2.map(([slug, id, title, small]) => `<div class="wide">${V.link(`${slug}/${id}`, "wide-main", `${V.cover(V.shelfOf(BOOT, slug), "sm")}<span class="row-text"><b>${esc(title)}</b><small>${small}</small></span>`)}
       <button type="button" class="disc" data-play-unit="${id}" data-slug="${slug}" aria-label="השמעה: ${esc(title)}">${icon("play")}</button></div>`).join("")}</div></section>`;
   }
 

@@ -2,7 +2,7 @@
    to choose between them: place, year, language, kind, number of lessons, length.
    Also: series of a book, lessons that were cut into parts, and rows of the topic shelves. */
 "use strict";
-const { length, NOUNS, isScrap } = require("../../js/views.js");
+const { length, NOUNS, isScrap, subject } = require("../../js/views.js");
 
 const IN = { yi: "באידיש", he: "בעברית", en: "באנגלית" };
 const ORDINAL = ["", "", "נוספת", "שלישית", "רביעית", "חמישית", "שישית", "שביעית", "שמינית", "תשיעית", "עשירית"];
@@ -14,7 +14,7 @@ const text = (...parts) => parts.filter(Boolean).join(", ");
 const longest = list => [...list].sort((a, b) => b.d - a.d);
 /* Every recording is clearly longer than the next one */
 const partial = t => t.lessons?.some(l => l.parts.some(p => !p.it.d)) || t.list?.some(partial);      // some of its lengths are not known
-const scrap = t => isScrap(t.d, partial(t));               // the rule of js/views.js
+const scrap = (t, all) => isScrap(t.d, partial(t), t.lessons.some(l => subject(l.topic)) ? 0 : Math.max(...all.map(x => x.d || 0)));               // the rule of js/views.js
 const steps = list => list.every((t, i) => t.d > 0 && !partial(t) && (!i || list[i - 1].d >= t.d * 1.15));
 
 /* "שיעור, הקלטה נוספת", "הקלטה חלקית נוספת", "הקלטה שלישית" */
@@ -52,6 +52,8 @@ function label(t, use, parts) {
   const many = t.n > 1;
   const size = use.count ? (parts ? (many ? `ב־${t.n} חלקים` : "") : many ? `${t.n} שיעורים` : "שיעור אחד") : "";
   const lang = use.lang ? spoken(t) : "";
+  if (t.place && !t.kind && !parts) return text([size || (many ? "שיעורים" : "שיעור"), t.place === PHONE ? "בטלפון" : `מ${t.place}`, lang].filter(Boolean).join(" "), t.showYear);
+  if (t.place === PHONE && !parts) return text([t.kind, "בטלפון", lang].filter(Boolean).join(" "), t.showYear, size);
   if (t.place || t.kind) return text(t.place, t.showYear, [t.kind, lang].filter(Boolean).join(" "), size);
   const noun = parts ? ["הקלטה", size].filter(Boolean).join(" ") : size || (many ? "שיעורים" : "שיעור");
   return [noun, use.adjective || "", t.showYear ? `מ${t.showYear}` : "", t.showYear ? lang : spoken(t)].filter(Boolean).join(" ");
@@ -245,7 +247,7 @@ function nameShelf(shelf, vols, factsOf, nice) {
     const volumeOf = new Map(vols.length > 1 ? vols.flatMap(v => v.units.map(u => [u, v.name])) : []);
     const full = units.filter(u => u.sets.length);
     const courses = [...by([...takes.values()].flatMap(t => [t.key, ...(t.also || [])].map(key => ({ key, t }))), x => x.key)].map(([key, rows]) => [key, rows.map(x => x.t)]).map(([key, list]) => ({ key, list, units: full.filter(u => list.some(t => t.units.includes(u))), sure: full.filter(u => list.some(t => u.sets.some(s => t.sets.includes(s)))) }))
-      .filter(c => new Set(c.list.map(t => t.units[0])).size >= 3 && c.list.reduce((n, t) => n + t.n, 0) >= 8)
+      .filter(c => new Set(c.list.map(t => t.units[0])).size >= 3 && c.list.reduce((n, t) => n + (t.key === c.key ? t.n : t.absorbed.find(s => s.key === c.key)?.lessons.length || 0), 0) >= 8)
       .filter(c => c.units.length >= 0.1 * (full.indexOf(c.units[c.units.length - 1]) - full.indexOf(c.units[0]) + 1));      // a few pieces from all over the book are no series
     for (const c of courses) {
       const items = c.list.flatMap(t => (t.key === c.key ? t.items : t.absorbed.filter(s => s.key === c.key).flatMap(s => s.items)));
@@ -254,16 +256,19 @@ function nameShelf(shelf, vols, factsOf, nice) {
       c.d = [...new Map(c.list.flatMap(t => t.lessons).map(l => [l.parts[0].it.id, l.d])).values()].reduce((a, b) => a + b, 0);
       c.span = span(c, full, volumeOf, (NOUNS[shelf.slug] || [])[1] || "נושאים");
     }
+    for (const c of courses) {                             // most of it is a second copy of a longer series: it is that series, and its old address leads there
+      c.twin = courses.filter(d => d !== c && !d.twin && d.list.length >= c.list.length && c.list.filter(t => d.list.includes(t)).length > c.list.length * 0.8).sort((a, b) => b.list.length - a.list.length)[0];
+      if (c.twin) (c.twin.also ??= []).push(c.key);
+    }
+    courses.splice(0, courses.length, ...courses.filter(c => !c.twin));
     nameCourses(courses);
-    const chapters = full.filter(u => NUMBERED.test(u.title)).length > full.length * 0.6;
-    for (const c of courses) for (const t of c.list) {
-      for (const s of t.sets) (s.courses ??= []).push({ key: c.key, title: c.name, langs: c.langs, range: c.name.includes(c.span.text) ? "" : c.span.text });
-      if (chapters && (c.key === t.key || !t.name)) t.name = text(c.name, t.kind === "סיכום" && !c.kind ? "סיכום" : "");
+    for (const c of courses) for (const t of c.list) for (const s of t.sets) {
+      (s.courses ??= []).push({ key: c.key, title: c.name, also: c.also || [], langs: c.langs, range: c.name.includes(c.span.text) ? "" : c.span.text });
     }
   }
 
   for (const u of units) {                                 // "קטע קצר בעברית", also when it belongs to a series
-    const scraps = [...by(inUnit.get(u).filter(t => scrap(t) && !t.scrap), t => [t.n > 1 ? "קטעים קצרים" : "קטע קצר", t.showYear ? `מ${t.showYear}` : "", shelf.voices === "parts" ? "" : spoken(t)].filter(Boolean).join(" "))];
+    const scraps = [...by(inUnit.get(u).filter(t => !t.scrap && t.units.every(x => scrap(t, inUnit.get(x)))), t => [t.n > 1 ? "קטעים קצרים" : "קטע קצר", t.showYear ? `מ${t.showYear}` : "", shelf.voices === "parts" ? "" : spoken(t)].filter(Boolean).join(" "))];
     for (const [, list] of scraps) for (const t of list) { t.scrap = true; t.name = ""; }
     for (const [name, list] of scraps) if (list.length === 1 && free(list[0], name)) list[0].name = name; else bySize(list, name, free, () => "");
   }
