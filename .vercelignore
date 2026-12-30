@@ -1,6 +1,7 @@
 raw_cache/
 dist/
 scripts/
+data/chunks/
 __pycache__/
 *.pyc
 harvest_all.py

@@ -9,7 +9,8 @@
 **"אוצר שיעורי ר' יואל"** is a fast, Hebrew RTL static web archive of the shiurim of **Harav Yoel Kahn (ר' יואל כהן ע"ה)**, in Yiddish and Hebrew: lessons, chazaros and farbrengens from external source sites, Google Drive and the project's own Cloudflare R2 bucket.
 
 - **Live site:** `https://otzar-reb-yoel.vercel.app` (auto-deploys from `main`)
-- **Snapshot (24 Dec 2026, commit `30e4fe7`):** build `2fa60ecff8`, 12,474 items, 3,198 groups, 1,163 multi-lesson series, 12 sources. For current figures read `meta` in `data/boot.js`; do not rely on this line.
+- **Yardstick (the owner's words):** it must be intuitive for "people who are not inside the Reb Yoel world" and "feel like opening a song in Spotify, not like reading gibberish". No tape sides, file names, codes or source names on screen.
+- **Snapshot (29 Dec 2026):** 12,474 items, 8,507 different recordings, 25 shelves. For current figures read `recordings` and `hours` in `data/boot.js`.
 
 ### Working With the Owner
 - Give explanations in plain language; do not assume the owner is a programmer.
@@ -27,43 +28,45 @@
    - **`F:\` is strictly read-only.** Never write, move, rename or delete anything there.
 2. **Preserve Comments & Classification Quality:** Do not regress canonical series ordering (`Hemshech Samech Vov`, `Ayen Beis`), canonical volume cleanup (`דרך מצותיך` 12 mitzvos, `ספר המאמרים מלוקט` 13 clean vols & 214 unified Maamarim, `תניא — אגרת הקודש` without `סימן` duplicates, etc.), or Rebbe naming (`כ"ק אדמו"ר הזקן`, `כ"ק אדמו"ר הצמח צדק`, `כ"ק אדמו"ר הרש"ב`, `כ"ק אדמו"ר מוהריי"צ`, `כ"ק אדמו"ר`).
 3. **Never Guess Claims / Unchecked Sources:** Note that `kolhalashon.com` and Otzer HaChassidus `admin-ajax.php` are protected by Cloudflare (respect anti-bot gates; do not attempt CAPTCHA/anti-bot bypasses).
-4. **Never Guess Metadata:** Leave an unknown language as `[]`, unknown text (parsha, place) as `""` and an unknown year as `0`; `app.js` offers these under the `"__unknown__"` (`"לא ידוע"`) filters. The one exception, requested by the owner: `heichal` items default to `["yi"]`, while verified `he` (dedup or vetted overrides) is preserved. `monsey` has no default.
+4. **Never Guess Metadata:** Leave an unknown language as `[]`, unknown text (parsha, place) as `""` and an unknown year as `0`; the site then simply does not show it. The one exception, requested by the owner: `heichal` items default to `["yi"]`, while verified `he` (dedup or vetted overrides) is preserved. `monsey` has no default.
 5. **Year Priority:** a year in the title or filename beats one in the folder or description.
-6. **Verify Before Every Commit or Push:** run the build, then the verification suite (section 5). It must exit `0` with 0 boot chunk requests and 0 console/page errors. For changes only to files the site does not use (such as this one), neither is needed.
+6. **Verify Before Every Commit or Push:** run the build, then the verification suite (section 5). It must exit `0` with `ALL CHECKS PASSED`. For changes only to files the site does not use (such as this one), neither is needed.
 7. **No Secrets in Git:** never commit or print the R2/rclone credentials or any other key.
 
 ---
 
 ## 2. Repository Map
 
-| Path | Role | Notes |
-|---|---|---|
-| `index.html` | App shell, RTL layout, `<link>`/`<script>` tags | Asset URLs receive `?v=<buildVersion>` automatically from `build_site_data.py`. |
-| `styles.css` | Light/Dark theme, sticky mobile header, clean mobile drawer, media modal | `.is-light` inside `#mediaModal` ensures light modal styling on dark backdrops. |
-| `app.js` | Vanilla JS SPA (no bundler needed): Guided 6-step Browser, Lazy Chunk Loader, Catalog + Facets, Sticky Playlist Audio Player + `MediaSession`, URL query routing (`popstate`), Book Modes (`bm=maamar` / `tm=cycle`) | Keep `bookHasMultiMaamar()` checking distinct `ma` (`>= 2`) and `minOrd = 9999999` (because chronological `mo` values like `572210` exceed `9999`). |
-| `config.js` | External Google Forms URLs & prefill entry IDs (`SITE_CONFIG`) | Feedback & Submit Archive views intentionally show clean Google Form iframes + external link only (no redundant duplicate forms). |
-| `sw.js` | Service Worker for repeat loads & offline chunk cache | `BUILD_VERSION` is auto-stamped by `build_site_data.py`. HTML navigations are Network-First; `?v=...` assets & `/data/chunks/*` are Cache-First. |
-| `data/boot.js` | Tiny initial payload (~32 KB): `meta`, `sources`, `catInfo`, `rebbeOrder`, `booksByRebbe`, `chunks` manifest, `stageRollups` | Stages 1–3 render from `STAGE_ROLLUPS` with **0 chunk network fetches**. |
-| `data/id_map.js` | Maps item `id -> chunkId` (~261 KB) | Lazy-loaded ONLY for unknown deep-links (`?shiur=<id>`) or saved bookmarks. |
-| `data/chunks/*.js` | 20 content chunks (`ayen_bet`, `az_torah_or_lt`, `chazaros`, `fabrengens`, `inyana_dyoma`, `likutei_sichos`, `melukat_1..3`, `nigunim`, `parshios`, `rashab_maamarim`, `rayatz`, `rebbi_other`, `samech_vov`, `sugyos`, `tanya_la_1..2`, `tanya_rest`, `tzemach_tzedek`). PDF chunks are not generated while PDFs are hidden. | Loaded via `window.__REBYOEL_CHUNK(cid, items)` (works identically over `https://` AND `file://`!). |
-| `harvest_all.py` | Data scraper/fetcher writing raw JSON caches to `raw_cache/` (gitignored) | Respects Cloudflare/rate-limits; `raw_cache/*.json` holds the source caches **on the owner's PC only** (see section 5) (`heichalapp.json`, `melukat.json`, `merkaz_anash.json`, `monsey.json`, `otzer.json`, `podcasts.json`, `user_gdrive.json`, `video_chasidut.json`, `youtube.json`), plus `extra_gdrive.json`, duration and duplicate-detection caches. |
-| `build_site_data.py` | Normalizes, deduplicates, orders, chunks, builds rollups, and stamps `index.html` + `sw.js` | Run `python build_site_data.py` after any data or taxonomy edit! |
-| `vercel.json` | Vercel production Edge CDN headers, `Service-Worker-Allowed`, security headers | Leaves `cleanUrls` disabled so both `/` and `/index.html` work cleanly with SW and shared links. |
-| `.vercelignore` | Excludes `raw_cache/`, `dist/`, `__pycache__/`, Python scripts, `scripts/`, `AGENTS.md`, `CLAUDE.md` | Keeps Vercel deploys fast and lightweight. |
-| `api/health.js` | Minimal Vercel Serverless Node function (`GET /api/health`) | Starter pattern for backend upgrades (`/api/*`). |
-| `api/share.js` | Serves `/share` link-preview pages | Reads `index.html`, `data/id_map.js` and `data/chunks/*.js`, so keep their formats in step. |
-| `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources) | Only hosts in its allow-list are proxied. Every new audio host must be added there, or "שמע צלול והגברה" fails for its recordings (the verification suite checks this). |
-| `404.html`, `robots.txt`, `sitemap.xml` | Error page and search-engine files | `sitemap.xml` is written by `build_site_data.py`; do not edit it by hand. |
-| `scripts/sync_r2_uploaded.py` | Builds `scripts/r2_uploaded_items.json` from confirmed R2 uploads | Input for the `r2_archive` source in `build_site_data.py`. |
-| `scripts/curate.py` | Filing rules: which Rebbe, book, volume and maamar each recording belongs to | Called by `build_site_data.py`. Fix a misfiled recording here with a rule, never by editing `data/`. |
-| `scripts/hebrew_names.py` | Turns English source names into Hebrew | Unrecognised words are listed in the build output: add them here. |
-| `scripts/melukat_toc.json` | Printed contents of Melukat 1–6 (maamar, year, volume) | Used by `curate.py` to match recordings to maamarim. |
-| `scripts/f_verified_lang_overrides.json` | Vetted Hebrew-language overrides for *Melukat 1–6* | Applied by `build_site_data.py`. |
-| `scripts/verify_site.py` | End-to-end Playwright browser + touch mobile + data audit suite | Tests desktop/mobile, SW/boot chunk laziness, URL query routing + F5 reload + Back button, Google Drive modal, `file://`, and classification invariants. |
+**How data becomes the site:** `raw_cache/` + `scripts/curate.py` → `build_site_data.py` (Python) → `data/chunks/*.js` (the item store, never downloaded by visitors) → `scripts/build_views.js` (Node) → the small files a phone downloads. One command does all of it; Node.js must be installed.
+
+| Path | Role |
+|---|---|
+| `index.html` | The page frame: header, tabs, side menu, player bar, full-screen player, sheets, icons (SVG symbols). `?v=` versions are written by the build. |
+| `styles.css` | All styling. Light and dark colours at the top. Sizes in rem: must survive 200% text. |
+| `js/early.js` | Runs before the first paint: theme, move from github.io to the live address. |
+| `js/text.js` | Spelling rules for search, shared by the build and the browser. |
+| `js/views.js` | HTML of every page as plain functions. Shared by the browser and `api/page.js`, so it must not touch `document`. |
+| `js/player.js` | `OtzarPlayer`: one lesson = one timeline, also when it is stored as two tape sides. Resume, queue, speed, sleep timer, clear sound, lock screen. |
+| `js/app.js` | `OtzarApp`: addresses, loading, old links, sheets, saved and heard lessons, forms. |
+| `js/search.js`, `js/about.js` | Loaded only when opened. The About page (`/about`) is hidden: `noindex` and linked from nowhere until the owner approves it. |
+| `config.js` | Google Form addresses and field ids, for the browser and `api/feedback.js`. |
+| `sw.js` | Offline worker: opened pages and lists stay available; recordings are never stored. |
+| `data/boot.js` | About 10 KB: shelves, counts, home page, calendar. The only data loaded at the start. |
+| `data/books/<shelf>.js` | One shelf: contents, recordings, lessons, addresses. `data/more/<shelf>.js`: details and spare copies. |
+| `data/find.js`, `data/ids/<0-15>.js`, `data/old.js` | Search index; recording id → place; addresses of the old site. Loaded only when needed. |
+| `api/page.js` | Every address that is not a file: the same page with its title, link preview and content for WhatsApp and search engines. |
+| `api/feedback.js` | Passes the site's own forms on to the owner's Google Forms. Stores nothing. |
+| `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources, clear sound). Only hosts in its allow-list. Every new audio host must be added there **and** to the host letters in `js/player.js` and `scripts/build_views.js`. |
+| `scripts/build_views.js` + `scripts/views/*.js` | Item store → site files. `shelves.js` the shelves; `tree.js` printed order; `edits.js` proven corrections; `order.js` calendar, parsha and topic order; `sets.js` recordings, tape sides, copies; `naming.js`, `compose.js` names on screen. |
+| `scripts/content/*.json` | Checked by hand: `edits/` (recordings moved, with the proof), `unit_names.json`, `volume_names.json`, `lesson_titles.json`, `same_recordings.json`, `start_here.json` (home page), `holidays.json`, `parsha_weeks.json`. |
+| `scripts/serve.js` | Local server with the same rules as Vercel: `node scripts/serve.js 8000`. |
+| `scripts/verify_site.py` | The checks (section 5). |
+| `build_site_data.py`, `harvest_all.py`, `scripts/curate.py`, `scripts/hebrew_names.py`, `scripts/melukat_toc.json`, `scripts/f_verified_lang_overrides.json`, `scripts/sync_r2_uploaded.py` | Collecting, normalising and filing the sources. `raw_cache/*.json` exists **on the owner's PC only** (section 5). |
+| `vercel.json`, `.vercelignore`, `404.html`, `robots.txt`, `sitemap.xml` | Hosting. `vercel.json` holds the security rules (CSP): a new outside host needs a line there. `sitemap.xml` is written by the build. |
 
 ---
 
-## 3. Data Schema (`data/chunks/*.js` items)
+## 3. Data Schema (`data/chunks/*.js` items, build-time only)
 
 Every track item uses a compact JSON schema (empty keys stripped):
 - `ot`: The original source title when `t` was translated. Never displayed, but used by search and by rules that read siman numbers or tape codes. Code that reads structure from a title must use `it.ot || it.t`.
@@ -83,14 +86,18 @@ Every track item uses a compact JSON schema (empty keys stripped):
 
 ## 4. Architecture & UX Design Decisions
 
-1. **Performance (Chunking + Rollups):** Originally a single `6.6 MB` JS payload. Now `boot.js` is about `32 KB` (`stageRollups` power Steps 1–3 instantaneously with 0 chunk requests); Step 4 loads ONLY the target book's chunk(s); Catalog & Global Search stream remaining chunks concurrently in the background with a progress bar (`#catalogLoadingBar`).
-2. **URL Routing & Shareability:** State serializes to query params (`?cat=...&r=...&b=...&v=...&bm=maamar`, `?view=catalog&q=...&page=...`, `?shiur=<id>`). On `file://` protocol only, hash `#...` fallback is used so reloading never fails. Both `popstate` and `hashchange` restore exact view + audio player state.
-3. **Mobile UX:** On touch screens/narrow viewports, breadcrumbs hide on home root (`crumbHiddenHome`), navigation taps smoothly keep scroll anchored past the sticky header (`scrollToRelevantContent`), filter controls collapse cleanly into a drawer with live match count, and Series cards allow queuing full tracks with lock-screen `MediaSession` controls.
-4. **Sequential Maamar & Tanya Dual Modes:**
-   - **Tanya (`tm=cycle`):** Toggle between By Perek vs. Full Complete Lecture Cycles.
-   - **Books with Maamarim (`bm=maamar`):** Enabled via `bookHasMultiMaamar()` whenever a book has `>= 2` distinct `ma` (`ספר המאמרים מלוקט`, `המשך תרס"ו`, `המשך תער"ב`, `ספרי המאמרים וקונטרסים`, `מאמרים (בלתי מוגה ותורת מנחם)`, `תורה אור`, `לקוטי תורה`). `ספר המאמרים מלוקט` merges 214 Maamarim across English translit/Hebrew spelling/typos (`תשד"מ`→`תשמ"ד`, `תנש"א`→`תשנ"א`) ordered chronologically via `(yn * 100) + month_offset`.
+1. **Song, album, shelf.** A *lesson* (song) is what one tap plays. A *recording set* (album) is one teaching of a chapter or maamar. A *unit* is the chapter, maamar or evening; units sit in volumes on a *shelf*. The big play button always starts something sensible, so nobody has to understand the differences first.
+2. **Names on screen are composed from facts** (chapter, place, year, language), never copied from file names. When nothing is known, the lesson is simply "שיעור 3".
+3. **Small downloads.** Home loads only `boot.js`; a book loads when it is opened; search loads `find.js` on first use.
+4. **Addresses:** `/tanya`, `/tanya/<unit>`, `/tanya/series/<id>`, `/search?q=`, `/s/<recording id>?t=<seconds>`. Addresses of the old site (`?shiur=`, `?cat=…`, `?view=…`, `/share`, `/basi5727`) keep working. On `file://` and without a connection the same addresses follow `#/`.
+5. **Playing never depends on the page.** Back changes the page, not the sound. A lesson that fails tries its other copies before showing an error.
+6. **What visitors saved before the redesign is kept:** the `reb_yoel_*` keys in local storage have the same names and formats.
 
-5. **A hemshech inside a larger book** (`SERIES_VIEW_VOLUMES` in `app.js`: `המשך תרנ"ט`, `המשך חג השבועות תרס"ה`) has its own "לפי סדרת שיעורים" view, showing only that hemshech's series (`bm=vol&v=<volume>`). Add a volume name there to give it the same view.
+### Correcting a recording
+- **Wrong place, year, place name or language, with proof:** add a line to a file in `scripts/content/edits/` (format at the top of `scripts/views/edits.js`). The `why` must say what the proof is.
+- **Unclear folder name:** `unit_names.json` (`to` renames, `note` adds a small line, `into` joins it to another folder).
+- **A rule for many recordings:** `scripts/curate.py`. Never edit `data/`.
+- Then run the build and the checks.
 
 ### Naming and filing rules (from the owner's review, Dec 2026)
 - Everything a visitor sees is in Hebrew: titles, folders, series. Years are written as תשמ"ג, never 5743.
@@ -118,26 +125,24 @@ Every track item uses a compact JSON schema (empty keys stripped):
 - `raw_cache/` (about 1.1 GB, mostly `audio_sigs.sqlite`) is gitignored, so a fresh clone does not have it. Never delete it: it is not on GitHub.
 - Some caches are optional in the code: if one is missing, the build can finish with different results and no error. Do not publish a build made without the full `raw_cache/`.
 
-### Rebuild data chunks (after any data, build-script or site-asset edit)
+### Rebuild (after any change to data, scripts or site files; about 15 seconds)
 ```bash
 python build_site_data.py
 ```
-This also refreshes the `?v=` version in `index.html` and `sw.js`, which is how returning visitors get new files.
+After a change to only `js/`, `styles.css`, `index.html` or `scripts/content/`, this is enough: `node scripts/build_views.js`. Both write the new `?v=` version, which is how returning visitors get new files.
 
-If maintaining a standalone `dist/` copy (gitignored, excluded from Vercel), mirror updated root static assets + `data/` into `dist/`.
-
-### Local dev preview
+### Local preview
 ```bash
-python -m http.server 8000
+node scripts/serve.js 8000
 ```
-Open `http://localhost:8000/`. (For testing `/api/*` serverless routes locally, run `npx vercel dev` after connecting Vercel.)
+Open `http://localhost:8000/`. It runs the `/api/` functions too; restart it after changing them.
 
-### Full Automated Playwright + Data Audit Suite
-Requires Python `playwright` and Google Chrome/Chromium:
+### Checks
+Requires Python `playwright`, Node.js and Google Chrome. No internet is used; takes about a minute.
 ```bash
 python scripts/verify_site.py
 ```
-Must exit `0` with `Boot chunk requests: 0`, `Console/Page errors: 0` and `ALL CHECKS PASSED` before committing or pushing.
+Must exit `0` with `ALL CHECKS PASSED` before committing or pushing. Single parts: `python scripts/verify_site.py data player`. After a change to `api/stream.js` also run `node scripts/verify_stream.js`.
 
 ---
 
@@ -162,4 +167,4 @@ Must exit `0` with `Boot chunk requests: 0`, `Console/Page errors: 0` and `ALL C
 - Two deliberate annotations in `build_site_data.py`: the fixed `sy=תשמ"ד` for `Hemshech Hachodesh`, and `loc="התוועדות חסידים"` on farbrengens with no venue.
 - Whether `monsey` should get a default language.
 - Backup for `raw_cache/` and the R2 upload records.
-- Ideas: native feedback form instead of Google Forms; scheduled checks for new source recordings; typo-tolerant search; bookmark export/import.
+- Ideas: scheduled checks for new source recordings; typo-tolerant search; bookmark export/import.

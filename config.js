@@ -1,5 +1,5 @@
 // הגדרות שליחת משוב ומאגרים חדשים (Google Forms)
-window.SITE_CONFIG = {
+const SITE_CONFIG = {
   // === חיבור ל-Google Forms ===
   googleFormArchiveUrl: "https://docs.google.com/forms/d/e/1FAIpQLScZ0IVt_MWUawZfiu9mMx3hKrIHRxEgH6WhH32edRyrW0fHng/viewform",
   googleFormFeedbackUrl: "https://docs.google.com/forms/d/e/1FAIpQLSe4Ty9-hvm68xV0iy0WOQooOn16jy90iQKL3lwnXl8RRL5-Sw/viewform",
@@ -22,3 +22,5 @@ window.SITE_CONFIG = {
   githubRepo: "aba-tordoz/OTZAR-REB-YOEL",
   formEndpoint: "",
 };
+if (typeof window !== "undefined") window.SITE_CONFIG = SITE_CONFIG;                    // js/app.js
+if (typeof module === "object" && module.exports) module.exports = SITE_CONFIG;          // api/feedback.js

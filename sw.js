@@ -1,87 +1,42 @@
-/* אוצר שיעורי ר' יואל — Service Worker (Instant Repeat Loads & Chunk Caching) */
-const BUILD_VERSION = "24d6332eda";
-const CACHE_NAME = `otzar-rebyoel-${BUILD_VERSION}`;
+/* Keeps the pages a visitor already opened on the phone: the next visit is quick, and lists open without a connection.
+   Recordings themselves are never stored. BUILD_VERSION is written by scripts/build_views.js. */
+const BUILD_VERSION = "f788afbd2d";
+const CACHE = "otzar-rebyoel-" + BUILD_VERSION;
+const FIRST = ["styles.css", "config.js", "data/boot.js", "js/early.js", "js/text.js", "js/views.js", "js/player.js", "js/app.js"].map(f => `./${f}?v=${BUILD_VERSION}`);
+const FIXED = ["./index.html", "./manifest.webmanifest", "./assets/logo.webp", "./assets/fonts/heebo-hebrew.woff2", "./assets/fonts/heebo-latin.woff2", "./assets/fonts/frank-hebrew.woff2"];
 
-self.addEventListener("install", (event) => {
+self.addEventListener("install", event => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll([
-        "./",
-        "./index.html",
-        "./assets/ashrei-favicon.png",
-        "./assets/ashrei-banner.webp",
-        "./manifest.webmanifest",
-        ...["styles.css", "config.js", "data/boot.js", "app.js"].map((file) => `./${file}?v=${BUILD_VERSION}`),
-      ]).catch(() => {})
-    )
-  );
+  event.waitUntil(caches.open(CACHE).then(c => c.addAll([...FIRST, ...FIXED])).catch(() => {}));
+});
+self.addEventListener("activate", event => {
+  event.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k.startsWith("otzar-rebyoel-") && k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
 });
 
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k.startsWith("otzar-rebyoel-") && k !== CACHE_NAME)
-          .map((k) => caches.delete(k))
-      )
-    ).then(() => self.clients.claim())
-  );
+const keep = (key, res) => { if (res.ok && res.status === 200) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(key, copy)).catch(() => {}); } return res; };
+
+self.addEventListener("message", event => {
+  if (Array.isArray(event.data)) event.waitUntil(caches.open(CACHE).then(c => c.addAll(event.data)).catch(() => {}));
 });
 
-self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || req.headers.has("range")) return;
-
-  // HTML navigations (including ?cat=... / ?shiur=...): bypass HTTP cache so deploys apply immediately
+self.addEventListener("fetch", event => {
+  const req = event.request, url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== location.origin || req.headers.has("range") || /^\/(?:api|_vercel)\//.test(url.pathname)) return;
   if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req, { cache: "no-store" })
-        .then((res) => {
-          // Shared-shiur pages carry that shiur's title, so only the plain page is kept for offline use
-          if (res && res.ok && /\/(?:index\.html)?$/.test(url.pathname)) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put("./index.html", copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match("./index.html").then((c) => c || caches.match("./")))
-    );
+    const home = /^\/(?:index\.html)?$/.test(url.pathname);
+    // Without a connection every address opens from the stored home page, as /#/address
+    event.respondWith(fetch(req, { cache: "no-store" }).then(res => (home ? keep("./index.html", res) : res))
+      .catch(() => (home ? caches.match("./index.html").then(r => r || Response.error()) : Response.redirect("/#" + url.pathname + url.search, 302))));
     return;
   }
-
-  // Versioned JS/CSS/chunks & static assets: Cache-First with background refresh if unversioned
-  const isVersionedChunk = url.search.includes(`v=${BUILD_VERSION}`) || url.pathname.includes("/data/chunks/");
-  if (isVersionedChunk) {
-    event.respondWith(
-      caches.match(req).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-          }
-          return res;
-        });
-      })
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetchPromise = fetch(req).then((res) => {
-        if (res && res.ok && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || fetchPromise;
-    })
-  );
+  const same = url.searchParams.get("v") === BUILD_VERSION;
+  event.respondWith(caches.match(req).then(hit => {
+    if (hit && same) return hit;                             // the version is in the address, so it can never be old
+    const fresh = fetch(req).then(res => keep(req, res));
+    if (!hit) return fresh;
+    fresh.catch(() => {});
+    return hit;
+  }));
 });

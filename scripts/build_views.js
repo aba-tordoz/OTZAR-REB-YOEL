@@ -1,0 +1,271 @@
+#!/usr/bin/env node
+/* Turns the item store (data/chunks) into the small files the site loads.
+     data/boot.js          shelves, counts, home page, calendar
+     data/books/<slug>.js  one shelf: contents, recordings, lessons and where they play from
+     data/more/<slug>.js   source titles, source pages and spare copies (loaded only when needed)
+     data/find.js          search index (loaded when the search page opens)
+     data/ids/<n>.js       recording id -> shelf and lesson, for shared links and saved lessons
+     data/old.js           addresses of the previous version of the site
+   Run by build_site_data.py. Can also run alone:  node scripts/build_views.js */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { loadItems } = require("./views/load.js");
+const E = require("./views/edits.js");
+const { SHELVES, REBBES, GROUPS } = require("./views/shelves.js");
+const { composeShelf, nice, shortId } = require("./views/compose.js");
+const { buildClusters } = require("./views/sets.js");
+const { load: loadContent } = require("./views/content.js");
+const { homePage } = require("./views/home.js");
+const { normSearchText } = require("../js/text.js");
+
+const ROOT = path.join(__dirname, "..");
+const DATA = path.join(ROOT, "data");
+const SITE = "https://otzar-reb-yoel.vercel.app";
+const ASSETS = ["js/early.js", "styles.css", "js/text.js", "js/views.js", "js/player.js", "js/app.js", "js/search.js", "js/about.js", "config.js", "data/boot.js"];
+const ID_FILES = 16;
+
+// First letter of a stored address -> where it plays from. js/player.js holds the same list.
+const HOSTS = [
+  ["h", "https://media.heichalapp.com/"],
+  ["r", "https://pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev/"],
+  ["l", "https://us-east-1.linodeobjects.com/"],
+  ["a", "https://anchor.fm/"],
+  ["m", "https://merkazanash.com/"],
+  ["w", "https://www.merkazanash.com/"],
+  ["c", "https://video.chasidut.net/"],
+  ["p", "http://video.chasidut.net/"],
+];
+
+function address(it) {
+  if (it.au || (it.vi && !it.vi.startsWith("yt:"))) {
+    const url = it.au || it.vi;
+    const host = HOSTS.find(([, base]) => url.startsWith(base));
+    return host ? host[0] + url.slice(host[1].length) : "u" + url;
+  }
+  if (it.dr) {                                             // https://drive.google.com/file/d/<id>/preview?resourcekey=<key>
+    const [, id, key] = /\/d\/([\w-]+)(?:.*[?&]resourcekey=([\w-]+))?/.exec(it.dr) || [];
+    if (!id) throw new Error(`${it.id}: unreadable Drive address ${it.dr}`);
+    return "d" + id + (key ? "|" + key : "");
+  }
+  if (it.vi) return "y" + it.vi.slice(3);
+  return "";
+}
+const rank = it => (it.au ? 0 : it.vi && !it.vi.startsWith("yt:") ? 1 : it.dr ? 2 : it.vi ? 3 : 9);
+const close = (a, b) => !a.d || !b.d || Math.abs(a.d - b.d) <= Math.max(20, a.d * 0.03);
+const js = v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, "");
+const idFile = id => { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521; return n % ID_FILES; };
+
+function build() {
+  const items = loadItems(ROOT);
+  const content = loadContent();
+  const clusters = buildClusters(items, content.same);
+  E.apply(items, clusters, E.load());
+  const hash = crypto.createHash("sha256");
+  const sizes = {};
+  const write = (file, text) => {
+    const full = path.join(DATA, file);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, text);
+    hash.update(text);
+    sizes[file] = Buffer.byteLength(text);
+  };
+  for (const dir of ["books", "more", "ids"]) fs.rmSync(path.join(DATA, dir), { recursive: true, force: true });
+
+  const where = new Map();                       // recording id -> [shelf, lesson, part]
+  const shelves = [];
+  const books = new Map();
+  const find = { u: [], l: [] };
+  const old = { cat: {}, u: {} };
+  const pages = [""];
+  const report = { units: 0, sets: 0, lessons: 0, empty: 0 };
+  const distinct = new Map();                    // every recording once, however many copies it has
+
+  SHELVES.forEach((shelf, shelfIndex) => {
+    const vols = composeShelf(shelf, items, clusters, content);
+    const book = { v: [], u: [], s: [], l: [], c: [], e: [] };
+    const more = {};
+    const lessonAt = new Map(), setAt = new Map(), courses = new Map(), oldNames = new Map(), found = new Set();
+    let seconds = 0;
+
+    const putLesson = lesson => {
+      const key = lesson.parts.map(p => p.it.id).join("+") + "|" + lesson.topic;
+      if (lessonAt.has(key)) return lessonAt.get(key);
+      const parts = lesson.parts.map(({ it, spare }) => {
+        const group = clusters.members.get(clusters.of(it)) || [it];
+        const copies = [it, ...spare, ...group.filter(x => x !== it && !spare.includes(x) && close(it, x))]
+          .filter(x => rank(x) < 9).sort((a, b) => rank(a) - rank(b) || (a === it ? -1 : b === it ? 1 : 0));
+        const main = copies[0] || it;
+        more[it.id] = [nice(it.t), it.ot && it.ot !== it.t ? it.ot : "", it.src, it.pg || "", copies.slice(1, 4).map(address), nice(it.sub || "")];
+        const video = copies.find(x => x.vi && x !== main);
+        return [address(main), Math.round(main.d || it.d || 0), it.id, ...(video ? [address({ vi: video.vi })] : [])];
+      });
+      const index = book.l.length;
+      book.l.push([lesson.topic, parts]);
+      lessonAt.set(key, index);
+      lesson.parts.forEach(({ it, spare }, p) => {
+        for (const x of [it, ...spare]) if (!where.has(x.id)) where.set(x.id, [shelf.slug, index, p]);
+      });
+      seconds += lesson.d;
+      for (const { it } of lesson.parts) distinct.set(clusters.of(it), it.d || 0);
+      return index;
+    };
+
+    const putSet = (set, unitIndex) => {
+      const lessons = set.lessons.map(putLesson);
+      const key = set.key + "|" + lessons.join(",");
+      if (setAt.has(key)) return setAt.get(key);
+      const index = book.s.length;
+      book.s.push([set.title, set.langs.join(","), lessons, set.topic, set.year ? nice(set.year) : "", nice(set.place)]);
+      setAt.set(key, index);
+      if (!courses.has(set.key)) courses.set(set.key, { title: set.title, langs: set.langs, sets: [], units: [] });
+      const c = courses.get(set.key);
+      c.sets.push(index);
+      c.units.push(unitIndex);
+      return index;
+    };
+
+    vols.forEach((vol, volIndex) => {
+      const list = [], empties = [];
+      vol.units.forEach((u, position) => {
+        if (!u.sets.length && !u.wide.length) { empties.push([position, u.title, u.note, u.number || ""]); report.empty++; return; }
+        const index = book.u.length;
+        book.u.push(null);
+        const sets = u.sets.map(s => putSet(s, index));
+        const wide = u.wide.map(s => putSet(s, index));
+        book.u[index] = [u.id, u.title, u.note, u.number || "", sets, wide, u.extra ? 1 : 0, position, volIndex];
+        list.push(index);
+        pages.push(`${shelf.slug}/${u.id}`);
+
+        // old addresses named the folder, the section or the maamar of a recording
+        const tracks = [...u.sets, ...u.wide].flatMap(s => s.items);
+        for (const name of new Set([u.raw, ...u.sets.flatMap(s => s.items).flatMap(i => [i.sec, i.ma, i.v])].filter(Boolean))) {
+          const n = tracks.filter(i => i.sec === name || i.ma === name || i.v === name || u.raw === name).length;
+          if (!oldNames.has(name) || oldNames.get(name)[1] < n) oldNames.set(name, [u.id, n]);
+        }
+
+        indexUnit(find, shelf, shelfIndex, vol, u, index, book, sets, found);
+      });
+      book.v.push([vol.name, list]);
+      if (empties.length) book.e.push([volIndex, empties]);
+    });
+
+    // a copy that was folded into a fuller recording still answers to its old link
+    for (const it of items) {
+      if (where.has(it.id) || it.cat !== (shelf.cat || "ספרים")) continue;
+      const twin = (clusters.members.get(clusters.of(it)) || []).find(x => where.get(x.id)?.[0] === shelf.slug);
+      if (twin) where.set(it.id, where.get(twin.id));
+    }
+
+    for (const [key, c] of courses) {
+      const n = c.sets.reduce((k, i) => k + book.s[i][2].length, 0);
+      if (new Set(c.units).size < 3 || n < 8) continue;
+      book.c.push([shortId(shelf.slug + key), c.title, c.langs.join(","), c.sets, c.units]);
+    }
+    book.c.sort((a, b) => b[4].length - a[4].length);
+
+    write(`books/${shelf.slug}.js`, `OTZAR.book(${js(shelf.slug)},${js(book)})`);
+    write(`more/${shelf.slug}.js`, `OTZAR.more(${js(shelf.slug)},${js(more)})`);
+    books.set(shelf.slug, book);
+    pages.push(shelf.slug);
+    old.cat[`${shelf.cat || "ספרים"}|${shelf.rebbe || ""}|${shelf.raw || ""}`] ??= shelf.slug;
+    old.u[shelf.slug] = Object.fromEntries([...oldNames].map(([name, [id]]) => [name, id]));
+    shelves.push([shelf.slug, shelf.name, shelf.part, shelf.about, shelf.cover, REBBES.findIndex(r => r.raw === shelf.rebbe),
+      book.u.length, book.l.length, Math.round(seconds / 3600), shelf.voices || "lessons"]);
+    report.units += book.u.length;
+    report.sets += book.s.length;
+    report.lessons += book.l.length;
+  });
+
+  for (const it of items) {                                // a corrected copy opens where its twin was placed
+    if (where.has(it.id)) continue;
+    const twin = (clusters.members.get(clusters.of(it)) || []).find(x => where.has(x.id));
+    if (twin) where.set(it.id, where.get(twin.id));
+  }
+  const lost = items.filter(it => !where.has(it.id));
+  if (lost.length) throw new Error(`${lost.length} recordings have no place on the site, first: ${lost[0].id} ${lost[0].t}`);
+
+  const idRows = Array.from({ length: ID_FILES }, () => []);
+  for (const [id, [slug, lesson, part]] of where) {
+    idRows[idFile(id)].push(`${id} ${SHELVES.findIndex(s => s.slug === slug)} ${lesson}${part ? " " + part : ""}`);
+  }
+  idRows.forEach((rows, n) => write(`ids/${n}.js`, `OTZAR.ids(${n},${js(rows.sort().join("\n"))})`));
+  write("find.js", `OTZAR.find(${js(find)})`);
+  write("old.js", `OTZAR.old(${js(old)})`);
+
+  const boot = {
+    shelves, rebbes: REBBES.map(r => [r.name, r.about]), groups: GROUPS,
+    recordings: distinct.size, hours: Math.round([...distinct.values()].reduce((a, b) => a + b, 0) / 3600),
+    ...homePage(books, content, shortId),
+  };
+  const version = stamp(hash, boot, write);
+  sitemap(pages);
+  console.log(`BUILT site files v=${version}: ${report.units} folders, ${report.sets} recordings, ${report.lessons} lessons; ${boot.recordings} different recordings, ${boot.hours} hours; `
+    + `${report.empty} printed entries without a recording. boot ${kb(fs.statSync(path.join(DATA, "boot.js")).size)}, find ${kb(sizes["find.js"])}, old ${kb(sizes["old.js"])}, `
+    + `books ${kb(sum(sizes, "books/"))}, more ${kb(sum(sizes, "more/"))}, ids ${kb(sum(sizes, "ids/"))}`);
+  return { items, where, books, boot, find, report, version };
+}
+
+// Words of source file names that would only fill the index
+const DULL = /^(?:[#|›—–&+*]*\d{0,3}|[א-ת]|[a-z]{1,2}\d*|\d+[a-zא-ת]|צד|חלק|חלקים|שיעור|שיעורים|שיעורי|סדרה|סדרת|מספר|יואל|כהן|כהאן|הרב|של|לא|מסודר|אייפוד|פודקאסט|מאגר|ספרים|אדמור|זיע|הזקן|חזרה|מהתוועדות|אידיש|עברית|yiddish|hebrew|yoel|reb|rabbi|kahn|cohen|the|with|from|and|for|voice\d*|phone|mp3|wma|wav|part|side|tape|disc|track|drive|google|copy|audio|nb\d+)$/;
+
+/* Search: every folder, and every lesson whose own name says more than its folder does. */
+function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found) {
+  const words = s => normSearchText(s).split(" ").filter(Boolean);
+  const base = new Set([u.title, u.note, vol.name, shelf.name, shelf.part].flatMap(words));
+  const extra = [...new Set([u.raw, vol.raw, shelf.raw || ""].flatMap(words))].filter(w => !base.has(w));
+  const minutes = Math.round(u.sets.reduce((n, s) => n + s.d, 0) / 60);
+  const list = key => [...new Set(u.sets.map(s => s[key]).filter(Boolean))].map(nice).join(",");
+  const row = find.u.length;
+  find.u.push([shelfIndex, unitIndex, u.id, u.title, u.note, vol.name, u.sets.reduce((n, s) => n + s.lessons.length, 0), minutes,
+    extra.join(" "), [...new Set(u.sets.flatMap(s => s.langs))].join(","), list("year"), list("place")]);
+  for (const w of extra) base.add(w);
+  const seen = new Set();                                   // source words shared by a whole recording are indexed once
+  u.sets.forEach((s, i) => s.lessons.forEach((l, k) => {
+    const lesson = book.s[sets[i]][2][k];
+    if (found.has(lesson)) return;
+    found.add(lesson);
+    const own = [...new Set(l.parts.flatMap(({ it }) => [it.t, it.ot || "", it.sec || "", it.ma || ""]).flatMap(words))]
+      .filter(w => !base.has(w) && !DULL.test(w));
+    const topicWords = new Set(words(l.topic));
+    const text = own.filter(w => !topicWords.has(w)).join(" ");
+    if (!l.topic && (!text || seen.has(text))) return;
+    seen.add(text);
+    find.l.push([row, lesson, l.parts[0].it.id, l.topic, s.lessons.length > 1 ? k + 1 : 0, Math.round(l.d / 60), s.langs.join(","), text]);
+  }));
+}
+
+/* Every file gets a version in its address, so a returning visitor never mixes old and new files. */
+function stamp(hash, data, write) {
+  for (const file of [...ASSETS.filter(f => !f.startsWith("data/")), "manifest.webmanifest"]) {
+    const full = path.join(ROOT, file);
+    if (fs.existsSync(full)) hash.update(fs.readFileSync(full));
+  }
+  const page = path.join(ROOT, "index.html");
+  hash.update(fs.readFileSync(page, "utf8").replace(/\?v=[\w-]+/g, ""));
+  hash.update(js(data));
+  const v = hash.digest("hex").slice(0, 10);
+  const boot = `window.OTZAR_BOOT=${js({ v, ...data })};`;
+  fs.writeFileSync(path.join(DATA, "boot.js"), boot);
+  let text = fs.readFileSync(page, "utf8");
+  for (const file of ASSETS) {
+    text = text.replace(new RegExp(`(["'])(${file.replace(/[.]/g, "\\.")})(?:\\?v=[\\w-]+)?\\1`, "g"), `$1$2?v=${v}$1`);
+  }
+  fs.writeFileSync(page, text);
+  const sw = path.join(ROOT, "sw.js");
+  fs.writeFileSync(sw, fs.readFileSync(sw, "utf8").replace(/const BUILD_VERSION = "[^"]*"/, `const BUILD_VERSION = "${v}"`));
+  return v;
+}
+
+const kb = n => `${Math.round((n || 0) / 1024)} KB`;
+const sum = (sizes, prefix) => Object.entries(sizes).filter(([f]) => f.startsWith(prefix)).reduce((n, [, s]) => n + s, 0);
+
+function sitemap(pages) {
+  const rows = pages.map(p => `  <url><loc>${SITE}/${p}</loc></url>\n`).join("");
+  fs.writeFileSync(path.join(ROOT, "sitemap.xml"),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows}</urlset>\n`);
+}
+
+if (require.main === module) build();
+module.exports = { build, HOSTS, ASSETS, idFile };

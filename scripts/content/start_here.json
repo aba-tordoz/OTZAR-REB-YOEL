@@ -1,0 +1,11 @@
+{
+  "note": "First lessons offered on the home page. id = recording id. title and note are optional.",
+  "lessons": [
+    { "id": "ha_3205", "title": "יהודי. מהו?", "note": "עם ישראל" },
+    { "id": "ma_41", "title": "חירות או עושר?", "note": "פסח" },
+    { "id": "oz_6757", "title": "הקשר בין תורת הסוד והגאולה", "note": "גאולה" },
+    { "id": "ma_0", "title": "עומק הריקוד", "note": "שמחת תורה" },
+    { "id": "ha_3279", "title": "בין אמונה בה׳ וידיעת ה׳", "note": "אמונה" },
+    { "id": "pod_podcast_tanya_54", "title": "תניא, פרק א", "note": "השיעור הראשון" }
+  ]
+}

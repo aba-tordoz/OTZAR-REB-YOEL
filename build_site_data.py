@@ -5,6 +5,7 @@ import json
 import hashlib
 import html
 import shutil
+import subprocess
 import urllib.parse
 from collections import Counter, OrderedDict, defaultdict
 
@@ -4246,9 +4247,6 @@ def build():
         return "seforim_pdf"
 
     chunks_raw = defaultdict(list)
-    rollup_items = defaultdict(list)
-    id_map_grouped = defaultdict(list)
-    pdf_items_slim = []
 
     def slim_item(x):
         cx = {k: v for k, v in x.items() if v not in ("", 0, [], None)}
@@ -4257,190 +4255,35 @@ def build():
         return cx
 
     for x in unified:
-        cid = assign_chunk_id(x)
-        sx = slim_item(x)
-        chunks_raw[cid].append(sx)
-        id_map_grouped[cid].append(x["id"])
-        rollup_items[(x["cat"], x.get("r", ""), x.get("b", ""))].append((cid, x))
-        if not x.get("dupOf"):
-            seen_extra_keys = set()
-            for d in x.get("dups", ()):
-                db = d.get("b")
-                if not db:
-                    continue
-                dcat = d.get("cat") or x["cat"]
-                dr = d.get("r") or x.get("r", "")
-                key = (dcat, dr, db)
-                if key != (x["cat"], x.get("r", ""), x.get("b", "")) and key not in seen_extra_keys:
-                    seen_extra_keys.add(key)
-                    rollup_items[key].append((cid, x))
-        if "pdf" in x.get("f", []) and not x.get("dupOf"):
-            pdf_items_slim.append(sx)
+        chunks_raw[assign_chunk_id(x)].append(slim_item(x))
 
+    # The item store. Visitors never download it: scripts/build_views.js turns it into the small files of the site.
     chunks_dir = os.path.join(DATA_DIR, "chunks")
     if os.path.exists(chunks_dir):
         shutil.rmtree(chunks_dir)
     os.makedirs(chunks_dir, exist_ok=True)
+    for cid in sorted(chunks_raw):
+        c_json = json.dumps(chunks_raw[cid], ensure_ascii=False, separators=(",", ":"))
+        with open(os.path.join(chunks_dir, f"{cid}.js"), "w", encoding="utf-8") as cf:
+            cf.write(f'window.__REBYOEL_CHUNK({json.dumps(cid)},{c_json});\n')
 
-    hash_acc = hashlib.sha256()
-    chunks_meta = OrderedDict()
-    total_chunks_kb = 0.0
-    for cid in sorted(chunks_raw.keys()):
-        c_items = chunks_raw[cid]
-        c_json = json.dumps(c_items, ensure_ascii=False, separators=(",", ":"))
-        c_js = f'window.__REBYOEL_CHUNK({json.dumps(cid)},{c_json});\n'
-        hash_acc.update(c_js.encode("utf-8"))
-        c_path = os.path.join(chunks_dir, f"{cid}.js")
-        with open(c_path, "w", encoding="utf-8") as cf:
-            cf.write(c_js)
-        kb = round(os.path.getsize(c_path) / 1024, 1)
-        total_chunks_kb += kb
-        chunks_meta[cid] = {"f": f"data/chunks/{cid}.js", "n": len(c_items), "kb": kb}
-
-    if pdf_items_slim:
-        # Dedicated compact PDF chunk so 'ספרים ו-PDF' opens in one tiny fetch
-        pdf_json = json.dumps(pdf_items_slim, ensure_ascii=False, separators=(",", ":"))
-        pdf_js = f'window.__REBYOEL_CHUNK("_pdf_all",{pdf_json});\n'
-        hash_acc.update(pdf_js.encode("utf-8"))
-        pdf_path = os.path.join(chunks_dir, "_pdf_all.js")
-        with open(pdf_path, "w", encoding="utf-8") as pf:
-            pf.write(pdf_js)
-        chunks_meta["_pdf_all"] = {
-            "f": "data/chunks/_pdf_all.js",
-            "n": len(pdf_items_slim),
-            "kb": round(os.path.getsize(pdf_path) / 1024, 1),
-            "aux": True,
-        }
-
-    # Precomputed Stage 1/2/3 Browse Rollups across (lang, fmt) combinations
-    stage_rollups = []
-    langs = ("all", "yi", "he", "__unknown__")
-    fmts = ("all", "audio", "video") if HIDE_PDF_AND_TEXT_BOOKS else ("all", "audio", "video", "pdf")
-    for (cat, rb, bk), entry_list in rollup_items.items():
-        bk_chunks = sorted({cid for cid, _ in entry_list})
-        stats = {}
-        for l_val in langs:
-            for f_val in fmts:
-                sub_gids = set()
-                sub_units = set()
-                for _, item in entry_list:
-                    if item.get("dupOf"):
-                        continue
-                    if l_val == "__unknown__":
-                        if item.get("l"):
-                            continue
-                    elif l_val != "all" and l_val not in item.get("l", []):
-                        continue
-                    if f_val != "all" and f_val not in item.get("f", []):
-                        continue
-                    sub_units.add(item.get("pk") or item["id"])
-                    sub_gids.add(item["gid"])
-                if sub_units:
-                    stats[f"{l_val}|{f_val}"] = [len(sub_units), len(sub_gids)]
-        stage_rollups.append({
-            "cat": cat,
-            "r": rb,
-            "b": bk,
-            "chunks": bk_chunks,
-            "stats": stats,
-        })
-
-    payload["meta"]["chunks"] = chunks_meta
-    payload["meta"]["stageRollups"] = stage_rollups
-
-    # ID -> Chunk index file loaded lazily only for unknown ?shiur=<id> / saved bookmarks
-    id_map_path = os.path.join(DATA_DIR, "id_map.js")
-    id_map_js = "window.__REBYOEL_ID_MAP = " + json.dumps(id_map_grouped, ensure_ascii=False, separators=(",", ":")) + ";\n"
-    hash_acc.update(id_map_js.encode("utf-8"))
-    with open(id_map_path, "w", encoding="utf-8") as imf:
-        imf.write(id_map_js)
-
-    # Also fold frontend assets into build_ver so UI/CSS/JS changes always rotate sw.js & ?v=
-    for ui_asset in ("styles.css", "app.js", "config.js", "manifest.webmanifest", "icon.svg"):
-        ap = os.path.join(BASE_DIR, ui_asset)
-        if os.path.exists(ap):
-            with open(ap, "rb") as af:
-                hash_acc.update(af.read())
-    idx_path_pre = os.path.join(BASE_DIR, "index.html")
-    if os.path.exists(idx_path_pre):
-        raw_idx = open(idx_path_pre, encoding="utf-8").read()
-        norm_idx = re.sub(r'\?v=[a-zA-Z0-9_-]+', '', raw_idx)
-        hash_acc.update(norm_idx.encode("utf-8"))
-
-    build_ver = hash_acc.hexdigest()[:10]
-    boot_payload = {"buildVersion": build_ver, "meta": payload["meta"]}
-    boot_path = os.path.join(DATA_DIR, "boot.js")
-    boot_js = "window.SHIURIM_BOOT = " + json.dumps(boot_payload, ensure_ascii=False, separators=(",", ":")) + ";\n"
-    with open(boot_path, "w", encoding="utf-8") as bf:
-        bf.write(boot_js)
-
-    # Remove legacy monolithic file if still present so repo stays fast & clean
-    legacy_js = os.path.join(DATA_DIR, "shiurim_data.js")
-    if os.path.exists(legacy_js):
-        os.remove(legacy_js)
-
-    # Stamp cache-busting ?v=<build_ver> on assets in index.html and sw.js
-    idx_path = os.path.join(BASE_DIR, "index.html")
-    if os.path.exists(idx_path):
-        idx_txt = open(idx_path, encoding="utf-8").read()
-        for asset in ("styles.css", "config.js", "data/boot.js", "app.js"):
-            idx_txt = re.sub(
-                rf'({re.escape(asset)})(?:\?v=[a-zA-Z0-9_-]+)?',
-                rf'\1?v={build_ver}',
-                idx_txt,
-            )
-        with open(idx_path, "w", encoding="utf-8") as idxf:
-            idxf.write(idx_txt)
-
-    sw_path = os.path.join(BASE_DIR, "sw.js")
-    if os.path.exists(sw_path):
-        sw_txt = open(sw_path, encoding="utf-8").read()
-        sw_txt = re.sub(
-            r'const BUILD_VERSION = "[^"]*";',
-            f'const BUILD_VERSION = "{build_ver}";',
-            sw_txt,
-        )
-        with open(sw_path, "w", encoding="utf-8") as swf:
-            swf.write(sw_txt)
-
-    write_sitemap(payload["meta"]["stageRollups"])
-
-    boot_kb = os.path.getsize(boot_path) / 1024
-    idmap_kb = os.path.getsize(id_map_path) / 1024
-    print(
-        f"BUILT chunked data v={build_ver}: boot.js={boot_kb:.1f} KB, id_map.js={idmap_kb:.1f} KB, "
-        f"{len(chunks_raw)} data chunks ({total_chunks_kb / 1024:.2f} MB total) | "
-        f"{len(unified)} items in {len(gid_cnt)} groups ({payload['meta']['multiSeriesCount']} multi-lesson series)"
-    )
+    print(f"ITEM STORE: {len(chunks_raw)} files | {len(unified)} items in {len(gid_cnt)} groups")
     for c in CAT_ORDER:
-        cnt = sum(1 for x in unified if x["cat"] == c)
-        print(f"  CAT {c}: {cnt}")
+        print(f"  CAT {c}: {sum(1 for x in unified if x['cat'] == c)}")
     for rb in REBBE_ORDER:
-        cnt = sum(1 for x in unified if x["r"] == rb)
-        print(f"    REBBE {rb}: {cnt}")
+        print(f"    REBBE {rb}: {sum(1 for x in unified if x['r'] == rb)}")
+    build_views()
 
 
-def write_sitemap(rollups):
-    """List the main pages for search engines, using the same addresses app.js produces."""
-    pages = [{}, {"view": "catalog"}, {"view": "portals"}]
-    by_cat = {}
-    for row in rollups:
-        books = by_cat.setdefault(row["cat"], [])
-        if (row.get("r") or "", row["b"]) not in books:
-            books.append((row.get("r") or "", row["b"]))
-    for cat, books in by_cat.items():
-        names = {b for _, b in books}
-        if cat == "ספרים":
-            pages.append({"cat": cat})
-            pages += [{"cat": cat, "r": r, "b": b} if r else {"cat": cat, "b": b} for r, b in books]
-        else:
-            pages.append({"cat": cat, "b": names.pop()} if len(names) == 1 else {"cat": cat})
-    base = "https://otzar-reb-yoel.vercel.app/"
-    locs = [base + ("?" + urllib.parse.urlencode(p) if p else "") for p in pages]
-    with open(os.path.join(BASE_DIR, "sitemap.xml"), "w", encoding="utf-8", newline="\n") as f:
-        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
-        f.writelines(f"  <url><loc>{html.escape(u)}</loc></url>\n" for u in locs)
-        f.write("</urlset>\n")
+def build_views():
+    """The files visitors download: data/books, data/find.js, sitemap.xml, versions in index.html and sw.js."""
+    node = shutil.which("node")
+    if not node:
+        raise SystemExit("The item store is ready, but Node.js is missing, so the site files were not rebuilt. "
+                         "Install Node.js from nodejs.org, then run: node scripts/build_views.js")
+    result = subprocess.run([node, os.path.join(BASE_DIR, "scripts", "build_views.js")], cwd=BASE_DIR)
+    if result.returncode:
+        raise SystemExit("scripts/build_views.js failed: the site files were not rebuilt.")
 
 
 if __name__ == "__main__":

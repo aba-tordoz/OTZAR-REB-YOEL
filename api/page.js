@@ -1,0 +1,88 @@
+/* Every address that is not a file: /tanya, /tanya/<chapter>, /s/<recording>, /library ...
+   Sends the normal page with the right name, link preview and content already in it, so a shared link shows
+   what it is and search engines can read it. The browser then takes over (js/app.js) with the same templates. */
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const V = require("../js/views.js");
+
+const ROOT = join(__dirname, "..");
+const SITE = "https://otzar-reb-yoel.vercel.app";
+const NAME = "אוצר שיעורי ר׳ יואל";
+const cache = new Map();
+const text = file => { if (!cache.has(file)) cache.set(file, readFileSync(join(ROOT, file), "utf8")); return cache.get(file); };
+function parsed(file, from) {
+  const key = "json:" + file;
+  if (!cache.has(key)) { const s = text(file); cache.set(key, JSON.parse(s.slice(s.indexOf(from), Math.max(s.lastIndexOf("}"), s.lastIndexOf('"')) + 1))); }
+  return cache.get(key);
+}
+const boot = () => parsed("data/boot.js", "{");
+const book = slug => parsed(`data/books/${slug}.js`, "{");
+
+/* recording id -> place. The same rule as findId() in js/app.js */
+function find(id) {
+  if (!/^[\w-]{3,120}$/.test(id)) return null;
+  let n = 0;
+  for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521;
+  const rows = parsed(`data/ids/${n % 16}.js`, '"').split("\n"), row = rows.find(r => r.startsWith(id + " "));
+  if (!row) return null;
+  const [, shelf, lesson] = row.split(" "), slug = boot().shelves[shelf][0], b = book(slug);
+  for (const kind of [4, 5]) for (let i = 0; i < b.u.length; i++) for (const set of b.u[i][kind]) {
+    const at = b.s[set][2].indexOf(+lesson);
+    if (at >= 0) return { slug, book: b, unit: V.readUnit(b, i), set, at };
+  }
+  return null;
+}
+
+const PLAIN = { library: ["ספרייה", "כל השיעורים של ר׳ יואל כהן, לפי ספר ונושא."], search: ["חיפוש", "חיפוש בכל שיעורי ר׳ יואל כהן."], my: ["שלי", ""], more: ["עוד", ""], feedback: ["יצירת קשר", ""], send: ["שליחת הקלטות", ""], about: ["על האתר", ""] };
+
+function view(path, query) {
+  const b = boot(), [a = "", unit = "", course = ""] = path.split("/");
+  if (path === "share" || (a === "s" && unit)) {
+    const f = find(a === "s" ? unit : String(query.shiur || ""));
+    if (!f) return { status: a === "s" ? 404 : 200, title: "", about: "", html: "", hidden: true };
+    const t = V.track(V.shelfOf(b, f.slug), f.book, f.unit, f.set, f.at);
+    return { title: t.title, about: V.facts([t.sub, t.topic, V.length(t.d), "שיעור של ר׳ יואל כהן"]), html: V.unitPage(b, f.slug, f.book, f.unit.id, { open: f.set }), canonical: `${f.slug}/${f.unit.id}`, slug: f.slug };
+  }
+  if (PLAIN[path]) return { title: PLAIN[path][0], about: PLAIN[path][1], html: path === "library" ? V.library(b) : "", canonical: path, hidden: ["my", "about"].includes(path) };
+  if (!b.shelves.some(s => s[0] === a)) return { status: 404, title: "העמוד לא נמצא", about: "", html: "", hidden: true };
+  const data = book(a), m = V.meta(b, a, data, unit === "series" ? "" : unit);
+  const html = unit === "series" ? (course ? V.coursePage(b, a, data, course) : V.shelfPage(b, a, data, { courses: true })) : unit ? V.unitPage(b, a, data, unit) : V.shelfPage(b, a, data);
+  return { ...m, html: html || V.shelfPage(b, a, data), canonical: html ? path : a, slug: a };
+}
+
+function render(path, query) {
+  let html = text("index.html").replace(/\b(src|href)="(?!https?:|\/|#|data:)(?:\.\/)?([^"]*)"/g, '$1="/$2"');
+  let v;
+  V.setHref(route => "/" + route);
+  try { v = view(path, query); } catch (error) { console.warn("page", path, error.message); return { status: 200, html }; }
+  const set = (pattern, value) => { html = html.replace(pattern, (_, before, after) => before + V.esc(value) + after); };
+  if (v.title) {
+    const title = `${v.title} | ${NAME}`;
+    html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${V.esc(title)}</title>`);
+    set(/(<meta property="og:title" content=")[^"]*(")/, v.title);
+    if (v.about) { set(/(<meta property="og:description" content=")[^"]*(")/, v.about); set(/(<meta name="description" content=")[^"]*(")/, v.about); }
+  }
+  if (v.canonical) set(/(<link rel="canonical" href=")[^"]*(")/, `${SITE}/${v.canonical}`);
+  if (v.hidden) html = html.replace("</title>", '</title>\n  <meta name="robots" content="noindex">');
+  if (v.slug) html = html.replace("</head>", () => `  <link rel="preload" as="script" href="/data/books/${v.slug}.js?v=${boot().v}">\n</head>`);
+  if (v.html) html = html.replace(/<main id="page"([^>]*)><!--page--><!--\/page-->/, (_, more) => `<main id="page"${more} data-server="1">${v.html}`);
+  return { status: v.status || 200, html };
+}
+
+module.exports = (req, res) => {
+  const url = new URL(req.url || "/", "http://localhost"), query = req.query || Object.fromEntries(url.searchParams);
+  let path = typeof query.path === "string" ? query.path : url.pathname;
+  try { path = decodeURIComponent(path); } catch { /* keep it as it came */ }
+  path = path.replace(/^\/+|\/+$/g, "");
+  if (/\.\w{1,12}$/.test(path)) { res.statusCode = 404; res.setHeader("Content-Type", "text/plain; charset=utf-8"); return res.end("Not found"); }
+  if (path === "basi5727") {
+    let to = "/maamarim";
+    try { to += "/" + parsed("data/old.js", "{").u.maamarim['באתי לגני - תשכ"ז']; } catch { /* the book itself is close enough */ }
+    res.statusCode = 302; res.setHeader("Location", to); return res.end();
+  }
+  const page = render(path, query);
+  res.statusCode = page.status;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", page.status === 200 ? "public, max-age=0, s-maxage=86400" : "no-store");
+  res.end(page.html);
+};

@@ -1,14 +1,19 @@
 {
-  "name": "אוצר שיעורי ר' יואל",
-  "short_name": "שיעורי ר' יואל",
-  "description": "הארכיון המאוחד לשיעורי, חזרות, התוועדויות וספרי הגה\"ח רבי יואל כהן ע\"ה",
+  "id": "/index.html",
+  "name": "אוצר שיעורי ר׳ יואל",
+  "short_name": "ר׳ יואל",
+  "description": "אלפי שיעורים של ר׳ יואל כהן ע״ה להאזנה חופשית",
   "lang": "he",
   "dir": "rtl",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f8f9f5",
-  "theme_color": "#f9faf6",
+  "theme_color": "#f8f9f5",
+  "categories": [
+    "education",
+    "music"
+  ],
   "icons": [
     {
       "src": "assets/ashrei-icon-192.png",
@@ -27,6 +32,16 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "חיפוש",
+      "url": "./search"
+    },
+    {
+      "name": "שלי",
+      "url": "./my"
     }
   ]
 }

@@ -138,7 +138,7 @@ def _num(n):
 
 def dates(s):
     """5766 -> תשס"ו, 19 כסלו / יט כסלו -> י"ט כסלו, תשכו -> תשכ"ו"""
-    s = re.sub(r"(?<=[א-ת])(?:[”“]|'')(?=[א-ת])", '"', s)      # not ״: the printed contents in app.js use it in labels
+    s = re.sub(r"(?<=[א-ת])(?:[”“]|'')(?=[א-ת])", '"', s)      # not ״: the printed contents in scripts/views use it in labels
     s = _YEAR.sub(lambda m: heb_year(int(m.group())), quote_year(s))
     s = _DAY.sub(lambda m: "-".join(_num(int(g)) for g in m.groups() if g) + " ", s)
     s = _DAY_WORD.sub(lambda m: (m.group(1) + "'" if len(m.group(1)) == 1 else f'{m.group(1)[0]}"{m.group(1)[1]}') + " ", s)
