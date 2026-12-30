@@ -687,6 +687,11 @@ def video():
         p.click("#player [data-act=toggle]")
         check("and goes on when it opens again", until(p, "full.open && OtzarPlayer.state.status === 'playing' && OtzarPlayer.time() > 107", 4), p.evaluate(STATE))
         check("no errors", not log["errors"], log["errors"][:3])
+    with site("phone") as (p, log):
+        p.route("https://www.youtube-nocookie.com/**", lambda route: route.fulfill(status=200, content_type="text/html", body="<html></html>"))
+        go(p, "s/yt_3pu_0mzhIPw", 700)
+        p.locator("#full [data-act=toggle]").first.tap()
+        check("where YouTube is blocked the player says so", until(p, "document.querySelector('#fullVideo [role=alert]')?.textContent.includes('חסום') && OtzarPlayer.state.status === 'error'", 14), p.evaluate(STATE))
 
 
 AUDIT = r"""() => {

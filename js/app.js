@@ -606,7 +606,13 @@
       <p class="hint">השיעור הזה מתנגן מיוטיוב. <a href="https://www.youtube.com/watch?v=${encodeURIComponent(id)}" target="_blank" rel="noopener">לפתיחה ביוטיוב</a></p>`;
     const mine = frame = $("fullVideo").querySelector("iframe");
     let knocks = 0;
-    const knock = () => { if (frame !== mine || answers || knocks++ > 20) return; tell({ event: "listening" }); setTimeout(knock, 500); };
+    const knock = () => {
+      if (frame !== mine || answers) return;
+      if (knocks++ < 16) { tell({ event: "listening" }); return setTimeout(knock, 500); }
+      // Eight seconds without an answer: many of our visitors have a filtered connection
+      $("fullVideo").querySelector(".hint").innerHTML = '<b role="alert">השיעור הזה נמצא רק ביוטיוב, ויוטיוב לא נפתח כאן. אולי הוא חסום בחיבור שלכם.</b>';
+      if (P.state.autoplay) P.giveUp(P.position());
+    };
     frame.addEventListener("load", knock, { once: true });
   }
   addEventListener("message", e => {
