@@ -430,17 +430,15 @@
     const add = (u, s) => b.s[s][2].forEach((_, k) => { if (s === set && k === at && (u.id === unit.id || !all.found)) { index = all.length; all.found = u.id === unit.id || !all.found; } all.push(trackAt(slug, b, u, s, k)); });
     const c = b.c.find(x => (course ? x[0] === course : x[3].includes(set)));
     if (shelf.voices === "songs") b.u.forEach((_, i) => { const u = V.readUnit(b, i); add(u, u.sets[0]); });
-    else if (c && shelf.voices !== "topics") {             // a lesson on two chapters stands in both, and plays once
-      const place = new Map();
-      c[3].forEach((s, k) => {
-        const u = V.readUnit(b, c[4][k]);
-        b.s[s][2].forEach((l, i) => {
-          const chosen = s === set && i === at && (u.id === unit.id || !all.found);
-          if (!place.has(l)) place.set(l, all.push(trackAt(slug, b, u, s, i)) - 1);
-          else if (s === set && u.id === unit.id) all[place.get(l)] = trackAt(slug, b, u, s, i);     // named after the chapter that was opened
-          if (chosen) { index = place.get(l); all.found = u.id === unit.id; }
-        });
-      });
+    else if (c && shelf.voices !== "topics") {             // a lesson on several chapters stands in each of them, and plays once: in the chapter that was opened
+      const units = c[4].map(n => V.readUnit(b, n)), exact = c[3].findIndex((s, k) => s === set && units[k].id === unit.id), here = exact < 0 ? c[3].indexOf(set) : exact;
+      const mine = new Set(b.s[set][2]), done = new Set();
+      c[3].forEach((s, k) => b.s[s][2].forEach((l, i) => {
+        if (k !== here && (mine.has(l) || done.has(l))) return;
+        done.add(l);
+        if (k === here && i === at) index = all.length;
+        all.push(trackAt(slug, b, units[k], s, i));
+      }));
     }
     else if (shelf.voices === "topics") V.orderSets(b, unit.sets, language).forEach(s => add(unit, s));
     else add(unit, set);
@@ -1029,7 +1027,7 @@
     route.query = new URLSearchParams(`open=${vol}`);
   }, true);
 
-  window.OtzarApp = { load, data: key => loaded.get(key), acts: ACTS, book, go, open, mark, toast, sheet, closeLayer, addressOf, chips: V.chips, BOOT, V, P, get language() { return language; }, hebrewDate, weekHtml };
+  window.OtzarApp = { load, data: key => loaded.get(key), acts: ACTS, book, go, open, mark, toast, sheet, closeLayer, addressOf, chips: V.chips, BOOT, V, P, get language() { return language; }, hebrewDate, weekHtml, queue: queueOf };
 
   /* ================= start ================= */
   (async () => {

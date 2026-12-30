@@ -2,7 +2,7 @@
                                         python scripts/verify_site.py data player    (only these parts)
 Needs Node.js, Google Chrome and `pip install playwright`. Uses no internet: recordings are replaced by silence.
 Must end with ALL CHECKS PASSED and exit code 0."""
-import contextlib, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request
+import gzip, contextlib, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = int(os.environ.get("VERIFY_PORT", "0"))
@@ -171,7 +171,10 @@ def data():
     check("Melukat: at least 125 maamarim with recordings", sum(len(v[1]) for v in books["melukat"]["v"][:6]) >= 125)
     check("Kuntres Inyana has its 21 sections", len(titles("inyana")) >= 21 or len(books["inyana"]["u"]) == 1, len(titles("inyana")))
     size = lambda f: os.path.getsize(os.path.join(ROOT, f)) // 1024
-    check("the first visit stays light", size("data/boot.js") < 20 and size("js/app.js") + size("js/views.js") + size("js/player.js") + size("styles.css") < 160, [size("data/boot.js"), size("js/app.js")])
+    # What a phone downloads on the first visit: the files as they are sent, compressed
+    sent = lambda f: len(gzip.compress(open(os.path.join(ROOT, f), "rb").read(), 9))
+    weight = sum(sent(f) for f in ("index.html", "styles.css", "js/early.js", "js/text.js", "js/views.js", "js/player.js", "js/app.js", "data/boot.js"))
+    check("the first visit stays light: under 75 KB of code and lists", weight < 75 * 1024, f"{weight // 1024} KB")
     check("no file of a book is heavy", max(size(f"data/books/{s}.js") for s in books) < 420, max((size(f"data/books/{s}.js"), s) for s in books))
     week = boot["weeks"]
     check("the weekly parsha table covers the coming year", (time.time() - time.mktime(time.strptime(week["first"], "%Y-%m-%d"))) / 604800 + 52 < len(week["abroad"]))
@@ -737,6 +740,11 @@ def player():
         check("from the beginning", until(p, "OtzarPlayer.time() < 5"), p.evaluate(STATE))
     with site("phone") as (p, log):
         go(p, "tanya")
+        wrong = p.evaluate("""(() => { const b = OtzarApp.data('books/tanya'), id = l => b.l[l][1][0][2], bad = [];
+            for (const c of b.c.slice(0, 6)) c[3].forEach((s, k) => { const own = b.s[s][2].map(id), q = OtzarApp.queue('tanya', b, OtzarApp.V.readUnit(b, c[4][k]), s, 0, c[0]);
+              const got = q[0].map(t => t.id); if (own.some((x, i) => got[q[1] + i] !== x) || new Set(q[0].map(t => t.id + t.parts.length)).size !== got.length) bad.push([c[1], b.u[c[4][k]][1]]); });
+            return bad; })()""")
+        check("a chapter of a series plays complete and in order, and no lesson twice", wrong == [], wrong[:3])
         first = p.locator(".chapter").first
         first.click()
         p.wait_for_timeout(300)
