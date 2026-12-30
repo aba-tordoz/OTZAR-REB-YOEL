@@ -10,29 +10,53 @@ const MAX_CHUNK_BYTES = 1572864; // 1.5 MB per range chunk (well under Vercel's 
 const DRIVE_ID_RE = /^[a-zA-Z0-9_-]{15,80}$/;
 const DRIVE_RK_RE = /^[a-zA-Z0-9_-]{6,80}$/;
 
-const ALLOWED_HOSTS = new Set([
-  "video.chasidut.net",
-  "media.heichalapp.com",
-  "merkazanash.com",
-  "www.merkazanash.com",
-  "us-east-1.linodeobjects.com",
-  "d3ctxlq1ktw2nl.cloudfront.net",
-  "otzerhachassidus.com",
-  "www.otzerhachassidus.com",
-  "heichalmenachemmonsey.org",
-  "www.heichalmenachemmonsey.org",
-  "chassidus.com",
-  "www.chassidus.com",
-  "anchor.fm",
-  "files.anash.org",
-  "pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev",
-  "cloudfront.net",
-]);
+// Where the site's recordings are: the host and the folder. Some hosts are shared with other people (Linode, anchor.fm).
+// scripts/verify_stream.js checks that every address of the site passes.
+const SOURCES = {
+  "media.heichalapp.com": /^\/\d\d\//,
+  "pub-ff2ac10fe5b74fc6902407c615e54f2a.r2.dev": /^\/audio\//,
+  "us-east-1.linodeobjects.com": /^\/ba754db94f9340e79835a5550ed2f3c9\//,
+  // The end of a podcast address is the address of the file itself, written into it
+  "anchor.fm": /^\/s\/(?:45ba83a4|67553a2c|d53b97d4|da801cec)\/podcast\/play\/\d+\/https%3A%2F%2Fd3ctxlq1ktw2nl\.cloudfront\.net%2F(?:staging|production)%2F[\w.%-]+$/i,
+  "merkazanash.com": /^\/sites\/default\/files\//,
+  "www.merkazanash.com": /^\/sites\/default\/files\//,
+  "video.chasidut.net": /^\/uploads\//,
+};
+function onOurList(url) {
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.port) return false;
+  return !!Object.hasOwn(SOURCES, url.hostname) && SOURCES[url.hostname].test(url.pathname) && !/(?:%2f|%5c|\/)\.{1,2}(?:%2f|%5c|\/|$)/i.test(url.pathname.replace(/%2e/gi, "."));
+}
+
+/* Where a source may send us on to. The two storage services answer themselves, and Drive stays with Google.
+   Where the others send us is not written down anywhere, so any public https address is accepted from them,
+   and the server's log shows which one it was. What comes back must still be sound or video, in small pieces. */
+const DRIVE = /(?:^|\.)(?:drive\.google\.com|drive\.usercontent\.google\.com|googleusercontent\.com)$/;
+function mayFollow(from, to) {
+  if (onOurList(to)) return true;
+  if (to.protocol !== "https:" || to.username || to.password || to.port) return false;
+  if (DRIVE.test(from.hostname)) return DRIVE.test(to.hostname);
+  if (/(?:linodeobjects\.com|r2\.dev)$/.test(from.hostname)) return false;
+  if (!/^[a-z\d.-]+\.[a-z]{2,}$/.test(to.hostname) || /\.(?:local|internal|localhost)$/.test(to.hostname)) return false;
+  console.warn(`stream: ${from.hostname} sent us on to ${to.hostname}`);
+  return true;
+}
+async function fetchAllowed(address, options) {
+  let url = new URL(address);
+  const first = url;
+  for (let step = 0; step < 5; step++) {
+    const answer = await fetch(url.href, { ...options, redirect: "manual" }), next = answer.headers.get("location");
+    if (![301, 302, 303, 307, 308].includes(answer.status) || !next) return answer;
+    await answer.body?.cancel().catch(() => {});
+    url = new URL(next, url);
+    if (!mayFollow(first, url)) throw new Error(`stream: not following to ${url.hostname}`);
+  }
+  throw new Error("stream: too many redirects");
+}
 
 // The Drive files of the site (written by scripts/build_views.js), so the proxy does not serve other people's files
 let driveFiles;
 function onTheSite(id) {
-  try { driveFiles ??= new Set(readFileSync(join(__dirname, "..", "data", "drive.txt"), "utf8").split("\n")); } catch { driveFiles = new Set(); }
+  try { driveFiles ??= new Set(readFileSync(join(__dirname, "..", "data", "drive.txt"), "utf8").split(/\r?\n/)); } catch { driveFiles = new Set(); }
   return !driveFiles.size || driveFiles.has(id);           // without the list a recording is better than silence
 }
 
@@ -63,10 +87,7 @@ function buildTargetUrl(query) {
   if (query.url) {
     try {
       const parsed = new URL(String(query.url));
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-      const host = parsed.hostname.toLowerCase();
-      if (!ALLOWED_HOSTS.has(host)) return null;
-      return parsed.toString();
+      return onOurList(parsed) ? parsed.toString() : null;
     } catch {
       return null;
     }
@@ -154,13 +175,12 @@ module.exports = async (req, res) => {
         "Range": `bytes=${start}-${end}`,
         "Accept-Encoding": "identity",
       },
-      redirect: "follow",
       signal: AbortSignal.timeout(8000),
     };
-    let upstream = await fetch(targetUrl, fetchOptions);
+    let upstream = await fetchAllowed(targetUrl, fetchOptions);
     if ([502, 503, 504].includes(upstream.status)) {
       await upstream.body?.cancel().catch(() => {});
-      upstream = await fetch(targetUrl, { ...fetchOptions, signal: AbortSignal.timeout(8000) });
+      upstream = await fetchAllowed(targetUrl, { ...fetchOptions, signal: AbortSignal.timeout(8000) });
     }
 
     const rawCt = (upstream.headers.get("content-type") || "").toLowerCase();

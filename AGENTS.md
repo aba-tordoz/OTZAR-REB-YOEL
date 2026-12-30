@@ -57,7 +57,7 @@
 | `data/drive.txt` | The Google Drive files that `api/stream.js` may pass on. |
 | `api/page.js` | Every address that is not a file: the same page with its title, link preview and content for WhatsApp and search engines. |
 | `api/feedback.js` | Passes the site's own forms on to the owner's Google Forms. Stores nothing. |
-| `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources, clear sound). Only hosts in its allow-list. Every new audio host must be added there **and** to the host letters in `js/player.js` and `scripts/build_views.js`. |
+| `api/stream.js` | Range-capped streaming proxy (Google Drive, HTTP-only sources, clear sound). Only the hosts and folders in its list, and where they may send on to. Every new audio host or folder must be added there **and** to the host letters in `js/player.js` and `scripts/build_views.js`. |
 | `scripts/build_views.js` + `scripts/views/*.js` | Item store → site files. `shelves.js` the shelves; `tree.js` printed order; `edits.js` proven corrections; `order.js` calendar, parsha and topic order; `sets.js` recordings, tape sides, copies; `naming.js`, `compose.js` names on screen; `takes.js` names of the recordings of one folder and of whole series (the build stops when two are alike). |
 | `scripts/views/old.js` | Folder names in links of the old site → the folder or volume that holds those recordings now. |
 | `scripts/content/*.json` | Checked by hand: `search_words.json` (search: other names of books, abbreviations, standard spellings of one word), `edits/` (recordings moved, with the proof), `unit_names.json`, `volume_names.json`, `lesson_titles.json`, `same_recordings.json`, `start_here.json` (home page), `holidays.json`, `parsha_weeks.json`. |
