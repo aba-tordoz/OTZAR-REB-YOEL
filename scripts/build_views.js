@@ -21,7 +21,7 @@ const { buildClusters } = require("./views/sets.js");
 const { load: loadContent } = require("./views/content.js");
 const { homePage, dayNote } = require("./views/home.js");
 const { related, relatedDays } = require("./views/related.js");
-const { normSearchText, englishKey } = require("../js/text.js");
+const { normSearchText, atzeres, englishKey } = require("../js/text.js");
 const { addressMap } = require("./views/old.js");
 const WORDS = require("./content/search_words.json");
 const V = require("../js/views.js");
@@ -81,8 +81,8 @@ function build() {
   const shelves = [];
   const books = new Map();
   const plainWords = list => (list || []).map(s => normSearchText(s, true));
-  const find = { u: [], l: [], v: [], books: SHELVES.map(s => plainWords(WORDS.books[s.slug])), short: WORDS.short, same: WORDS.same.map(plainWords),
-    c: [], by: { he: [], yi: [] }, names: [], numbers: spoken(WORDS.numbers), english: spoken(WORDS.english) };
+  const find = { u: [], l: [], v: [], books: SHELVES.map(s => plainWords(WORDS.books[s.slug])), short: WORDS.short, whole: WORDS.whole, same: WORDS.same.map(plainWords),
+    c: [], by: { he: [], yi: [] }, names: [], rebbes: REBBES.map(r => plainWords([r.name, ...WORDS.rebbes[r.name]])), numbers: spoken(WORDS.numbers), english: spoken(WORDS.english) };
   const labelOf = new Map(START.map(l => [l.id, l.note]));
   const oldCats = {}, labels = [];
   const report = { units: 0, sets: 0, lessons: 0, empty: 0 };
@@ -231,7 +231,7 @@ const spoken = list => Object.fromEntries(Object.entries(list).flatMap(([to, nam
 
 /* Search: every folder, and every lesson whose own name says more than its folder does. */
 function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found, labelOf) {
-  const words = s => normSearchText(s).split(" ").filter(Boolean);
+  const words = s => normSearchText(atzeres(s)).split(" ").filter(Boolean);
   const base = new Set([u.title, u.note, vol.name, shelf.name, shelf.part].flatMap(words));
   const extra = [...new Set([u.raw, vol.raw, shelf.raw || ""].flatMap(words))].filter(w => !base.has(w));
   const minutes = Math.round(u.sets.reduce((n, s) => n + s.d, 0) / 60);

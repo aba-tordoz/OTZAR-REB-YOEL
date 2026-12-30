@@ -33,9 +33,9 @@
     [/\bmeluk(?:at|ot)\b/g, "מלוקט"],
     [/\btorah\s*o[iy]r\b/g, "תורה אור"],
     [/\bderech\s*mitzv(?:os|ot|osecha)\b/g, "דרך מצותיך"],
-    [/\bba?asi\s*legani\b/g, "באתי לגני"],
+    [/\bba?a[st]i\s*l\s*e?gani\b/g, "באתי לגני"],
     [/\bhachodesh\b/g, "החודש"],
-    [/\bnig(?:un|unim)\b/g, "ניגון|ניגונים"],
+    [/\bnigg?un(?:im)?\b/g, "ניגון|ניגונים"],
     [/\bparsh(?:as|at|a)\b/g, "פרשת|פרשה"],
     [/\bvei?yadata\b/g, "וידעת"],
     [/\bveata\b/g, "ועתה"],
@@ -175,10 +175,12 @@
       return n ? space + "פרק#" + n + "#" : match;
     });
   }
+  // Without its sign, שמ״ע (שמיני עצרת) would be read as the word שמע
+  const atzeres = str => String(str).replace(/(^|[^א-ת])([ובל]?)שמ["״”“]ע(?![א-ת])/g, "$1$2שמיני עצרת");
   const catalogFull = memo((s) => expandYearSearchTokens(expandChapters(normSearchText(s))), 20000);
   function catalogSearchText(str, skipExpand = false) {
     if (!str) return "";
-    return skipExpand ? expandChapters(normSearchText(str, true)) : catalogFull(String(str));
+    return skipExpand ? expandChapters(normSearchText(atzeres(str), true)) : catalogFull(atzeres(str));
   }
 
   function buildQueryTerms(rawQuery) {
@@ -199,5 +201,5 @@
   /* The same for names of parshiyos and days, however they are cut into words: ki sisa = kisisa, re'eh = reeh */
   const englishKey = tokens => tokens.map(latin).join("").replace(/kh/g, "ch").replace(/w/g, "v").replace(/(.)\1+/g, "$1");
 
-  return { englishKey, chapterNumbers, chapterNumber, normSearchText, catalogSearchText, expandYearSearchTokens, buildQueryTerms, latin, chapterLetters: (n) => HEB_NUM_TO_STR.get(n) || "" };
+  return { englishKey, atzeres, chapterNumbers, chapterNumber, normSearchText, catalogSearchText, expandYearSearchTokens, buildQueryTerms, latin, chapterLetters: (n) => HEB_NUM_TO_STR.get(n) || "" };
 });

@@ -1,5 +1,5 @@
 {
-  "note": "Checked by hand, for js/search.js. books: other names of a book (Hebrew without quotes; English in any usual spelling, see latin() in js/text.js). short: abbreviations. same: standard spellings and forms of one word; a visitor who writes one finds all. english: usual English spellings of parshiyos, days and months; englishKey() in js/text.js brings them to one form, so spaces, doubled letters, kh/ch, w/v and a final t/s need no line of their own. numbers: how a day of the month is spoken. names: other names of one page, by \"shelf|title\"; the page comes first when such a name is the whole question. No typing mistakes here.",
+  "note": "Checked by hand, for js/search.js. books: other names of a book (Hebrew without quotes; English in any usual spelling, see latin() in js/text.js). short: abbreviations. same: standard spellings and forms of one word; a visitor who writes one finds all. english: usual English spellings of parshiyos, days and months; englishKey() in js/text.js brings them to one form, so spaces, doubled letters, kh/ch, w/v and a final t/s need no line of their own. numbers: how a day of the month is spoken. names: other names of one page, by \"shelf|title\"; the page comes first when such a name is the whole question. rebbes: other names of a Rebbe; when such a name is the whole question, his books come first (which books are his: \"rebbe\" in scripts/views/shelves.js). whole: short words that no title has. They are not taken for the beginning of a longer word (שמע is not שמעון). No typing mistakes here.",
   "books": {
     "tanya": ["tanya", "likutei amarim", "sefer shel beinonim", "תניא", "לקוא", "לקוטי אמרים", "ספר של בינונים"],
     "shaar-hayichud": ["shaar hayichud", "shaar hayichud vehaemunah", "shaar hayichud vhaemunah", "shaar hayichud veha emunah", "שעהיוהא", "שעהיחוה", "שהיוהא", "שער היחוד", "שער היחוד והאמונה", "תניא חלק ב", "תניא חלק שני"],
@@ -27,17 +27,25 @@
     "farbrengens": ["farbrengens", "fabrengens", "farbrengen", "fabrengen", "farbreng", "התוועדויות", "התוועדות"],
     "nigunim": ["nigunim", "niggunim", "ניגונים"]
   },
+  "rebbes": {
+    "אדמו״ר הזקן": ["הרבי הזקן", "רבינו הזקן", "בעל התניא", "מחבר התניא", "אדמוהז", "אלטער רבי", "שניאור זלמן", "שניאור זלמן מליאדי", "שניאור זלמן מלאדי", "alter rebbe", "alte rebbe", "admor hazaken", "baal hatanya", "shneur zalman", "shneur zalman of liadi", "schneur zalman", "schneur zalman of liadi"],
+    "אדמו״ר הצמח צדק": ["צמח צדק", "צצ", "הצצ", "הצמח צדק", "הרבי הצמח צדק", "אדמור צמח צדק", "הרבי השלישי", "tzemach tzedek", "tzemach tzedeck", "tzemech tzedek", "tzemach tzadik", "zemach zedek", "hatzemach tzedek", "rebbe tzemach tzedek"],
+    "אדמו״ר הרש״ב": ["רשב", "הרשב", "הרבי הרשב", "הרבי רשב", "אדמור רשב", "אדמור מוהרשב", "מוהרשב", "הרבי מוהרשב", "הרבי החמישי", "שלום דובער", "שלום דובער שניאורסון", "שלום דובער שניאורסאהן", "rashab", "harashab", "rebbe rashab", "admor harashab", "sholom dovber", "shalom dovber", "sholom dovber schneersohn"],
+    "אדמו״ר הריי״צ": ["רייצ", "הרייצ", "ריצ", "הריצ", "הרבי הרייצ", "הרבי הריצ", "הרבי רייצ", "אדמור הריצ", "אדמור מוהרייצ", "אדמור מהורייצ", "מוהרייצ", "מהורייצ", "הרבי מוהרייצ", "הרבי הקודם", "אדמור הקודם", "הרבי השישי", "יוסף יצחק", "יוסף יצחק שניאורסון", "יוסף יצחק שניאורסאהן", "rayatz", "harayatz", "rebbe rayatz", "friediker rebbe", "frierdiker rebbe", "freidiker rebbe", "frierdike rebbe", "previous rebbe", "yosef yitzchak", "yosef yitzchok", "yosef yitzchok schneersohn", "yosef yitzchak schneersohn"],
+    "הרבי": ["אדמור שליטא", "כק אדמור", "דער רבי", "הרבי מליובאוויטש", "הרבי מליובאויטש", "הרבי מליובביץ", "הרבי מלובביץ", "הרבי מלובאוויטש", "ליובאוויטשער רבי", "מנחם מענדל שניאורסון", "מנחם מענדל שניאורסאהן", "מנחם מנדל שניאורסון", "rebbe", "lubavitcher rebbe", "menachem mendel schneerson", "menachem m schneerson"]
+  },
   "short": {
     "סהמ": "ספר המאמרים", "רה": "ראש השנה", "יוכ": "יום כיפור", "יוהכ": "יום כיפור", "שמעצ": "שמיני עצרת", "חהש": "שבועות", "חהפ": "פסח", "חהס": "סוכות",
-    "רח": "ראש חודש", "בל": "באתי לגני", "תומ": "תורה ומצוות", "בשט": "בעל שם טוב", "בעשט": "בעל שם טוב", "אואס": "אור אין סוף", "ביהמק": "בית המקדש", "אחש": "אחרון של פסח"
+    "רח": "ראש חודש", "בל": "באתי לגני", "תומ": "תורה ומצוות", "בשט": "בעל שם טוב", "בעשט": "בעל שם טוב", "אואס": "אור אין סוף", "ביהמק": "בית המקדש", "אחש": "אחרון של פסח", "אדמוהז": "אדמור הזקן", "אדמוהא": "אדמור האמצעי"
   },
+  "whole": ["שמע", "עמל", "קיץ", "גשם", "פרי", "הוד", "מוח", "לאה", "בקר", "לבב", "הבל", "נצח", "רשי"],
   "same": [
     ["תפילה", "תפלה"], ["תפילת", "תפלת"], ["אגרת", "איגרת"], ["חוקת", "חקת"], ["בחוקותי", "בחקותי", "בחוקתי", "בחקתי"], ["נצבים", "ניצבים"], ["פנחס", "פינחס"], ["תבוא", "תבא"], ["תצוה", "תצווה"],
     ["וילך", "ווילך"], ["ביאור", "באור"], ["אלקים", "אלוקים", "אלהים", "אלוהים"], ["אלקות", "אלוקות"], ["אלקינו", "אלוקינו", "אלוקנו"], ["מצוה", "מצווה", "מצוות", "מצות"], ["המצוה", "המצווה", "המצוות", "המצות"],
     ["חשון", "חשוון", "מרחשון", "מרחשוון"], ["סיון", "סיוון"], ["תחיית", "תחית"], ["בטחון", "ביטחון"], ["דוקא", "דווקא"], ["חינוך", "חנוך"], ["ענין", "עניין", "ענינים", "עניינים"], ["מידות", "מדות"], ["נסים", "ניסים"], ["שלשה", "שלושה"], ["לבוא", "לבא"],
     ["דיבור", "דבור"], ["ייחוד", "יחוד"], ["יחודא", "ייחודא"], ["חסרון", "חיסרון"], ["צמצום", "צימצום"], ["סכות", "סוכות"], ["סוכה", "סכה"],
     ["התוועדות", "התוועדויות", "התועדות", "התועדויות", "והתוועדות", "והתוועדויות"], ["מאמר", "מאמרים", "מאמרי"], ["שיחה", "שיחות", "שיחת"], ["ניגון", "ניגונים", "ניגוני", "נגון", "נגונים"], ["חזרה", "חזרות", "חזרת"], ["סיפור", "סיפורים", "סיפורי", "ספור", "ספורים"],
-    ["פרשת", "פרשה", "פרשיות"], ["קונטרס", "קונטרסים", "קונטרוס"], ["הדרן", "הדרנים"], ["כיפור", "כיפורים", "הכיפורים"], ["נשמה", "נשמות"], ["אמונה", "אמונת"], ["אהבה", "אהבת"], ["יראה", "יראת"]
+    ["פרשת", "פרשה", "פרשיות"], ["קונטרס", "קונטרסים", "קונטרוס"], ["הדרן", "הדרנים"], ["כיפור", "כיפורים", "הכיפורים"], ["נשמה", "נשמות"], ["אמונה", "אמונת"], ["אהבה", "אהבת"], ["יראה", "יראת"], ["הקדמה", "הקדמת"], ["מסירת", "מסירות"], ["ירושלים", "ירושלם"], ["שורש", "שרש"]
   ],
   "english": {
     "בראשית": "bereishis, breishis, bereshis, beresheet, breisheet",
@@ -125,6 +133,11 @@
     "מברכים": "mevarchim, mevorchim",
     "שבת": "shabbos, shabbat, shabbes",
     "יארצייט": "yahrzeit, yahrtzeit, yartzeit, yortzeit",
+    "הקדמה": "hakdama, hakdamo, hakdomo, hakdamas, introduction",
+    "הקדמת התניא": "hakdamas hatanya, hakdomas hatanya, hakdamas tanya, tanya hakdama, tanya hakdamo, hakdama tanya, hakdama to tanya, hakdama of tanya, tanya introduction, introduction to tanya, introduction to the tanya",
+    "אדמור הזקן": "alter rebbe",
+    "אדמור האמצעי": "mitteler rebbe, mittler rebbe",
+    "הצמח צדק": "tzemach tzedek",
     "המאמר הראשון": "first maamar, first maamar of the rebbe, rebbes first maamar",
     "תשרי": "tishrei, tishri",
     "חשון": "cheshvan, heshvan, marcheshvan",
@@ -157,6 +170,7 @@
     "33": "lag"
   },
   "names": {
+    "tanya|דף השער והקדמה": ["הקדמת התניא", "הקדמת תניא", "הקדמה לתניא", "תניא הקדמה", "הקדמת ספר התניא", "הקדמה לספר התניא", "הקדמת לקוטי אמרים", "הקדמת אדמור הזקן", "שער התניא", "דף השער"],
     "parsha|שלח": ["שלח לך"],
     "moadim|עשרת ימי תשובה": ["עשרת ימי התשובה", "שבת שובה", "שבת תשובה"],
     "moadim|יום כיפור": ["יום הכיפורים", "יום כפור", "י תשרי"],

@@ -21,6 +21,10 @@
   const plain = text => open(T.normSearchText(text, true)).split(" ").filter(Boolean);
   // Letters י and ו inside a word may be written or not (תפילה, תפלה). Compared only when the word itself is nowhere.
   const frame = w => w[0] + w.slice(1, -1).replace(/[יו]/g, "") + w.slice(-1);
+  // One spelling only adds letters to the other: ושוב and וישב are two words. So are ספירות and ספירת, שלום and שלם.
+  const within = (a, b) => { let i = 0; for (const c of b) if (c === a[i]) i++; return i === a.length; }, close = w => /[יו][תמ]$/.test(w);
+  const alike = (a, b) => frame(a) === frame(b) && close(a) === close(b) && (within(a, b) || within(b, a));
+  const FORMS = /^(?:[הותי]|ימ|ינ|ות|יו|יה|ית|כמ|נו|תי|תו|יות|ותי|ותיו)$/;                                  // endings of one word: אור finds אורות, שמע does not find שמעון
 
   function build(find) {
     if (index?.entries) return;
@@ -28,7 +32,7 @@
     const field = (text, weight) => [[...new Set(words(text))].map(code), weight];
     const shelves = BOOT.shelves.map((s, i) => ({ kind: "shelf", i, slug: s[0], name: s[1], fields: [field(s[1], 9), field(s[2], 7)], size: plain(s[1]).length, volumes: new Map(), chapters: new Set(), chapter: "" }));
     const same = new Map();
-    index = { english: find.english, numbers: find.numbers, same };
+    index = { english: find.english, numbers: find.numbers, same, rebbes: new Map(find.rebbes.flatMap((names, i) => names.map(name => [whose(name), i]))) };
     for (const group of find.same) { const g = group.map(open); for (const w of g) same.set(w, [...new Set([...(same.get(w) || []), ...g])]); }
     const units = find.u.map(u => {
       const shelf = shelves[u[0]], weekly = shelf.slug === "parsha";
@@ -37,7 +41,7 @@
       return { kind: "unit", u, shelf, names: [], langs: u[9], size: plain(u[3]).length, ready: BOOT.shelves[u[0]][9] === "topics",
         fields: [field(weekly ? `פרשת ${u[3]}` : u[3], 9), field(u[4], 5), field(u[5], 5), field(`${shelf.name} ${BOOT.shelves[u[0]][2]}`, 5), field(`${u[10]} ${u[11]}`, 4), field(u[8], 2)] };
     });
-    for (const [row, names] of find.names) { units[row].names = names; units[row].fields.push(field(names.join(" "), 3)); }
+    for (const [row, names] of find.names) { units[row].names = names; units[row].fields.push(field(names.join(" ").split(" ").filter(w => at.has(open(w)) || !at.has(open(w.slice(1)))).join(" "), 3)); }     // לתניא is no new word when תניא is there
     const names = new Map();                                // a parsha, a day, or another name of a page -> the page
     for (const e of units) for (const name of [...(e.ready && /^(?:parsha|moadim)$/.test(e.shelf.slug) ? [e.u[3]] : []), ...e.names]) {
       const key = nameKey(dates(split(name)));
@@ -60,7 +64,7 @@
     entries.forEach((e, no) => { e.no = no; for (const [ids] of e.fields) for (const i of ids) holders[i].push(no); });
     const frames = new Map(), order = list.map((w, i) => [w, i]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     list.forEach((w, i) => { const f = frame(w); if (frames.has(f)) frames.get(f).push(i); else frames.set(f, [i]); });
-    index = { ...index, names, courses, by, shelves, units, lessons, volumes, books, short: find.short, size: list.length, entries: entries.length, holders, at, frames, order, grades: new Map() };
+    index = { ...index, names, courses, by, shelves, units, lessons, volumes, books, short: find.short, whole: new Set(find.whole.map(open)), list, size: list.length, entries: entries.length, holders, at, frames, order, grades: new Map() };
   }
   const sound = w => (/[a-z]/.test(w) ? T.latin(w) : open(w));
 
@@ -142,6 +146,12 @@
     }
     return null;
   }
+  /* A Rebbe's name and nothing else ("הרבי הרש״ב", "ספרי הצמח צדק", "the alter rebbe"): his place in BOOT.rebbes */
+  const TITLES = new Set("כק זיע נע נבגמ זצל זצוקל זל שליטא ספר ספרי ספרים הספרים כתבי מאמרי מאמרים תורת book books sefer sefarim seforim by s".split(" "));
+  function whose(text) {
+    const list = split(text).filter(w => !TITLES.has(w) && (w === "רבי" || !NOISE.has(w)));
+    return (list.length > 1 && list[0] === "רבי" ? list.slice(1) : list).map(sound).join(" ");
+  }
   const alternatives = w => (index.same.get(w) || [w]);
   function read(text) {
     const s = T.catalogSearchText(text, true).replace(/(^| )(?:chapter|perek) (\d+)(?= |$)/g, "$1פרק#$2#").replace(/(^| )(?:volume|vol|chelek|part) (\d+)(?= |$)/g, "$1חלק $2");
@@ -182,10 +192,11 @@
     g.hits = [];
     if (index.at.has(word)) set(index.at.get(word), 1);
     if (word.length > 2) for (const p of PREFIXES) if (index.at.has(p + word)) set(index.at.get(p + word), 0.5);
-    if (!word.includes("#") && (word.length > 2 || (word.length === 2 && !g.best))) {
+    const own = g.best > 0 || index.whole.has(word);
+    if (!word.includes("#") && (word.length > 2 || (word.length === 2 && !own))) {
       let low = 0, high = index.order.length;
       while (low < high) { const mid = (low + high) >> 1; if (index.order[mid][0] < word) low = mid + 1; else high = mid; }
-      for (; index.order[low]?.[0].startsWith(word); low++) set(index.order[low][1], 0.7);
+      for (; index.order[low]?.[0].startsWith(word); low++) if (word.length > 3 || !own || FORMS.test(index.order[low][0].slice(word.length))) set(index.order[low][1], 0.7);
     }
     if (index.grades.size > 300) index.grades.clear();
     index.grades.set(word, g);
@@ -193,9 +204,17 @@
   }
   function loose(word) {
     const list = word.length > 3 && /^[א-ת]+$/.test(word) && index.frames.get(frame(word)), g = new Float32Array(index.size);
-    g.hits = list || [];
+    g.hits = (list || []).filter(i => alike(word, index.list[i]));
     for (const i of g.hits) g[i] = 0.6;
-    g.best = list ? 0.6 : 0;
+    g.best = g.hits.length ? 0.6 : 0;
+    return g;
+  }
+  /* The word itself, also with a letter in front: הרבי does not find הרבים */
+  function exactly(word) {
+    const all = grade(word), g = new Float32Array(index.size);
+    g.hits = all.hits.filter(i => all[i] !== Math.fround(0.7));
+    for (const i of g.hits) g[i] = all[i];
+    g.best = Math.max(0, ...g.hits.map(i => g[i]));
     return g;
   }
   function wordScore(term, entry, nameOnly) {
@@ -217,12 +236,19 @@
   const bare = w => (w.length > 3 && /^[הבלוכמש]/.test(w) ? alternatives(w.slice(1)) : []);
 
   function search(text, lang) {
+    const i = readBook(split(text)) ? undefined : index.rebbes.get(whose(text));
+    if (i === undefined) return find(text, lang);
+    const [name, full] = BOOT.rebbes[i], mine = index.shelves.filter(s => BOOT.shelves[s.i][5] === i && (!lang || index.by[lang].has(s)));
+    const rest = find(name.replace(/^אדמו״ר (?!הזקן)/, ""), lang, true);                       // his books, and then what has his name in it
+    return { ...rest, missing: [], near: false, writer: mine.length && { name, full }, shelves: [...mine, ...rest.shelves.filter(s => !mine.includes(s))], list: rest.near ? [] : rest.list };
+  }
+  function find(text, lang, strict) {
     const asked = read(text), missing = [], fitsLang = e => !lang || e.langs.split(",").includes(lang);
     if (!asked.terms.length && !asked.volume) return null;
     const terms = asked.terms.filter(t => {
-      t.grades = grades(t.alts);
+      t.grades = grades(t.alts, strict ? exactly : grade);
       if (!t.exact && !t.grades.some(a => a.every(g => g.best > 0.5))) t.grades.push(...grades([open(t.typed).split(" ")], loose));
-      if (!t.grades.length && !t.exact) t.grades = grades(t.alts.flatMap(a => (a.length === 1 ? bare(a[0]).map(w => [w]) : [])));
+      if (!t.grades.length && !t.exact) t.grades = grades(t.alts.flatMap(a => (a.length === 1 ? bare(a[0]).map(w => [w]) : [])), w => (w.length > 3 ? grade(w) : exactly(w)));
       if (!t.grades.length && !t.shelf && !asked.named.length) missing.push(t.typed);
       t.on = new Uint8Array(index.entries);
       for (const g of new Set(t.grades.flat())) for (const i of g.hits) for (const e of index.holders[i]) t.on[e] = 1;
@@ -291,7 +317,7 @@
   }
 
   /* ---- drawing ---- */
-  const like = (word, w) => w === word || (word.length > 2 && (w.startsWith(word) || (w.endsWith(word) && PREFIXES.includes(w.slice(0, -word.length))) || (word.length > 3 && frame(w) === frame(word))));
+  const like = (word, w) => w === word || (word.length > 2 && (w.startsWith(word) || (w.endsWith(word) && PREFIXES.includes(w.slice(0, -word.length))) || (word.length > 3 && alike(w, word))));
   function light(text, terms) {
     return text.split(/(\s+)/).map(w => {
       const list = words(w), on = /\S/.test(w) && terms.some(t => t.alts.some(alt => alt.some(a => list.some(x => like(a, x)) || (a.includes("#") && T.chapterNumber(list[0]) === +a.split("#")[1]))));
@@ -376,7 +402,7 @@
       box.innerHTML = `<section><h2>אפשר לחפש למשל</h2>${chips(IDEAS.map(ask))}<p class="hint">אפשר לכתוב גם באנגלית, למשל tanya או basi legani.</p></section>`;
       return;
     }
-    const { terms, missing, near, pages, shelves, volumes, list, maybe, empty } = results, n = amountOf(results);
+    const { terms, missing, near, pages, shelves, volumes, list, maybe, empty, writer } = results, n = amountOf(results);
     const rows = [...pages, ...shelves, ...volumes, ...list], lost = missing.length ? `לא נמצא בשמות השיעורים: <b>${esc(missing.join(", "))}</b>.` : "";
     if (empty) {
       const words = `אין עדיין הקלטות על ${empty.shelf.name}, ${empty.name}.`;
@@ -385,12 +411,12 @@
       return;
     }
     status(n ? count(n, "תוצאה אחת", "תוצאות") : "לא נמצאו תוצאות", n);
-    const note = results.meant ? `<p class="hint">חיפשנו: <b>${esc(results.meant)}</b></p>` : !n ? "" : lost ? `<p class="hint">${lost} ${n === 1 ? "זו תוצאה" : "אלה תוצאות"} של שאר המילים.</p>` : near ? `<p class="hint">לא מצאנו את כל המילים יחד. ${n === 1 ? "זו התוצאה הקרובה" : "אלה התוצאות הקרובות"} ביותר.</p>` : "";
+    const note = results.meant ? `<p class="hint">חיפשנו: <b>${esc(results.meant)}</b></p>` : !n ? "" : writer ? `<p class="hint">שיעורים על ספרי <b>${esc(writer.name)}</b>, ${esc(writer.full)}.</p>` : lost ? `<p class="hint">${lost} ${n === 1 ? "זו תוצאה" : "אלה תוצאות"} של שאר המילים.</p>` : near ? `<p class="hint">לא מצאנו את כל המילים יחד. ${n === 1 ? "זו התוצאה הקרובה" : "אלה התוצאות הקרובות"} ביותר.</p>` : "";
     const yearly = list.slice(0, 6).filter(e => e.kind === "unit" && e.u[3].startsWith("באתי לגני")).length > 3 ? '<p class="hint">הרבי אמר מאמר בשם זה שנה אחר שנה, לקראת יו״ד שבט. הראשון הוא תשי״א.</p>' : "";
     const others = missing.length ? terms.map(t => t.typed).filter(w => /^[א-ת ]{3,}$/.test(w)).map(ask) : [];
     box.innerHTML = (n ? note + yearly + `<ul class="rows" id="foundList">${rows.slice(0, shown).map(e => row(e, terms, false, lang)).join("")}</ul>${rows.length > shown ? `<p><button type="button" class="btn ghost" data-act="find-more">עוד תוצאות (${V.num(rows.length - shown)})</button></p>` : ""}`
       : `<div class="empty"><p><b>לא מצאנו את זה ${lang ? `ב${V.LANG[lang]}` : "באוצר"}.</b></p><p>${lost || "חיפשנו בשמות השיעורים, הספרים והפרשיות."} נסו מילה אחת מתוך השם, או התחילו מכאן:</p>
-        ${chips([...(lang ? [[`search?lang=${lang}`, `כל מה שיש ב${V.LANG[lang]}`]] : []), ...others, ["topics", "מושגים בחסידות"], ["tanya", "תניא"], ask("גאולה"), ["library", "כל הספרייה"]])}${lang ? `<p><button type="button" class="btn ghost" data-act="find-lang" data-value="">לחפש בכל השפות</button></p>` : ""}</div>`)
+        ${chips([...(lang ? [[`search?lang=${lang}`, `כל מה שיש ב${V.LANG[lang]}`]] : []), ...others, ["topics", "מושגים בחסידות"], ["tanya", "תניא"], ask("גאולה"), ["nigunim", "ניגונים"], ["library", "כל הספרייה"]])}${lang ? `<p><button type="button" class="btn ghost" data-act="find-lang" data-value="">לחפש בכל השפות</button></p>` : ""}</div>`)
       + (maybe.length ? `<details class="vol"${n ? "" : " open"}><summary><h2>אולי קשור</h2><small>${count(maybe.length, "תוצאה אחת", "תוצאות")}</small>${icon("down")}</summary><ul class="rows">${maybe.map(e => row(e, terms, true)).join("")}</ul></details>` : "");
     A.mark();
   }

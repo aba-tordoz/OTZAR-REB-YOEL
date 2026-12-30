@@ -509,6 +509,27 @@ SPELLED = """
 """
 
 
+# What people ask on an ordinary day, and what must stand first (in the title of the first result)
+ORDINARY = """
+לקוטי אמרים: תניא | שער היחוד והאמונה: שער היחוד | אגרת הקודש: אגרת הקודש | דרך מצותיך: דרך מצותיך | דרך מצוותיך: דרך מצותיך | פרק לב: פרק ל״ב | ענינה של תורת החסידות: ענינה | רשימות: רשימות
+אמונה: אמונה | אמנה: אמנה | אהבת ישראל: אהבת ישראל | אהבת ה׳: אהבת ה׳ | תשובה: תשובה | תפילה: תפלה | תפלה: תפלה | שמחה: שמחה | גאולה: גאולה | משיח: משיח | תחיית המתים: תחיית המתים | ביטחון: ביטחון
+נשמה: נשמות | ביטול: ביטול | בטול: ביטול | תפילין: תפילין | תפלין: תפילין | מסירת נפש: מסירת נפש | מסירות נפש: מסירת נפש | אור אין סוף: אור אין סוף | קבלת עול: קבלת עול | אורות: אורות | כלים: כלים
+שורש מצות התפילה: שרש מצות התפלה | שרש מצות התפלה: שרש מצות התפלה | מצות מילה: מילה | מצות ציצית: ציצית | מידות: מידות | מדות: מידות | בריאת העולם: בריאת העולם | בית המקדש: בית המקדש | תורה ומצוות: תורה ומצוות
+שבת: שבת | ראש השנה: ראש השנה | יום כיפור: יום כיפור | חנוכה: חנוכה | פורים: פורים | פסח: פסח | מתן תורה: מתן תורה | ל״ג בעומר: ל״ג בעומר | ספירת העומר: ספירת העומר | העומר: ספירת העומר | י״א ניסן: י״א ניסן | חי אלול: ח״י אלול
+ואתה תצוה: ואתה תצוה | ועתה ישראל: ועתה ישראל | אני לדודי: אני לדודי | מים רבים: מים רבים | פדה בשלום: פדה בשלום | אתה הראת: אתה הראת | לכה דודי: לכה דודי | היושבת בגנים: היושבת בגנים | וידעת היום: וידעת היום | שובה ישראל: שובה ישראל
+ניגון: ניגונים | ניגון שמחה: שמחה | סיפורים: סיפור | בעל שם טוב: בעל שם טוב | רמב״ם: רמב״ם | הדרן: הדרנים | מכתבי הרבי: מכתבי הרבי | תשמ״ג: תשמ״ג | חזרות תשמ״ז: תשמ״ז | סה״מ: מלוקט | לקו״ש: ליקוטי שיחות | שמ״ע: שמיני עצרת
+ahavas yisroel: אהבת ישראל | geulah: גאולה | bitachon: ביטחון | farbrengen: התוועדויות | niggunim: ניגונים | sichos: ליקוטי שיחות
+"""
+# A Rebbe by any of his names: his books first, in the order of the library
+REBBES = """
+אדמו״ר הזקן: אדמו״ר הזקן, אדמוה״ז, בעל התניא, הרבי הזקן, רבינו הזקן, רבי שניאור זלמן מליאדי, alter rebbe, the Alter Rebbe's books, baal hatanya, שיעורים על ספרי אדמו״ר הזקן, מאמרי אדמו״ר הזקן
+אדמו״ר הצמח צדק: הצמח צדק, צמח צדק, צ״צ, אדמו״ר הצמח צדק, ספרי הצמח צדק, tzemach tzedek, Tzemach Tzedeck
+אדמו״ר הרש״ב: הרבי הרש״ב, אדמו״ר הרש״ב, הרש״ב, אדמו״ר מוהרש״ב, rebbe rashab, the Rebbe Rashab
+אדמו״ר הריי״צ: הרבי הקודם, הרבי הריי״צ, הריי״צ, כ״ק אדמו״ר מוהריי״צ, frierdiker rebbe, friediker rebbe, previous rebbe, rebbe rayatz
+הרבי: הרבי, כ״ק אדמו״ר, הרבי מליובאוויטש, the rebbe, Lubavitcher Rebbe
+"""
+
+
 def search():
     """Finding things: what a visitor types leads to the right book, volume, parsha or lesson first; old folder links open the folder"""
     first = [  # what is typed, the title of the first result, words that must stand in the line under it
@@ -517,8 +538,10 @@ def search():
         ("לקו״ש חלק ו", "ליקוטי שיחות, חלק ו", ""), ("לקו\"ש ח\"ו", "ליקוטי שיחות, חלק ו", ""), ("לקו״ש חט״ו", "ליקוטי שיחות, חלק ט״ו", ""), ("likutei sichos 6", "ליקוטי שיחות, חלק ו", ""), ("melukat 3", "מלוקט ג׳", "מלוקט"), ("מלוקט ג", "מלוקט ג׳", "מלוקט"), ("חזרות תשמ״ג", "תשמ״ג", "חזרות"), ("המשך תרנ״ט", "המשך תרנ״ט", "הרש״ב"),
         ("פרשת בראשית", "בראשית", "פרשת השבוע"), ("פרשת שמות", "שמות", "פרשת השבוע"), ("פרשת נח", "נח", "פרשת השבוע"), ("parshas noach", "נח", "פרשת השבוע"), ("חקת", "חוקת", "פרשת השבוע"), ("בחקתי", "בחוקותי", "פרשת השבוע"), ("בחוקתי", "בחוקותי", "פרשת השבוע"), ("ניצבים", "נצבים", "פרשת השבוע"), ("פרשת השבוע", "פרשת השבוע", ""),
         ("אחדות השם", "אחדות ה׳", "דרך מצותיך"), ("אחדות ה׳", "אחדות ה׳", "דרך מצותיך"), ("אמונת השם", "אמונת ה׳", "הקב״ה ואמונה"), ("תחית המתים", "תחיית המתים, שכר ועונש", ""), ("באתי לגני", "באתי לגני (תשי״א)", "מלוקט"), ("basi legani", "באתי לגני (תשי״א)", "מלוקט"), ("ניגון ד בבות", "ניגון ד׳ בבות לאדמו״ר הזקן (4 הקלטות)", "ניגונים"),
+        ("bati legani", "באתי לגני (תשי״א)", "מלוקט"), ("basi l'gani", "באתי לגני (תשי״א)", "מלוקט"), ("Basi L’Gani", "באתי לגני (תשי״א)", "מלוקט"), ("bati lgani 5712", "באתי לגני (תשי״ב)", "מלוקט"), ("niggun", "ניגונים", ""), ("alter rebbe niggun", "ניגוני אדמו״ר הזקן", "ניגונים"),
+        ("הקדמת התניא", "דף השער והקדמה", "תניא"), ("הקדמה לתניא", "דף השער והקדמה", "תניא"), ("תניא הקדמה", "דף השער והקדמה", "תניא"), ("hakdamas hatanya", "דף השער והקדמה", "תניא"), ("introduction to the Tanya", "דף השער והקדמה", "תניא"),
         ("chanukah", "חנוכה", "חגים"), ("purim", "פורים", "חגים"), ("אב", "אב", "")]
-    among = [("תפילה", "שרש מצות התפלה"), ("איגרת", "אגרת התשובה"), ("בטחון", "ביטחון בביאת המשיח"), ("geulah", "גאולה"), ("גאולה", "גאולה"), ("emunah", "אמונ"), ("teshuva", "תשובה"), ("yud shvat", "יו״ד שבט"), ("gimmel tammuz", "ג׳ תמוז"), ("י״ט כסלו", "י״ט כסלו"), ("כסלו", "כסלו")]
+    among = [("תפילה", "שרש מצות התפלה"), ("איגרת", "אגרת התשובה"), ("בטחון", "ביטחון בביאת המשיח"), ("geulah", "גאולה"), ("גאולה", "גאולה"), ("emunah", "אמונ"), ("teshuva", "תשובה"), ("yud shvat", "יו״ד שבט"), ("gimmel tammuz", "ג׳ תמוז"), ("י״ט כסלו", "י״ט כסלו"), ("כסלו", "כסלו"), ("hakdama", "דף השער והקדמה"), ("הקדמה", "דף השער והקדמה")]
     with site("phone") as (p, log):
         go(p, "search", 500)
 
@@ -531,6 +554,21 @@ def search():
         for q, title in among:
             got = ask(q)
             check(f"search: {q} -> {title} (first three)", any(title in t for t, _ in got[:3]), got[:3])
+        usual = [tuple(x.strip() for x in one.split(":")) for one in ORDINARY.replace("\n", "|").split("|") if one.strip()]
+        lost = [(q, want, got[:1]) for q, want in usual for got in [ask(q)] if not got or want not in got[0][0]]
+        check(f"search: {len(usual)} ordinary questions", len(usual) >= 60 and not lost, lost)
+        for line in REBBES.strip().splitlines():
+            name, asked = [x.strip() for x in line.split(":")]
+            books = p.evaluate("name => OTZAR_BOOT.shelves.filter(s => s[5] === OTZAR_BOOT.rebbes.findIndex(r => r[0] === name)).map(s => s[1])", name)
+            wrong = [q.strip() for q in asked.split(",") if [t for t, _ in ask(q.strip())[:len(books)]] != books or name not in p.inner_text("#found .hint")]
+            check(f"search: {name} by {asked.count(',') + 1} names -> his books", books and not wrong, wrong)
+        got = ask("אדמו״ר הזקן")
+        check("search: after the books of a Rebbe, what has his name in it", len(got) > 15 and all("הזקן" in t + s for t, s in got[6:9]), got[6:9])
+        check("search: his name with other words asks for all the words", ask("הרבי הרש״ב יום הולדת")[0][0].startswith("יום הולדת אדמו״ר הרש״ב"), ask("הרבי הרש״ב יום הולדת")[:2])
+        for q in ["רצוא ושוב", "שמע", "רש״י", "ספירות"]:     # other words with nearly the same letters are no answer
+            check(f"search: nothing is called {q}, and that is said", not ask(q) and "לא מצאנו" in p.inner_text("#found") and p.locator("#found .chip", has_text="ניגונים").count() == 1, ask(q)[:2])
+        got = ask("שמע ישראל")
+        check("search: שמע is not the beginning of שמעון", all("ישראל" in t for t, _ in got) and "לא נמצא בשמות השיעורים: שמע" in p.inner_text("#found"), got[:3])
         # every parsha and every day of the year: its page is the first or the second result, however the name is written
         pages = p.evaluate("(f => OTZAR_BOOT.shelves.flatMap((s, i) => (/^(parsha|moadim)$/.test(s[0]) ? f.u.filter(u => u[0] === i).map(u => u[3]) : [])))(OtzarApp.data('find'))")
         far = lambda q, title: title not in [t for t, _ in ask(q)[:2]]
