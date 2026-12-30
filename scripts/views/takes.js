@@ -2,7 +2,7 @@
    to choose between them: place, year, language, kind, number of lessons, length.
    Also: series of a book, lessons that were cut into parts, and rows of the topic shelves. */
 "use strict";
-const { length, NOUNS } = require("../../js/views.js");
+const { length, NOUNS, isScrap } = require("../../js/views.js");
 
 const IN = { yi: "באידיש", he: "בעברית", en: "באנגלית" };
 const ORDINAL = ["", "", "נוספת", "שלישית", "רביעית", "חמישית", "שישית", "שביעית", "שמינית", "תשיעית", "עשירית"];
@@ -14,6 +14,7 @@ const text = (...parts) => parts.filter(Boolean).join(", ");
 const longest = list => [...list].sort((a, b) => b.d - a.d);
 /* Every recording is clearly longer than the next one */
 const partial = t => t.lessons?.some(l => l.parts.some(p => !p.it.d)) || t.list?.some(partial);      // some of its lengths are not known
+const scrap = t => isScrap(t.d, partial(t));               // the rule of js/views.js
 const steps = list => list.every((t, i) => t.d > 0 && !partial(t) && (!i || list[i - 1].d >= t.d * 1.15));
 
 /* "שיעור, הקלטה נוספת", "הקלטה חלקית נוספת", "הקלטה שלישית" */
@@ -243,11 +244,11 @@ function nameShelf(shelf, vols, factsOf, nice) {
   if (shelf.voices !== "parts") {
     const volumeOf = new Map(vols.length > 1 ? vols.flatMap(v => v.units.map(u => [u, v.name])) : []);
     const full = units.filter(u => u.sets.length);
-    const courses = [...by([...takes.values()], t => t.key)].map(([key, list]) => ({ key, list, units: full.filter(u => list.some(t => t.units.includes(u))), sure: full.filter(u => list.some(t => u.sets.some(s => t.sets.includes(s)))) }))
+    const courses = [...by([...takes.values()].flatMap(t => [t.key, ...(t.also || [])].map(key => ({ key, t }))), x => x.key)].map(([key, rows]) => [key, rows.map(x => x.t)]).map(([key, list]) => ({ key, list, units: full.filter(u => list.some(t => t.units.includes(u))), sure: full.filter(u => list.some(t => u.sets.some(s => t.sets.includes(s)))) }))
       .filter(c => new Set(c.list.map(t => t.units[0])).size >= 3 && c.list.reduce((n, t) => n + t.n, 0) >= 8)
       .filter(c => c.units.length >= 0.1 * (full.indexOf(c.units[c.units.length - 1]) - full.indexOf(c.units[0]) + 1));      // a few pieces from all over the book are no series
     for (const c of courses) {
-      const items = c.list.flatMap(t => t.items);
+      const items = c.list.flatMap(t => (t.key === c.key ? t.items : t.absorbed.filter(s => s.key === c.key).flatMap(s => s.items)));
       Object.assign(c, factsOf(items));
       if (items.filter(i => nice(i.sy) === c.year).length < 0.8 * items.length) c.year = "";      // it went on for years
       c.d = [...new Map(c.list.flatMap(t => t.lessons).map(l => [l.parts[0].it.id, l.d])).values()].reduce((a, b) => a + b, 0);
@@ -256,15 +257,20 @@ function nameShelf(shelf, vols, factsOf, nice) {
     nameCourses(courses);
     const chapters = full.filter(u => NUMBERED.test(u.title)).length > full.length * 0.6;
     for (const c of courses) for (const t of c.list) {
-      for (const s of t.sets) s.course = { title: c.name, langs: c.langs, range: c.name.includes(c.span.text) ? "" : c.span.text };
-      if (chapters) t.name = text(c.name, t.kind === "סיכום" && !c.kind ? "סיכום" : "");
+      for (const s of t.sets) (s.courses ??= []).push({ key: c.key, title: c.name, langs: c.langs, range: c.name.includes(c.span.text) ? "" : c.span.text });
+      if (chapters && (c.key === t.key || !t.name)) t.name = text(c.name, t.kind === "סיכום" && !c.kind ? "סיכום" : "");
     }
   }
 
+  for (const u of units) {                                 // "קטע קצר בעברית", also when it belongs to a series
+    const scraps = [...by(inUnit.get(u).filter(t => scrap(t) && !t.scrap), t => [t.n > 1 ? "קטעים קצרים" : "קטע קצר", t.showYear ? `מ${t.showYear}` : "", shelf.voices === "parts" ? "" : spoken(t)].filter(Boolean).join(" "))];
+    for (const [, list] of scraps) for (const t of list) { t.scrap = true; t.name = ""; }
+    for (const [name, list] of scraps) if (list.length === 1 && free(list[0], name)) list[0].name = name; else bySize(list, name, free, () => "");
+  }
   for (const u of units) {
     const todo = inUnit.get(u).filter(t => !t.name);
     if (!todo.length) continue;
-    if (shelf.voices === "parts" && todo.length > 1 && /לא ידוע|לא זוה/.test(`${u.title} ${u.note}`)) {       // nobody knows whether they are of one evening
+    if (shelf.voices === "parts" && inUnit.get(u).length > 1 && /לא ידוע|לא זוה/.test(`${u.title} ${u.note}`)) {       // nobody knows whether they are of one evening
       longest(todo).forEach((t, i) => { t.name = t.clips ? "קטעים קצרים" : `הקלטה ${i + 1}`; });
       continue;
     }
@@ -288,4 +294,4 @@ function check(shelf, vols) {
   return wrong;
 }
 
-module.exports = { nameShelf, check, joinParts, gatherClips };
+module.exports = { nameShelf, check, joinParts, gatherClips, scrap };

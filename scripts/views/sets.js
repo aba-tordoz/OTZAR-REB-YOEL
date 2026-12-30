@@ -101,7 +101,52 @@ function buildClusters(items, same = []) {
   for (const [first, ...rest] of same) for (const id of rest) if (parent.has(first) && parent.has(id)) parent.set(find(id), find(first));
   const members = new Map();
   for (const it of items) { const r = find(it.id); if (!members.has(r)) members.set(r, []); members.get(r).push(it); }
-  return { of: it => (parent.has(it.id) ? find(it.id) : it.id), members };
+  const join = (a, b) => {
+    const to = find(a.id), from = find(b.id);
+    if (to === from) return;
+    parent.set(from, to);
+    members.get(to).push(...members.get(from));
+    members.delete(from);
+  };
+  return { of: it => (parent.has(it.id) ? find(it.id) : it.id), members, join, twins: new Set() };
+}
+
+/* Two recordings of one folder that are proven to be one file, saved twice: equal to the second, lesson by lesson and side
+   by side, and nothing known about them disagrees. One lesson must also have the same source title. Several lessons must
+   not all be of one length: many tapes were copied in pieces of a fixed length, so 2826 + 2826 seconds proves nothing. */
+const FACTS = ["l", "sy", "loc"];
+const told = v => (Array.isArray(v) ? [...v].sort().join() : v || "");
+const agree = (a, b) => FACTS.every(k => !told(a[k]) || !told(b[k]) || told(a[k]) === told(b[k]));
+const source = it => (it.ot || it.t).toLowerCase().replace(/\s*(?:\(\d{1,2}\)|- copy)\s*$/, "").replace(/\s+/g, "");
+function sameFile(a, b) {
+  if (a.lessons.length !== b.lessons.length) return null;
+  const pairs = [];
+  for (const [i, x] of a.lessons.entries()) {
+    const y = b.lessons[i];
+    if (x.parts.length !== y.parts.length) return null;
+    x.parts.forEach((p, k) => pairs.push([p.it, y.parts[k].it]));
+  }
+  if (!pairs.every(([x, y]) => x.d && x.d === y.d && agree(x, y))) return null;
+  const proven = a.lessons.length > 1 ? new Set(a.lessons.map(l => l.d)).size > 1 : pairs.every(([x, y]) => source(x) === source(y));
+  return proven ? pairs : null;
+}
+/* The second file stays as a spare copy, and what is known about one of them is known about the other. */
+function joinSameFiles(vols, clusters) {
+  let joined = 0;
+  for (const vol of vols) for (const u of vol.units) {
+    const sets = unitSets([...new Set([...u.tracks, ...u.range])], clusters);
+    sets.forEach((a, i) => sets.slice(i + 1).forEach(b => {
+      const pairs = sameFile(a, b);
+      if (!pairs) return;
+      if (pairs.some(([x, y]) => clusters.of(x) !== clusters.of(y))) joined++;
+      for (const s of [a, b]) clusters.twins.add(s.items[0]);
+      for (const [x, y] of pairs) {
+        clusters.join(x, y);
+        for (const k of FACTS) if (told(x[k])) y[k] = x[k]; else if (told(y[k])) x[k] = y[k];
+      }
+    }));
+  }
+  return joined;
 }
 
 /* All sets of one unit, whole, without the ones that a fuller set already contains. */
@@ -116,7 +161,9 @@ function unitSets(tracks, clusters) {
   const kept = [];
   for (const s of sets) {
     const host = kept.find(k => [...s.clusters].every(c => k.clusters.has(c)));
-    if (host) host.absorbed.push(s); else kept.push(s);
+    if (!host) { kept.push(s); continue; }
+    host.absorbed.push(s);
+    if (clusters.twins.has(s.items[0]) && host.clusters.size === s.clusters.size) (host.also ??= []).push(s.key);      // stands for it in its series too
   }
   return kept;
 }
@@ -124,4 +171,4 @@ function unitSets(tracks, clusters) {
 const known = s => s.items.filter(it => it.l?.length).length / s.items.length;
 const direct = s => s.items.filter(it => it.au).length / s.items.length;
 
-module.exports = { setKey, trackNumbers, toLessons, buildClusters, unitSets, direct };
+module.exports = { setKey, trackNumbers, toLessons, buildClusters, unitSets, joinSameFiles, direct };

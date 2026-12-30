@@ -8,7 +8,7 @@ const S = require("./sets.js");
 const N = require("./naming.js");
 const K = require("./takes.js");
 const { poolOf } = require("./shelves.js");
-const { MONTH_ORD, CHUMASH_ORD, drillSortKey, EN_COLLATOR } = require("./hebrew.js");
+const { MONTH_ORD, CHUMASH_ORD, drillSortKey, EN_COLLATOR, bookNumberLabel } = require("./hebrew.js");
 
 const shortId = s => BigInt("0x" + crypto.createHash("sha1").update(s).digest("hex").slice(0, 12)).toString(36).slice(0, 7);
 
@@ -18,6 +18,14 @@ function nice(s) {
     .replace(/["”“](?=[א-ת])|(?<=[א-ת,.!?׳'])["”“]/g, "״").replace(/([א-ת])['’‘](?=$|[^A-Za-z])/g, "$1׳")
     .replace(/פינחס/g, "פנחס").replace(/תשד״מ/g, "תשמ״ד").replace(/^([^()]*\S) - (ת[א-ת]{1,3}״[א-ת])$/, "$1 ($2)").replace(/ - /g, " — ")
     .replace(/\s+/g, " ").replace(/\s+([,.:;!?])/g, "$1").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+}
+
+/* Abbreviations of the printed book that a newcomer cannot read, written in full */
+const IN_FULL = [["ש״פ נצו״י", "שבת פרשת נצבים־וילך"], ["ושמ״ע", "ושמיני עצרת"], ["שמע״צ ושמח״ת", "שמיני עצרת ושמחת תורה"], ["בתוך בנ״י", "בתוך בני ישראל"], ["יו״ט של ר״ה", "יום טוב של ראש השנה"],
+  ["שהאתדל״ע", "שהאתערותא דלעילא"], ["האתדל״ת", "האתערותא דלתתא"]];
+function full(shelf, name) {
+  const text = IN_FULL.reduce((s, [short, long]) => s.replace(short, long), name);
+  return shelf.slug === "torah-or" ? text.replace(/ · (?=[א-ת]{1,3}, [א-ד]$)/, " · דף ") : text;      // the page of the maamar in the book
 }
 
 function common(list) {
@@ -44,17 +52,21 @@ function facts(set) {
   return { year: yn > n / 2 ? nice(year) : "", place: pn > n / 2 ? nice(place) : "", langs: top, kind };
 }
 
-function composeShelf(shelf, items, clusters, content) {
-  const pool = poolOf(shelf, items);
+/* The volumes and folders of a shelf, with the recordings that belong in each */
+function foldersOf(shelf, items, content) {
+  const pool = poolOf(shelf, items), names = content.units?.[shelf.slug] || {};
+  return O.arrange(shelf, E.place(shelf, shelf.raw ? T.bookTree(shelf.raw, pool) : T.shelfTree(pool, shelf.volumeOf, shelf.unitOf), items, names), content);
+}
+
+function composeShelf(shelf, vols, clusters, content) {
   const names = content.units?.[shelf.slug] || {};
-  const vols = O.arrange(shelf, E.place(shelf, shelf.raw ? T.bookTree(shelf.raw, pool) : T.shelfTree(pool, shelf.volumeOf, shelf.unitOf), items, names), content);
   const out = [];
   for (const vol of vols) {
     const units = [], tapes = vol.units.filter(u => O.undated(ownName(names, vol, u), u));
     for (const u of vol.units) {
       const from = u.from || vol.raw, own = ownName(names, vol, u);
       const label = tapes.includes(u) ? undatedName(vol, tapes.indexOf(u) + 1, tapes.length) : numberedName(shelf, own.to || u.label);
-      const base = { id: shortId(`${shelf.slug}|${from}|${u.label}`), raw: u.label, title: nice(label), note: nice(own.note || u.note || (!tapes.includes(u) ? "" : /^תש/.test(vol.raw) ? "התאריך לא ידוע" : "השנה והתאריך לא ידועים")), number: u.number, extra: u.extra };
+      const base = { id: shortId(`${shelf.slug}|${from}|${u.label}`), raw: u.label, title: full(shelf, nice(label)), note: full(shelf, nice(own.note || u.note || (!tapes.includes(u) ? "" : /^תש/.test(vol.raw) ? "התאריך לא ידוע" : "השנה והתאריך לא ידועים"))), number: u.number, extra: u.extra };
       if (!u.tracks.length && !u.range.length) { units.push({ ...base, sets: [], wide: [] }); continue; }
       const sets = (shelf.voices === "songs" || shelf.slug === "bemishnas")
         ? [oneSet(u.tracks, clusters, content)] : S.unitSets(u.tracks, clusters);
@@ -68,6 +80,7 @@ function composeShelf(shelf, items, clusters, content) {
         const places = new Set(unit.sets.map(s => s.place).filter(Boolean)), [place] = places;
         if (!unit.note && places.size === 1 && !unit.title.includes(place)) unit.note = place;
       }
+      for (const key of ["sets", "wide"]) if (shelf.voices !== "songs") unit[key].sort((a, b) => K.scrap(a) - K.scrap(b));
       units.push(unit);
     }
     out.push({ name: nice(vol.name), raw: vol.raw, extra: vol.extra, units });
@@ -79,7 +92,7 @@ function composeShelf(shelf, items, clusters, content) {
 }
 
 const ownName = (names, vol, u) => names[`${u.from || vol.raw}|${u.label}`] || {};
-const undatedName = (vol, n, of) => `התוועדות${/^תש/.test(vol.raw) ? ` מ${vol.raw}` : ""}${of > 1 ? `, ${n} מתוך ${of}` : ""}`;
+const undatedName = (vol, n, of) => `התוועדות${/^תש/.test(vol.raw) ? ` מ${vol.raw}` : ""}${of > 1 ? `, מס׳ ${n}` : ""}`;
 
 /* Several maamarim of one name in a parsha: "אני לדודי (2)" -> "אני לדודי, המאמר השני" */
 const NTH = ["", "הראשון", "השני", "השלישי", "הרביעי", "החמישי", "השישי", "השביעי", "השמיני", "התשיעי", "העשירי"];
@@ -108,7 +121,7 @@ function composeSet(s, u, vol, shelf, content) {
   if (shelf.voices === "songs") return { key: s.key, title: "", ...f, d: s.d, items: s.items, absorbed: s.absorbed, lessons: songs(s.lessons, topics), topic: "" };
   const same = many && shelf.voices !== "topics" && new Set(topics).size === 1;     // on a topic shelf every lesson has a name of its own
   return {
-    key: s.key, title: "", ...f, d: s.d, items: s.items, absorbed: s.absorbed,
+    key: s.key, also: s.also, title: "", ...f, d: s.d, items: s.items, absorbed: s.absorbed,
     lessons: s.lessons.map((l, i) => ({ ...l, topic: same ? "" : topics[i] })),
     topic: same ? topics[0] : "",
   };
@@ -140,15 +153,16 @@ function songName(it) {
 }
 
 /* "ניגון ד׳ בבות 1..4" is one nigun in four recordings; "ניגון שמחה 1..8" are eight different ones. */
+const letter = n => { const s = nice(bookNumberLabel(n)); return s.length > 1 ? s : s + "׳"; };
 const SONG_KIND = /^ניגון (?:שמחה|שמחת תורה|ריקוד|התוועדות|יחידות|לשבת|קלימאוויטש|שלא זוהה)|^ניגוני /;
 function songs(lessons, names) {
   const out = [];
   for (const name of new Set(names)) {
     const list = lessons.filter((_, i) => names[i] === name);
-    if (SONG_KIND.test(name)) list.forEach((l, i) => out.push({ ...l, topic: list.length > 1 ? `${name}, ${i + 1} מתוך ${list.length}` : name }));
+    if (SONG_KIND.test(name)) list.forEach((l, i) => out.push({ ...l, topic: list.length > 1 ? `${name}${/^ניגוני/.test(name) ? `, מס׳ ${i + 1}` : ` ${letter(i + 1)}`}` : name }));
     else out.push({ ...list[0], parts: list.flatMap(l => l.parts), d: list.reduce((n, l) => n + l.d, 0), topic: list.length > 1 ? `${name} (${list.length} הקלטות)` : name });
   }
   return out;
 }
 
-module.exports = { composeShelf, nice, shortId, facts };
+module.exports = { foldersOf, composeShelf, nice, shortId, facts };

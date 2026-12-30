@@ -112,6 +112,9 @@ Every track item uses a compact JSON schema (empty keys stripped):
 - Farbrengens go under "התוועדויות חסידים וזיכרונות" by month, not under "ענינא דיומא". A shiur on a maamar goes to that maamar, not to "סוגיות בחסידות".
 - Nigunim have no language and are called "ניגון", not "שיעור".
 - R2 files carry an album tag (`alb`, build-time only) that is often more exact than the folder name.
+- A recording under three minutes is called "קטע קצר", stands last in its folder and is never recommended or started by "השמעה" while a longer one exists (`isScrap` in `js/views.js`). Nigunim are not included.
+- Two recordings of one folder are joined by the build only when they are proven to be one file (`joinSameFiles` in `scripts/views/sets.js`): equal to the second, nothing known about them disagrees, and also the same source title, or several lessons of different lengths. Equal length alone proves nothing: many tapes were copied in pieces of a fixed length.
+- The first lessons on the home page (`start_here.json`) stand alone; they are not taken from the middle of a series.
 - A duplicate recording is filed with its main copy, unless its own label is more exact.
 - When it is unclear which maamar a tape is, say so in its label and ask the owner. Do not guess. The wording is fixed (`mark_unknown` in `scripts/curate.py`): `מאמר שלא זוהה` when the maamar is unknown, and `(שנה לא ידועה)` after the name when only the year is. The year is filled in only from proof: a sound match, a Melukat volume with one maamar of that name, or a copy of the same length and name.
 - Duplicates on `F:\` were already checked by audio fingerprint before the R2 upload (13,126 files; only new recordings were uploaded). Do not repeat that check.
