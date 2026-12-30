@@ -66,6 +66,11 @@ const mp3 = (size, status, range) => new Response(new Uint8Array(size), {
   const headers = await verify("bytes=0-9", [mp3(400, 200)], 206, 10);
   assert.equal(headers.get("Content-Range"), "bytes 0-9/400");
 
+  // All of it, and no word of how long it is: a piece must not pass for the whole. A short one that did end is whole.
+  const endless = size => new Response(new Uint8Array(size), { status: 200, headers: { "Content-Type": "audio/mpeg" } }), most = `bytes=0-${1.5 * 1024 * 1024 - 1}`;
+  assert.equal((await verify(most, [endless(3000000)], 502)).get("Cache-Control"), "no-store");
+  await verify(most, [endless(1000)], 200, 1000);
+
   // A fault is never stored on the phone, and nothing but sound and video leaves the site's own address
   for (const status of [403, 404]) assert.equal((await verify("bytes=0-9", [new Response("no", { status })], status)).get("Cache-Control"), "no-store");
   for (const type of ["image/svg+xml", "application/xhtml+xml", "text/javascript", "application/javascript", "text/html", "audio/x+xml"]) {

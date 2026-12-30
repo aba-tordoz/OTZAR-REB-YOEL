@@ -19,39 +19,60 @@ const boot = () => parsed("data/boot.js", "{");
 const book = slug => parsed(`data/books/${slug}.js`, "{");
 
 const at = (route, name) => ({ name, item: `${SITE}/${route}` });
+/* The shared link of a lesson. The chapter is in it only when the link alone would lead to another one that has the same recording. */
+function linkOf(t) {
+  const f = find(t.id);
+  return `s/${t.id}${f && f.unit.id !== t.unit ? `?in=${t.slug}/${t.unit}` : ""}`;
+}
 /* A lesson for search engines. Its address is the shared link, which opens the player. */
-const audio = t => ({ "@type": "AudioObject", name: V.fullTitle(t), url: `${SITE}/s/${t.id}`, duration: `PT${t.d}S`,
+const audio = t => ({ "@type": "AudioObject", name: V.fullTitle(t), url: `${SITE}/${linkOf(t)}`, duration: `PT${t.d}S`,
   ...(t.langs ? { inLanguage: t.langs.split(",") } : {}), ...(t.slug === "nigunim" ? {} : { author: { "@type": "Person", name: "הרב יואל כהן" } }) });
 const trackAt = (slug, b, unit, set, i) => ({ ...V.track(V.shelfOf(boot(), slug), b, unit, set, i), langs: b.s[set][1] });
 
-/* recording id -> place. The same rule as findId() in js/app.js */
-function find(id) {
+const isShelf = slug => boot().shelves.some(s => s[0] === slug);
+/* recording id -> place, in the chapter that the link names if it is there. The same rule as findId() in js/app.js */
+function find(id, chapter = "") {
   if (!/^[\w-]{3,120}$/.test(id)) return null;
+  const [home, only] = String(chapter).split("/");
+  if (only && isShelf(home)) {
+    const b = book(home), place = V.placeOf(b, V.holds(b, id), only);
+    if (place) return { slug: home, book: b, ...place };
+  }
   let n = 0;
   for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521;
   const rows = parsed(`data/ids/${n % 16}.js`, '"').split("\n"), row = rows.find(r => r.startsWith(id + " "));
   if (!row) return null;
-  const [, shelf, lesson] = row.split(" "), slug = boot().shelves[shelf][0], b = book(slug);
-  for (const kind of [4, 5]) for (let i = 0; i < b.u.length; i++) for (const set of b.u[i][kind]) {
-    const at = b.s[set][2].indexOf(+lesson);
-    if (at >= 0) return { slug, book: b, unit: V.readUnit(b, i), set, at };
-  }
-  return null;
+  const [, shelf, lesson, part = 0] = row.split(" "), slug = boot().shelves[shelf][0], b = book(slug);
+  const place = only && V.placeOf(b, V.holds(b, b.l[lesson][1][part][2]), only) || V.placeOf(b, l => l === +lesson);
+  return place && { slug, book: b, ...place };
+}
+/* "שיעור באידיש ובעברית של ר׳ יואל כהן" */
+const whose = (shelf, langs) => (shelf.voices === "songs" ? "" : `${shelf.voices === "parts" ? "הקלטה" : "שיעור"} ${langs ? langs.split(",").map(l => "ב" + V.LANG[l]).join(" ו") + " " : ""}של ר׳ יואל כהן`);
+/* What a link to a lesson says under its name: what the name does not say yet */
+function aboutLesson(shelf, unit, t) {
+  const name = V.fullTitle(t), more = [shelf.name, unit.volume, t.topic].filter(x => x && !name.includes(x));
+  return V.facts([...new Set(more), V.length(t.d), whose(shelf, t.langs)]);
 }
 
 const PLAIN = { library: ["ספרייה", "כל השיעורים של ר׳ יואל כהן, לפי ספר ונושא."], search: ["חיפוש", "חיפוש בכל שיעורי ר׳ יואל כהן."], my: ["שלי", ""], more: ["עוד", ""], feedback: ["יצירת קשר", ""], send: ["שליחת הקלטות", ""], about: ["על האתר", ""] };
 
 function view(path, query) {
-  const b = boot(), [a = "", unit = "", course = ""] = path.split("/");
+  const b = boot(), [a = "", unit = "", course = ""] = path.split("/"), known = isShelf(a);
+  // More than an address has: /tanya/<chapter>/junk goes to the chapter
+  const clean = [a, unit, known && unit === "series" ? course : ""].filter(Boolean).join("/");
+  if ((known || (a === "s" && unit)) && clean !== path) {
+    const more = new URLSearchParams(Object.entries(query).filter(([k]) => ["in", "t", "open", "at", "all"].includes(k)));
+    return { status: 301, to: "/" + clean.split("/").map(encodeURIComponent).join("/") + (more.size ? "?" + more : "") };
+  }
   if (path === "share" || (a === "s" && unit)) {
-    const f = find(a === "s" ? unit : String(query.shiur || ""));
+    const f = find(a === "s" ? unit : String(query.shiur || ""), query.in);
     if (!f) return { status: a === "s" ? 404 : 200, title: "", about: "", html: "", hidden: true };
     const t = trackAt(f.slug, f.book, f.unit, f.set, f.at), path = f.book.u.length > 1 ? `${f.slug}/${f.unit.id}` : f.slug;
-    return { title: V.fullTitle(t), about: V.facts([f.unit.volume, t.topic, V.length(t.d), f.slug === "nigunim" ? "" : "שיעור של ר׳ יואל כהן"]), html: V.unitPage(b, f.slug, f.book, f.unit.id, { open: f.set }),
-      canonical: path, url: `s/${t.id}`, slug: f.slug, trail: path === f.slug ? [] : [at(path, f.unit.title)], sounds: [audio(t)] };
+    return { title: V.fullTitle(t), about: aboutLesson(V.shelfOf(b, f.slug), f.unit, t), html: V.unitPage(b, f.slug, f.book, f.unit.id, { open: f.set }),
+      canonical: path, url: linkOf(t), slug: f.slug, trail: path === f.slug ? [] : [at(path, f.unit.title)], sounds: [audio(t)] };
   }
-  if (PLAIN[path]) return { title: PLAIN[path][0], about: PLAIN[path][1], html: path === "library" ? V.library(b) : "", canonical: path, hidden: ["my", "about"].includes(path) };
-  if (!b.shelves.some(s => s[0] === a)) return { status: 404, title: "העמוד לא נמצא", about: "", html: "", hidden: true };
+  if (Object.hasOwn(PLAIN, path)) return { title: PLAIN[path][0], about: PLAIN[path][1], html: path === "library" ? V.library(b) : "", canonical: path, hidden: ["my", "about"].includes(path) };
+  if (!known) return { status: 404, title: "העמוד לא נמצא", about: "", html: "", hidden: true };
   const data = book(a), series = unit === "series", u = !series && unit && V.unitOf(data, unit);
   if (unit && !u && !series) {
     const to = parsed("data/old.js", "{").moved[`${a}/${unit}`];

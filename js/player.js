@@ -448,7 +448,7 @@
   const api = window.OtzarPlayer = {
     state, bus, SPEEDS, play, toggle, pause, stop, seek, skip, next, previous, hasNext, speed, sleep, boost, autoNext, unlock,
     current, time, position, total, isVideoOnly, resumeAt, share, fileUrl, playUrl, read, save, videoNews, giveUp, watched, timeUp,
-    get audio() { return audio; }, canClear: !!Context, progressOf: id => progress[id],
+    get audio() { return audio; }, get auto() { return auto; }, canClear: !!Context, progressOf: id => progress[id],
     copies: null, artwork: null, video: null,              // set by js/app.js
   };
 })();

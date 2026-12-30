@@ -216,7 +216,7 @@ dialog::backdrop { background: #0a140f99; }
 .tube .art { display: none; } #fullVideo iframe, .video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; margin-top: 1rem; } .tube .seek, .tube [data-act="back15"], .tube [data-act="forward30"], .tube #fullSpeed, .tube #fullSleep, .tube #fullClear { display: none; }
 .full-name { display: flex; align-items: center; gap: .5rem; } .full-name > div { flex: 1; min-width: 0; } .full-name h2 { font-size: 1.5rem; line-height: 1.25; overflow-wrap: anywhere; } .full-name p { color: var(--ink); opacity: .85; margin-top: .15rem; }
 #fullSave[aria-pressed="true"] { color: var(--green); }
-.player-error { margin-top: .6rem; padding: .3rem .9rem; border-radius: 10px; background: var(--soft); color: var(--bad); font-weight: 600; } .player-error a { color: inherit; }
+.player-error { margin-top: .6rem; padding: .3rem .9rem; border-radius: 10px; background: var(--soft); color: var(--bad); font-weight: 600; } .player-error a { color: inherit; } .player-error:empty { display: none; }
 .seek { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: .6rem; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .seek input { flex: 0 0 100%; height: 2.75rem; margin: 0; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; --track: linear-gradient(to right, var(--green) calc(var(--done, 0) * 100%), var(--edge) 0); }
 .seek input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); } .seek input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }

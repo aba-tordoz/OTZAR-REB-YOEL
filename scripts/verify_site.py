@@ -389,6 +389,13 @@ def come_back(p):
     check("and returns to the results", "/search?q=" in p.url and p.locator("#found .row").count() > 3, p.url)
 
 
+# a Tanya lesson that stands in two chapters under two names, and what the other chapter has besides it
+TWO_CHAPTERS = """(async () => { const V = OtzarViews, b = await OtzarApp.book('tanya'), shelf = V.shelfOf(OTZAR_BOOT, 'tanya'), seen = {};
+  for (let i = 0; i < b.u.length; i++) { const u = V.readUnit(b, i); for (const s of u.sets) b.s[s][2].forEach((l, at) => { const t = V.track(shelf, b, u, s, at); (seen[t.id] ||= []).push([u.id, t.title, s, at, t.parts.length]); }); }
+  const [id, units] = Object.entries(seen).find(([, x]) => x.length > 1 && x[0][1] !== x[1][1] && x[0][4] === 1);
+  return { id, units: units.slice(0, 2).map(x => x.slice(0, 2)), set: units[1][2], at: units[1][3] }; })()"""
+
+
 def links():
     """Old addresses, shared links and link previews"""
     with site("phone") as (p, log):
@@ -423,18 +430,34 @@ def links():
         p.click("#full [data-act=share-now]")
         p.click("#sheet [data-act=share-here]")
         got = p.evaluate("shared")
-        check("a lesson of two files is shared with its minute", a["part"] == 1 and got["url"].endswith("/s/r2_42c485d0?t=60") and p.evaluate("OtzarApp.V.clock(OtzarPlayer.time())") in got["text"], (a, got))
+        check("a lesson of two files is shared with its minute", a["part"] == 1 and "/s/r2_42c485d0?in=" in got["url"] and got["url"].endswith("&t=60") and p.evaluate("OtzarApp.V.clock(OtzarPlayer.time())") in got["text"], (a, got))
         until(p, "!sheet.open")
         p.click("#full [data-act=share-now]")
         p.click("#sheet [data-act=share-track]")
-        check("or from its beginning", p.evaluate("shared.url").endswith("/s/" + a["id"]), p.evaluate("shared"))
+        check("or from its beginning", "/s/" + a["id"] + "?in=" in p.evaluate("shared.url") and "t=" not in p.evaluate("shared.url"), p.evaluate("shared"))
+        # one recording on two chapters: the link keeps the chapter it was shared from
+        two = p.evaluate(TWO_CHAPTERS)
+        for unit, name in two["units"]:
+            link = f"s/{two['id']}?in=tanya/{unit}"
+            go(p, link + "&t=70", 500)
+            until(p, "OtzarPlayer.current() && full.open")
+            now = p.evaluate("[OtzarPlayer.current().title, OtzarPlayer.current().unit, Math.round(OtzarPlayer.time()), document.title]")
+            seen = urllib.request.urlopen(BASE + link).read().decode()
+            seen = [re.search(x, seen).group(1) for x in ('og:title" content="([^"]*)', 'rel="canonical" href="[^"]*?/(tanya[^"]*)"', 'og:url" content="[^"]*?/(s/[^"]*)"')]
+            check(f"a lesson shared from {name} opens there, also its preview", now[:3] == [name, unit, 70] and name.split(" · ")[0] in now[3] and seen[:2] == ["תניא, " + name, "tanya/" + unit] and seen[2] in (link, link.split("?")[0]), (now, seen))
+        p.evaluate("(() => { Object.defineProperty(navigator, 'share', { value: d => { window.shared = d; return Promise.resolve(); } }); })()")
+        p.evaluate("OtzarPlayer.seek(0)")
+        p.click("#full [data-act=share-now]")
+        check("and is shared on from there", p.evaluate("shared.url").endswith(link) and p.evaluate("shared.text") == "תניא, " + name, p.evaluate("shared"))
+        go(p, f"s/{two['id']}?in=tanya/none", 500)
+        check("a chapter that is gone does not break the link", p.evaluate(STATE)["id"] == two["id"], p.url)
         check("no errors", not log["errors"], log["errors"][:3])
     with site("phone") as (p, log):
         go(p, "", 900)
         fonts = [u.split("/")[-1] for u in log["requests"] if "woff2" in u]
         check("a Hebrew page does not download the Latin letters", len(fonts) >= 3 and not [f for f in fonts if "latin" in f], fonts)
     html = urllib.request.urlopen(BASE + "s/ha_3205").read().decode()
-    check("a shared link shows the lesson's name", 'og:title" content="מושגים בחסידות, יהודי' in html and "<main" in html and "יהודי" in html.split("<main")[1], re.findall(r'og:title" content="[^"]*', html))
+    check("a shared link shows the lesson's name", 'og:title" content="מהותו של עם ישראל: יהודי' in html and 'og:description" content="מושגים בחסידות' in html and "שיעור באידיש של ר׳ יואל כהן" in html and "<main" in html and "יהודי" in html.split("<main")[1], re.findall(r'og:title" content="[^"]*', html))
     check("its preview has the book, a picture and an address of its own", "/assets/covers/topics.png" in html and 'og:url" content="https://otzar-reb-yoel.vercel.app/s/ha_3205"' in html and '"AudioObject"' in html and '"BreadcrumbList"' in html)
     html = urllib.request.urlopen(BASE).read().decode()
     check("home arrives with its content", html.count('class="home"') == 1 and "<h1" in html and 'href="/tanya"' in html and 'href="/library"' in html)
@@ -442,12 +465,15 @@ def links():
     check("other pages arrive without the home page", 'class="home"' not in html and html.count("<h1") == 1)
     html = urllib.request.urlopen(BASE + "tanya").read().decode()
     check("search engines get the chapter list", html.count('href="/tanya/') > 50 and 'canonical" href="https://otzar-reb-yoel.vercel.app/tanya"' in html)
-    for path, code in [("nothing-here", 404), ("data/none.js", 404), ("tanya/zzzz", 404), ("tanya/series/zzzz", 404), ("tanya/series", 200)]:
+    for path, code in [("nothing-here", 404), ("data/none.js", 404), ("tanya/zzzz", 404), ("tanya/series/zzzz", 404), ("tanya/series", 200), ("constructor", 404), ("__proto__", 404), ("library/more", 404)]:
         try:
             got = urllib.request.urlopen(BASE + path).status
         except urllib.error.HTTPError as e:
             got = e.code
         check(f"/{path} answers {code}", got == code, got)
+    unit = read("data/books/tanya.js")["u"][0][0]
+    got = [urllib.request.urlopen(BASE + x).url for x in (f"tanya/{unit}/junk/more", "tanya//junk", "s/ha_3205/junk?t=5")]
+    check("an address with something extra goes to the clean one", got == [BASE + f"tanya/{unit}", BASE + "tanya", BASE + "s/ha_3205?t=5"], got)
 
     def post(body, origin):
         r = urllib.request.Request(BASE + "api/feedback", json.dumps(body).encode(), {"Content-Type": "application/json", **({"Origin": origin} if origin else {})})
@@ -867,6 +893,58 @@ def player():
         unfold(p)
         p.locator("[data-play-set]").first.click()
         p.evaluate("OtzarPlayer.play(OtzarPlayer.state.queue, OtzarPlayer.state.queue.length - 1)")
+        first, second = p.evaluate(TWO_CHAPTERS)["units"]
+        two = p.evaluate(TWO_CHAPTERS)
+        go(p, f"tanya/{second[0]}", 500)
+        p.evaluate("([s, at]) => document.querySelector(`li [data-play-set='${s}'][data-at='${at}']`).click()", [two["set"], two["at"]])
+        playing(p)
+        p.evaluate("OtzarPlayer.seek(100)")
+        p.wait_for_timeout(1200)
+        go(p, f"tanya/{first[0]}", 500)
+        p.click("#player [data-act=toggle]")
+        playing(p)
+        check("the big button of another chapter with the same recording is a pause button", p.inner_text(".play-big").strip() == "השהיה", p.inner_text(".play-big"))
+        p.click(".play-big")
+        check("and does what it says", until(p, "OtzarPlayer.state.status === 'paused'", 3) and p.inner_text(".play-big").strip() != "השהיה")
+        p.click(".mini-open")
+        p.click("#fullSave")
+        p.go_back()
+        name = lambda: p.evaluate("[OtzarPlayer.current().title, OtzarPlayer.current().unit]")
+        p.evaluate("OtzarPlayer.stop()")
+        go(p, "", 900)
+        seen = p.inner_text(".resume .row-text b")
+        p.click(".resume")
+        playing(p)
+        check("continue from the home page keeps the chapter it was heard in", seen == second[1] and name() == second[::-1], (seen, name(), second))
+        go(p, f"s/{two['id']}?in=tanya/{first[0]}", 600)
+        p.click("#full [data-act=toggle]")
+        playing(p)
+        p.wait_for_timeout(1300)
+        p.evaluate("OtzarPlayer.stop()")
+        go(p, "my", 500)
+        seen = p.locator("#page .row b").all_inner_texts()
+        check("a saved lesson keeps the chapter it was saved from, also when it is heard in another", seen[:2] == [second[1], first[1]], seen)
+        p.locator("#page [data-play-id]").first.click()
+        playing(p)
+        check("and plays there", name() == second[::-1] and p.locator("#page .row b").first.inner_text() == second[1], name())
+        for path, title, want in [("s/ha_3336", "שיעור 16", ["אחדות ה׳ לפי תורת הבעל שם טוב", "סדרה של 21 שיעורים"]), ("s/ha_2740", "", ["פרשת וישלח"]), ("s/ha_2520", "", ["ג׳ תמוז"]), ("s/ha_3205", "", ["מהותו של עם ישראל", "שיעור 8 מתוך 9 בסדרה"])]:
+            go(p, path, 600)
+            line, mini = p.inner_text("#fullTopic"), p.evaluate("document.querySelector('.mini-open small').textContent")
+            check(f"the player says what {path} is about", all(x in line for x in want) and mini.startswith(want[0]) and title in p.inner_text("#fullTitle") and not re.search(r"(^| )שיעור$", line), (line, mini))
+        for device_tap in (30, 150, 280):
+            go(p, "library", 300)
+            if not p.evaluate("full.open"):
+                p.click(".mini-open")
+            p.wait_for_timeout(200)
+            box = p.locator("#full [data-act=close]").bounding_box()
+            for wait in (device_tap, 700):
+                p.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                p.wait_for_timeout(wait)
+            check(f"a double tap ({device_tap} ms) on the arrow only closes the player", p.url.endswith("/library") and not p.evaluate("full.open"), p.url)
+        go(p, "melukat/jg2lekw", 500)
+        unfold(p)
+        p.locator("[data-play-set]").first.click()
+        p.evaluate("OtzarPlayer.play(OtzarPlayer.state.queue, OtzarPlayer.state.queue.length - 1)")
         check("and in the full player the next one waits under the buttons", p.evaluate("document.getElementById('fullNext').dataset.playUnit") is not None and "להמשיך אל" in p.evaluate("document.getElementById('fullNext').textContent"))
 
 
@@ -964,6 +1042,23 @@ def taps():
         p.wait_for_timeout(300)
         check("and can be undone", p.locator("#page [data-track]").count() == rows)
         check("no errors", not log["errors"], log["errors"][:3])
+    with site("phone") as (p, log):                       # lists of the old site: a second side, a copy, the lesson itself, and an id nobody knows
+        go(p, "", 300)
+        side = "gd_0B0mZErZUkpIRR0tMY3JQX3JhUDg"
+        p.evaluate("ids => { localStorage.reb_yoel_bookmarks_v1 = JSON.stringify(ids); localStorage.reb_yoel_history_v1 = JSON.stringify(ids.slice(0, 2)); }", [side, "ha_2520", "ha_2240", "ha_999999"])
+        go(p, "my", 900)
+        kept = p.evaluate("JSON.parse(localStorage.reb_yoel_bookmarks_v1)")
+        check("lessons saved on the old site stand once, and none is lost", len(kept) == 3 and side not in kept and kept[1:] == ["ha_2240", "ha_999999"] and "שיעור שמור אחד" in p.inner_text("#page") and p.locator("#page .row").count() == 4, kept)
+        p.locator("#page [data-act=lesson-id]").first.click()
+        until(p, "sheet.open")
+        says = p.inner_text("#sheet [data-act=keep]")
+        p.click("#sheet [data-act=keep]")
+        p.wait_for_timeout(500)
+        check("and can be taken off the list", "הסרה" in says and p.evaluate("JSON.parse(localStorage.reb_yoel_bookmarks_v1)") == kept[1:], (says, p.evaluate("localStorage.reb_yoel_bookmarks_v1")))
+        p.evaluate("localStorage.reb_yoel_bookmarks_v1 = JSON.stringify(['gd_0B-oyQVqnK6voSHRKUFpxV0pET1E'])")
+        go(p, "s/ha_1620", 700)
+        p.click("#fullSave")
+        check("saving a lesson that was there as a copy adds no second row", until(p, "localStorage.reb_yoel_bookmarks_v1 === '[\"ha_1620\"]'", 5) and p.get_attribute("#fullSave", "aria-pressed") == "true", p.evaluate("localStorage.reb_yoel_bookmarks_v1"))
     with site("desktop") as (p, log):
         go(p, "melukat", 400)
         p.evaluate("document.querySelector('.row .disc').click()")
@@ -1048,6 +1143,36 @@ def faults():
         until(p, "OtzarPlayer.state.status === 'error'", 15)
         p.wait_for_timeout(2500)
         check("when it is the connection and not the file, the place in the list is kept", p.evaluate(STATE)["i"] == one + 1 and p.locator("#toast [data-act=retry]").count() == 1, p.evaluate(STATE))
+    with site("phone") as (p, log):                       # a book that arrives late
+        p.add_init_script(TAP_ONLY)
+        held = []
+        p.route("**/data/books/topics.js*", lambda route: held.append(route))
+        go(p, "", 500)
+        p.locator("#page [data-play-id][data-slug=topics]").first.click()
+        until(p, "document.querySelector('.busy')", 2)
+        p.evaluate("OtzarApp.go('tanya')")
+        until(p, "document.querySelector('.chapter')")
+        p.locator(".chapter").nth(3).click()
+        p.wait_for_timeout(300)
+        p.click(".play-big")
+        playing(p)
+        chosen = p.evaluate(STATE)["id"]
+        for route in held:
+            route.continue_()
+        until(p, "OtzarApp.data('books/topics')", 5)
+        p.wait_for_timeout(500)
+        check("an earlier tap does not take over from a later one", len(held) == 1 and p.evaluate(STATE)["id"] == chosen and p.evaluate(STATE)["s"] == "playing", (len(held), p.evaluate(STATE)))
+        held.clear()
+        p.route("**/data/books/parsha.js*", lambda route: held.append(route))
+        p.evaluate("(() => { const b = document.createElement('button'); b.id = 'late'; b.dataset.playShelf = 'parsha'; document.getElementById('page').append(b); b.click(); })()")
+        until(p, "document.querySelector('#late.busy')", 2)
+        p.click("#player [data-act=next]")
+        check("nor from the next lesson", not p.locator("#late.busy").count())
+        for route in held:
+            route.continue_()
+        until(p, "OtzarApp.data('books/parsha')", 5)
+        p.wait_for_timeout(300)
+        check("and the lesson chosen last goes on", p.evaluate("OtzarPlayer.current().slug") == "tanya" and p.evaluate(STATE)["title"].endswith("2"), p.evaluate(STATE))
     with site("phone") as (p, log):
         p.add_init_script("""{ const Real = AudioContext; window.AudioContext = class extends Real { get state() { return 'interrupted'; } }; }""")
         go(p, "derech-mitzvosecha", 400)

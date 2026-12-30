@@ -208,6 +208,15 @@ module.exports = async (req, res) => {
     }
 
     const contentLength = upstream.headers.get("content-length");
+    const limit = upstream.status === 206 ? MAX_CHUNK_BYTES : end - start + 1;
+    // All of it without a length: we read one byte more than we may send. When there is one, the browser would take our piece for the whole recording.
+    const unknown = req.method === "GET" && upstream.status === 200 && !contentLength;
+    const all = unknown && await readBounded(upstream.body, limit + 1);
+    if (all && all.length > limit) {
+      await upstream.body.cancel().catch(() => {});
+      sendJson(res, 502, { error: "Upstream did not give the length of the recording" });
+      return;
+    }
 
     res.setHeader("Content-Type", contentType);
     res.setHeader("Accept-Ranges", "bytes");
@@ -221,8 +230,7 @@ module.exports = async (req, res) => {
       return;
     }
 
-    const limit = upstream.status === 206 ? MAX_CHUNK_BYTES : end - start + 1;
-    const buf = await readBounded(upstream.body, limit);
+    const buf = all || await readBounded(upstream.body, limit);
     res.setHeader("Content-Length", String(buf.length));
     if (!contentRange && contentLength && Number(contentLength) > buf.length && upstream.status === 200) {
       res.setHeader("Content-Range", `bytes ${start}-${start + buf.length - 1}/${contentLength}`);

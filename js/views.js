@@ -85,22 +85,46 @@
     return own && own !== lessonName(shelf, book, unit, set, at) ? own : "";
   }
 
-  /* One entry of the play queue */
+  /* One entry of the play queue. about: the topic, parsha or day, when the title does not name it. from: the book, for the top of the player. */
   function track(shelf, book, unit, set, at) {
-    const [, , lessons, topic] = book.s[set];
+    const [, , lessons, topic] = book.s[set], topics = shelf.voices === "topics";
     const [own, parts] = book.l[lessons[at]];
-    const name = lessonName(shelf, book, unit, set, at);
-    const title = name === unit.title || shelf.voices === "songs" || (shelf.voices === "topics" && own) ? name : `${unit.title} · ${name}`;
-    const where = [...place(shelf, unit), shelf.voices === "topics" && own ? unit.title : ""];
+    const name = lessonName(shelf, book, unit, set, at), folder = shelf.slug === "parsha" ? `פרשת ${unit.title}` : unit.title;
+    const title = name === unit.title ? folder : shelf.voices === "songs" || (topics && own) ? name : `${folder} · ${name}`;
+    const about = topics && !title.includes(folder) ? folder : "", where = place(shelf, unit);
     return {
-      id: parts[0][2], slug: shelf.slug, unit: unit.id, set, lesson: lessons[at], title, topic: name === own ? "" : own || topic,
-      sub: [...new Set(where.filter(Boolean))].join(" · "), take: unit.sets.length > 1 || book.s[set][0] ? setName(book, unit, set) : "",
+      id: parts[0][2], slug: shelf.slug, unit: unit.id, set, lesson: lessons[at], title, about, from: where[0], topic: name === own ? "" : own || topic,
+      sub: [...new Set([about, ...where].filter(Boolean))].join(" · "), take: unit.sets.length > 1 || book.s[set][0] ? takeName(shelf, book, unit, set, at) : "",
       cover: shelf.cover, coverName: shelf.name, coverPart: shelf.part, parts, d: parts.reduce((n, p) => n + p[1], 0),
     };
   }
 
-  /* A shared lesson stands alone, so its name starts with the book: "תניא, פרק י״ב · שיעור 1" */
-  const fullTitle = t => (t.title.includes(t.coverName) ? t.title : `${t.coverName}, ${t.title}`);
+  /* The recording, as the player names it. On the shelves of topics "שיעור" says nothing beside the title, and in a series the place is said. */
+  function takeName(shelf, book, unit, set, at) {
+    const name = setName(book, unit, set), lessons = book.s[set][2], own = book.l[lessons[at]][0];
+    if (shelf.voices !== "topics") return name;
+    if (/^שיעור( קצר)?$/.test(name)) return "";
+    return own && lessons.length > 1 && /^סדרה של \d+ שיעורים$/.test(name) && !NUMBERED.test(own) ? `שיעור ${at + 1} מתוך ${lessons.length} בסדרה` : name;
+  }
+  const NUMBERED = /(?:^|[ ,])(?:שיעור|הרצאה) (?:\d+|[א-ת]{1,2}[׳״]?[א-ת]?)$/;      // a title with a number of its own: "שיעור 16"
+
+  /* A shared lesson stands alone, so its name says where it is from: "תניא, פרק י״ב · שיעור 1", "פרשת וישלח: ויקחו איש חרבו" */
+  const fullTitle = t => (t.about ? `${t.about}${NUMBERED.test(t.title) ? " · " : ": "}${t.title}`
+    : t.title.includes(t.coverName) || t.slug === "parsha" ? t.title : `${t.coverName}, ${t.title}`);
+
+  /* Where a lesson stands: in one chapter (only), or in the first that has it, a recording of one folder before one that covers several.
+     is: tells the lesson by its number in book.l */
+  function placeOf(book, is, only) {
+    for (const row of [4, 5]) for (let u = 0; u < book.u.length; u++) {
+      if (only && book.u[u][0] !== only) continue;
+      for (const set of book.u[u][row]) {
+        const at = book.s[set][2].findIndex(is);
+        if (at >= 0) return { unit: readUnit(book, u), set, at };
+      }
+    }
+    return null;
+  }
+  const holds = (book, id) => l => book.l[l][1].some(p => p[2] === id);
 
   /* ---- small pieces ---- */
   /* A small cover has room for one sign only: a letter for a book, a picture for a collection. Colour and sign together are unique. */
@@ -492,5 +516,5 @@
   const MOVED = '<p class="moved" role="status">העמוד הועבר. זו הרשימה המעודכנת:</p>';
 
   return { LANG, NOUNS, esc, icon, num, length, clock, count, shelfOf, unitOf, readUnit, seconds, setName, lessonName, lessonTopic, track, cover, chips, LANGS, link, setHref, langs, facts, head,
-    home, library, shelfPage, coursePage, unitPage, orderSets, isScrap, wholeOnes, meta, fits, fullTitle, MOVED };
+    home, library, shelfPage, coursePage, unitPage, orderSets, isScrap, wholeOnes, meta, fits, fullTitle, placeOf, holds, MOVED };
 });
