@@ -16,10 +16,11 @@ const crypto = require("crypto");
 const { loadItems } = require("./views/load.js");
 const E = require("./views/edits.js");
 const { SHELVES, ABOUT, REBBES, GROUPS } = require("./views/shelves.js");
-const { composeShelf, nice, shortId } = require("./views/compose.js");
-const { buildClusters } = require("./views/sets.js");
+const { foldersOf, composeShelf, nice, shortId } = require("./views/compose.js");
+const { buildClusters, joinSameFiles } = require("./views/sets.js");
 const { load: loadContent } = require("./views/content.js");
 const { homePage, dayNote } = require("./views/home.js");
+const { scrap } = require("./views/takes.js");
 const { related, relatedDays } = require("./views/related.js");
 const { normSearchText, englishKey } = require("../js/text.js");
 const { addressMap } = require("./views/old.js");
@@ -68,6 +69,8 @@ function build() {
   const content = loadContent();
   const clusters = buildClusters(items, content.same);
   E.apply(items, clusters, E.load());
+  const folders = new Map(SHELVES.map(s => [s.slug, foldersOf(s, items, content)]));
+  const twins = SHELVES.reduce((n, s) => n + (s.voices === "songs" ? 0 : joinSameFiles(folders.get(s.slug), clusters)), 0);
   const sizes = {};
   const write = (file, text) => {
     const full = path.join(DATA, file);
@@ -89,7 +92,7 @@ function build() {
   const distinct = new Map();                    // every recording once, however many copies it has
 
   SHELVES.forEach((shelf, shelfIndex) => {
-    const vols = composeShelf(shelf, items, clusters, content);
+    const vols = composeShelf(shelf, folders.get(shelf.slug), clusters, content);
     if (shelf.slug === "moadim") for (const vol of vols) for (const u of vol.units) u.note ||= dayNote(vol.name, u.title);
     const book = { a: ABOUT[shelf.slug], v: [], u: [], s: [], l: [], c: [], e: [] };
     const more = {};
@@ -126,11 +129,12 @@ function build() {
       const index = book.s.length;
       book.s.push([set.title, set.langs.join(","), lessons, set.topic, set.year ? nice(set.year) : "", nice(set.place)]);
       setAt.set(key, index);
-      if (!set.course) return index;
-      if (!courses.has(set.key)) courses.set(set.key, { ...set.course, sets: [], units: [] });
-      const c = courses.get(set.key);
-      c.sets.push(index);
-      c.units.push(unitIndex);
+      for (const course of set.courses || []) {
+        if (!courses.has(course.key)) courses.set(course.key, { ...course, sets: [], units: [] });
+        const c = courses.get(course.key);
+        c.sets.push(index);
+        c.units.push(unitIndex);
+      }
       return index;
     };
 
@@ -218,7 +222,7 @@ function build() {
   const version = stamp(boot);
   sitemap(dates);
   console.log(`BUILT site files v=${version}: ${report.units} folders, ${report.sets} recordings, ${report.lessons} lessons; ${boot.recordings} different recordings, ${boot.hours} hours; `
-    + `${report.empty} printed entries without a recording. boot ${kb(fs.statSync(path.join(DATA, "boot.js")).size)}, find ${kb(sizes["find.js"])}, old ${kb(sizes["old.js"])}, `
+    + `${report.empty} printed entries without a recording; ${twins} recordings saved twice were joined. boot ${kb(fs.statSync(path.join(DATA, "boot.js")).size)}, find ${kb(sizes["find.js"])}, old ${kb(sizes["old.js"])}, `
     + `books ${kb(sum(sizes, "books/"))}, more ${kb(sum(sizes, "more/"))}, ids ${kb(sum(sizes, "ids/"))}`);
   return { items, where, books, boot, find, report, version };
 }
@@ -234,11 +238,12 @@ function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found
   const words = s => normSearchText(s).split(" ").filter(Boolean);
   const base = new Set([u.title, u.note, vol.name, shelf.name, shelf.part].flatMap(words));
   const extra = [...new Set([u.raw, vol.raw, shelf.raw || ""].flatMap(words))].filter(w => !base.has(w));
+  const whole = u.sets.filter(s => !scrap(s)), shown = whole.length ? whole : u.sets;      // what the folder's own page counts
   const minutes = Math.round(u.sets.reduce((n, s) => n + s.d, 0) / 60);
   const list = key => [...new Set(u.sets.map(s => s[key]).filter(Boolean))].map(nice).join(",");
   const row = find.u.length;
   find.u.push([shelfIndex, unitIndex, u.id, u.title, u.note, vol.name, u.sets.reduce((n, s) => n + s.lessons.length, 0), minutes,
-    extra.join(" "), [...new Set(u.sets.flatMap(s => s.langs))].join(","), list("year"), list("place"), u.sets.length || u.wide.length, firstIn(book, sets)]);
+    extra.join(" "), [...new Set(shown.flatMap(s => s.langs))].join(","), list("year"), list("place"), shown.length || u.wide.length, firstIn(book, sets)]);
   for (const w of extra) base.add(w);
   const seen = new Set();                                   // source words shared by a whole recording are indexed once
   u.sets.forEach((s, i) => s.lessons.forEach((l, k) => {
@@ -259,7 +264,7 @@ function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found
 function firstIn(book, sets) {
   const out = {};
   for (const lang of ["he", "yi"]) {
-    const at = sets.findIndex(s => book.s[s][1].split(",").includes(lang));
+    const at = V.wholeOnes(book, sets).findIndex(s => book.s[s][1].split(",").includes(lang));      // scraps stand last
     if (at > 0) out[lang] = sets[at];
   }
   return Object.keys(out).length ? out : 0;

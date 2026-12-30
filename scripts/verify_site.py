@@ -145,6 +145,31 @@ def data():
     parts = [(row[2], row[3]) for row in boot["start"] if re.search(r"חלק|\([אב]\)", row[3])]
     other = [row[3] for row in boot["start"] if row[0] != "tanya" and row[3] not in [l[0] for l in books[row[0]]["l"] if any(p[2] == row[2] for p in l[1])]]
     check("the first lessons are whole and have the title of their page", not parts and not other, (parts, other))
+    alone = [row[3] for row in boot["start"] if row[0] != "tanya" and not any(len(x[2]) == 1 and any(p[2] == row[2] for p in books[row[0]]["l"][x[2][0]][1]) for x in books[row[0]]["s"])]
+    check("the first lessons stand alone, not in the middle of a series", not alone, alone)
+    # recordings under three minutes stand last, under a name that says so; one file saved twice is one recording
+    sizes = lambda b, s: [[p[1] for p in b["l"][l][1]] for l in b["s"][s][2]]
+    total = lambda b, s: sum(map(sum, sizes(b, s))) if all(map(all, sizes(b, s))) else 0
+    first, named, twice, title = [], [], [], {i["id"]: re.sub(r"\s", "", re.sub(r"\s*\(\d{1,2}\)\s*$", "", i.get("ot") or i["t"])).lower() for i in items}
+    for slug, b in books.items():
+        for u in b["u"] if voices[slug] != "songs" else []:
+            tiny = [0 < total(b, s) < 180 for s in u[4]]
+            first += [(slug, u[1])] * (tiny != sorted(tiny))
+            named += [(slug, u[1], b["s"][s][0]) for s, t in zip(u[4], tiny) if t and voices[slug] != "topics" and not b["s"][s][0].startswith("קטע")]
+            seen = {}
+            for s in u[4]:
+                key = (str(sizes(b, s)), "" if len(b["s"][s][2]) > 1 else str([title[p[2]] for p in b["l"][b["s"][s][2][0]][1]]))
+                told = lambda x: set(b["s"][x][1].split(",")) - {""}
+                if total(b, s) and (key[1] or len({sum(x) for x in sizes(b, s)}) > 1):
+                    twice += [(slug, u[1], b["s"][s][0]) for o in seen.get(key, []) if not told(o) or not told(s) or told(o) == told(s)]
+                    seen.setdefault(key, []).append(s)
+    check("recordings under three minutes stand last in their folder", not first, first[:5])
+    check("and are called short pieces, not lessons", not named, named[:5])
+    check("one file saved twice is one recording", not twice, twice[:5])
+    counted = [x for slug in ("chazaros", "nigunim") for x in [u[1] for u in books[slug]["u"]] + [l[0] for l in books[slug]["l"]] if re.search(r"\d+ מתוך \d", x)]
+    check("different evenings and melodies are not numbered as parts of one", not counted, counted[:3])
+    short_names = [(slug, u[1]) for slug, b in books.items() for u in b["u"] if re.search(r"(?<![א-ת])ש״פ|נצו״י|אתדל|שמח״ת|ושמ״ע", u[1] + " " + u[2]) or (slug == "torah-or" and not re.search(" · דף [א-ת]{1,3}, [א-ד]$", u[1]))]
+    check("names of folders have no abbreviations that a newcomer cannot read", not short_names, short_names[:5])
     pdf = [i["id"] for i in items if i.get("f") == ["pdf"]]
     check("PDFs stay hidden", not pdf, pdf[:3])
     local = [f for d, _, fs in os.walk(ROOT) if ".git" not in d and "raw_cache" not in d and "dist" not in d for f in fs if re.search(r"\.(mp3|m4a|wav|mp4|pdf|wma|ogg)$", f, re.I)]
@@ -197,6 +222,7 @@ def pages():
             check(f"/{path}", word in p.inner_text("main h1") and p.title().endswith("אוצר שיעורי ר׳ יואל"), p.title())
         check("the About page is hidden", not p.evaluate("fetch('/more').then(r=>r.text()).then(t=>/href=\"[^\"]*about\"/.test(t))") and "noindex" in urllib.request.urlopen(BASE + "about").read().decode())
         chapters(p)
+        choosing(p)
         come_back(p)
         go(p, "samech-vov")
         before = p.locator(".row").count()
@@ -298,6 +324,43 @@ def plain_words(p):
     check("a page with one lesson shows its row alone", p.locator(".take .row").count() == 1 and "שיעור אחד" not in text and text.count("שעה ו־11") == 1, text)
     text = unit("likutei-sichos", "ויגש — שיחה ב")
     check("an unknown length is not hidden in the total", "יותר מ־24 דק׳" in text, text)
+
+
+def choosing(p):
+    """Help for whoever does not know what to choose"""
+    def unit(slug, title):
+        go(p, p.evaluate("([s, t]) => OtzarApp.book(s).then(b => s + '/' + b.u.find(u => u[1] === t)[0])", [slug, title]), 250)
+        return p.inner_text("main")
+    p.evaluate("OtzarApp.acts.lang({ value: 'he' })")
+    text = unit("melukat", "בלילה ההוא (תשכ״ה)")
+    check("a piece of a minute is not offered as the Hebrew lesson", "בעברית יש כאן רק קטע קצר" in text and "קטע" not in p.inner_text(".takes >> nth=0") and p.locator(".scraps .fold").count() == 2, text[:300])
+    p.click(".play-big")
+    check("and the big button does not start it", until(p, "!!OtzarPlayer.current()") and p.evaluate("OtzarPlayer.current().d") > 180, p.evaluate(STATE))
+    unit("melukat", "בלילה ההוא (תשכ״ה)")
+    p.click(".scraps summary")
+    p.locator(".scraps .row-main").first.click()
+    check("it still plays when it is chosen", playing(p) and p.evaluate("OtzarPlayer.current().d") == 60)
+    p.evaluate("OtzarPlayer.stop(); OtzarApp.acts.lang({ value: '' })")
+    copies = [i for n in range(16) for i in re.findall(r"\br2_(?:129d696c|974a8413|98d67a30|eed03210)\w*", read(f"data/ids/{n}.js", '"'))]
+    names = {urllib.request.urlopen(BASE + "s/" + i).read().decode().split("<title>")[1].split("|")[0] for i in copies}
+    check("four copies of one file are one recording, and the link of each still opens it", len(copies) == 4 and len(names) == 1 and "בלילה ההוא" in "".join(names), (copies, names))
+    text = unit("melukat", "באתי לגני (תשי״א)")
+    check("the first recording says why it is first, and one lesson is offered for a taste", "הארוכה והמפורטת ביותר" in text and "רוצים רק לטעום" in text, text[:300])
+    p.click(".takes .hint button")
+    check("the taste is one lesson of 20 to 75 minutes", playing(p) and p.evaluate("OtzarPlayer.state.queue.length") == 1 and 1200 <= p.evaluate("OtzarPlayer.current().d") <= 4500, p.evaluate(STATE))
+    p.evaluate("OtzarPlayer.stop()")
+    go(p, "igeres-hakodesh", 250)
+    text = p.inner_text("main")
+    check("אגרת הקודש says what has no recording yet", "עדיין אין הקלטה של סימן ל ושל קונטרס אחרון" in text and text.count("קונטרס אחרון") == 1, text[-200:])
+    go(p, "tanya/series", 250)
+    check("the series page offers a few first, each with a reason, and all of them are there", 3 <= p.locator("[aria-labelledby=c0] .row").count() <= 4 and p.locator("[aria-labelledby=c0] .why").count() == p.locator("[aria-labelledby=c0] .row").count()
+          and p.evaluate("document.querySelectorAll('main .rows .row').length") == p.evaluate("OtzarApp.book('tanya').then(b => b.c.length)"), p.inner_text("main")[:400])
+    p.click("main .chips [data-value=he]")
+    p.wait_for_timeout(200)
+    check("in the chosen language, which is said once in a row", all(t.count("עברית") == 1 for t in p.locator("[aria-labelledby=c0] .row .row-text").all_inner_texts()), p.inner_text("[aria-labelledby=c0]"))
+    p.evaluate("OtzarApp.acts.lang({ value: '' })")
+    go(p, "farbrengens", 250)
+    check("speeches are not counted as farbrengens", re.search(r"נאומי ר׳ יואל\s+\d+ הקלטות", p.inner_text("main")), p.inner_text("main")[-300:])
 
 
 def come_back(p):
@@ -1033,7 +1096,7 @@ def large_text():
                 p.set_viewport_size(size)
             p.add_init_script("new MutationObserver(() => { if (document.documentElement) document.documentElement.style.fontSize = '200%'; }).observe(document, { childList: true })")
             bad = []
-            for path in ["", "library", "melukat?open=3", "farbrengens?open=2", "parsha", "moadim", "nigunim", "tanya"]:
+            for path in ["", "library", "melukat?open=3", "farbrengens?open=2", "parsha", "moadim", "nigunim", "tanya/series", "tanya"]:
                 go(p, path, 250)
                 bad += [f"/{path}: {x}" for x in p.evaluate(LARGE)]
             p.locator(".chapter").first.click()
@@ -1041,6 +1104,9 @@ def large_text():
             p.click(".play-big")
             playing(p)
             bad += [f"chapter: {x}" for x in p.evaluate(LARGE)]
+            go(p, "search?q=" + urllib.request.quote("באתי לגני"), 400)
+            bad += p.evaluate("""() => { const e = document.querySelector('.search-box input'), c = getComputedStyle(e), room = e.offsetWidth - 4 - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), pen = document.createElement('canvas').getContext('2d');
+              pen.font = c.font; return pen.measureText(e.value).width > room ? ['the question does not fit in the search box'] : []; }""")
             p.click(".mini-open")
             p.wait_for_timeout(200)
             bad += [f"player: {x}" for x in p.evaluate(LARGE)]
@@ -1054,6 +1120,8 @@ LARGE = """() => { const root = parseFloat(getComputedStyle(document.documentEle
     if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.push('cut ' + name);
     if (e.matches('.row-text') && r.width < 3.4 * root) out.push('narrow ' + name);
     if (!e.closest('.shelf') && r.left < box.left - 2) out.push('outside ' + name); }
+  for (const e of top.querySelectorAll('.cover b, .cover i')) { if (!e.checkVisibility()) continue; const r = e.getBoundingClientRect(), c = e.closest('.cover').getBoundingClientRect(); if (r.top < c.top || r.bottom > c.bottom || r.left < c.left || r.right > c.right) out.push('outside its cover: ' + e.textContent); }
+  for (const e of document.querySelectorAll('#tabs span')) if (W < 900 && parseFloat(getComputedStyle(e).fontSize) < 20) out.push('small name in the menu ' + e.textContent);
   return [...new Set(out)]; }"""
 
 
@@ -1090,7 +1158,7 @@ def look():
     for device, scheme in [("phone", "light"), ("small", "dark"), ("tablet", "light"), ("desktop", "dark")]:
         with site(device, scheme) as (p, _):
             bad = []
-            for path in ["", "library", "tanya", "melukat?open=3", "samech-vov?all=1", "topics", "farbrengens?open=0", "nigunim", "search?q=tanya", "more", "feedback", "send", "about"]:
+            for path in ["", "library", "tanya", "tanya/series", "melukat?open=3", "samech-vov?all=1", "topics", "farbrengens?open=0", "nigunim", "search?q=tanya", "more", "feedback", "send", "about"]:
                 go(p, path, 250)
                 bad += [f"/{path}: {x}" for x in p.evaluate(AUDIT) + p.evaluate(ROWS)]
             go(p, "tanya")
