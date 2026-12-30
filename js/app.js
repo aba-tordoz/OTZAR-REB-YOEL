@@ -80,7 +80,7 @@
     const b = BOOT.shelves.some(s => s[0] === slug) && await book(slug), u = b && V.unitOf(b, unit);
     const place = u ? (b.s[set]?.[2] || []).findIndex(l => b.l[l][1][0][2] === id) : -1;
     // The same recording it was heard in. If the book has changed since, wherever the lesson is now.
-    const f = place >= 0 ? { slug, book: b, unit: u, set, at: place } : await findId(id);
+    const f = place >= 0 ? { slug, book: b, unit: u, set, at: place } : await findId(id, slug, unit);
     if (f && !P.current()) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at), { paused: true, waited: true, at });
   }
   function watchVersions() {
@@ -97,27 +97,26 @@
   }
   const book = slug => load("books/" + slug);
 
-  /* recording id -> its lesson. The same rule as idFile() in scripts/build_views.js */
-  async function findId(id) {
+  /* recording id -> its lesson. A lesson on two chapters stands in both: slug and unit say in which one it was heard, saved or shared.
+     Without them, or when it is no longer there, the first one. The same rule as idFile() in scripts/build_views.js */
+  async function findId(id, slug = "", unit = "") {
     if (!/^[\w-]{3,120}$/.test(id)) return null;
+    if (unit && BOOT.shelves.some(s => s[0] === slug)) {
+      const b = await book(slug), place = V.placeOf(b, V.holds(b, id), unit);
+      if (place) return { slug, book: b, ...place, part: b.l[b.s[place.set][2][place.at]][1].findIndex(p => p[2] === id) };
+    }
     let n = 0;
     for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521;
     const rows = await load("ids/" + (n % 16)), at = ("\n" + rows).indexOf("\n" + id + " ");
     if (at < 0) return null;
     const [, shelf, lesson, part = 0] = rows.slice(at, (rows + "\n").indexOf("\n", at)).split(" ");
-    const slug = BOOT.shelves[shelf][0], b = await book(slug), place = placeOf(b, +lesson);
-    return place && { slug, book: b, ...place, part: +part };
-  }
-  /* The best place for a lesson: a recording of one folder rather than one that covers several */
-  function placeOf(b, lesson) {
-    for (const row of [4, 5]) for (let u = 0; u < b.u.length; u++) for (const set of b.u[u][row]) {
-      const at = b.s[set][2].indexOf(lesson);
-      if (at >= 0) return { unit: V.readUnit(b, u), set, at };
-    }
-    return null;
+    const home = BOOT.shelves[shelf][0], b = await book(home), own = b.l[lesson][1][part][2];      // a copy answers with the id of its main recording
+    if (unit && V.placeOf(b, V.holds(b, own), unit)) return findId(own, home, unit);
+    const place = V.placeOf(b, l => l === +lesson);
+    return place && { slug: home, book: b, ...place, part: +part };
   }
   const trackAt = (slug, b, unit, set, at) => V.track(V.shelfOf(BOOT, slug), b, unit, set, at);
-  async function trackById(id) { const f = await findId(id); return f && trackAt(f.slug, f.book, f.unit, f.set, f.at); }
+  async function trackById(id, slug, unit) { const f = await findId(id, slug, unit); return f && trackAt(f.slug, f.book, f.unit, f.set, f.at); }
 
   /* ================= what the visitor keeps on this phone ================= */
   const list = key => { const v = P.read(key, []); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; };
@@ -131,35 +130,62 @@
     if (e.key === KEYS.cards) return;
     if (route.name === "my") render({ y: scrollY }); else resumeCard();
   });
-  function card(track) {
-    reread();
-    cards[track.id] = [track.slug, track.unit, track.title, track.sub, track.parts.map(p => ["", p[1], p[2]])];
-    const keep = new Set([...saved, ...history40, track.id]);
-    cards = Object.fromEntries(Object.entries(cards).filter(([id]) => keep.has(id)));
+  /* What a list shows of a lesson, with the chapter it was heard in. A saved lesson has a card of its own ("+" before the id):
+     it keeps the chapter it was saved from, also when it is heard later in another one. */
+  const cardFrom = t => [t.slug, t.unit, t.title, t.sub, t.parts.map(p => ["", p[1], p[2]])];
+  function putCards(more) {
+    const keep = new Set([...saved.map(id => "+" + id), ...history40]);
+    cards = Object.fromEntries(Object.entries({ ...cards, ...more }).filter(([key]) => key in more || keep.has(key)));
     P.save(KEYS.cards, cards);
   }
-  /* Lessons saved by the previous version of the site are only ids: look their names up once */
-  async function cardOf(id) {
-    if (!cards[id]) {
-      const t = await trackById(id);
-      if (!t) return null;
-      reread();
-      cards[id] = [t.slug, t.unit, t.title, t.sub, t.parts.map(p => ["", p[1], p[2]])];
-      P.save(KEYS.cards, cards);
-    }
-    const [slug, unit, title, sub, parts] = cards[id];
+  function readCard(id, kept) {
+    const card = kept ? cards["+" + id] || cards[id] : cards[id] || cards["+" + id];
+    if (card?.[4]?.[0]?.[2] !== id) return null;
+    const [slug, unit, title, sub, parts] = card;
     return { id, slug, unit, title, sub, parts, d: parts.reduce((n, p) => n + p[1], 0) };
   }
-  const isSaved = id => saved.includes(id);
+  /* Lists of the previous version of the site hold only ids, also of a second tape side or of a copy. Each is changed once to the id of
+     its lesson, so that a lesson stands in the list once and can be taken off it. An id that is not found now stays as it is. */
+  async function settle(ids) {
+    const names = new Map();
+    await Promise.all([...new Set(ids)].filter(id => !readCard(id)).map(async id => { const t = await trackById(id).catch(() => null); if (t) names.set(id, t); }));
+    rename(names);
+  }
+  function rename(names) {
+    if (!names.size) return;
+    reread();
+    const to = list => [...new Set(list.map(id => names.get(id)?.id || id))], more = {};
+    for (const [id, t] of names) {
+      if (saved.includes(id)) more["+" + t.id] = cards["+" + t.id] || cardFrom(t);
+      if (history40.includes(id)) more[t.id] = cards[t.id] || cardFrom(t);
+    }
+    saved = to(saved);
+    history40 = to(history40);
+    P.save(KEYS.saved, saved);
+    P.save(KEYS.history, history40);
+    putCards(more);
+    drawPlayer();
+  }
+  async function cardOf(id) {
+    if (!readCard(id)) {
+      const t = await trackById(id);
+      if (!t) return null;
+      rename(new Map([[id, t]]));
+      return t;
+    }
+    return readCard(id);
+  }
+  const isSaved = track => track.parts.some(p => saved.includes(p[2]));
   function keep(track) {
     reread();
-    const on = !isSaved(track.id);
-    if (on) card(track);
-    saved = on ? [track.id, ...saved] : saved.filter(x => x !== track.id);
+    const on = !isSaved(track);
+    saved = on ? [track.id, ...saved] : saved.filter(id => !track.parts.some(p => p[2] === id));
     P.save(KEYS.saved, saved);
+    putCards(on ? { ["+" + track.id]: cardFrom(track) } : {});
     toast(on ? "השיעור נשמר. הוא מחכה ב״שלי״." : "השיעור הוסר מהשמורים");
     drawPlayer();
     if (route.name === "my") render({ y: scrollY });
+    else settle(saved);                                    // it may already be there as a copy
   }
   let language = P.read(KEYS.lang, "");
 
@@ -286,7 +312,7 @@
         show(find.page(r.query), "חיפוש", { tab: "search", canonical: "search" });
         find.start(r.query, restore);
       } else if (r.name === "s") {
-        const f = await findId(r.id);
+        const f = await findId(r.id, ...(r.query.get("in") || "").split("/"));
         if (!still()) return;
         if (!f) { show(V.head("השיעור לא נמצא", "ייתכן שהקישור לא הועתק עד הסוף.") + `<p>${V.link("search", "btn", "לחיפוש באוצר")}</p>`, "השיעור לא נמצא", { hidden: true }); }
         else {
@@ -322,9 +348,8 @@
   function drawShelf(b, options) {
     const { slug, unit, series } = route, m = V.meta(BOOT, slug, b, unit, series);
     let html;
-    const now = P.current(), stopped = unit && options.open === undefined && V.unitOf(b, unit) ? placeIn(slug, b, V.unitOf(b, unit)) : null;
-    if (stopped?.begun && !(now?.slug === slug && now.unit === unit)) options = { ...options, open: stopped.set };
-    if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: language, back: backOf(b), ...options, open: options.open ?? (now?.slug === slug && now.unit === unit ? now.set : undefined) });
+    const u = unit && V.unitOf(b, unit), now = u && heldIn(slug, b, u), stopped = u && !now ? placeIn(slug, b, u) : null;
+    if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: language, back: backOf(b), ...options, open: options.open ?? (now ? now.set : stopped?.begun ? stopped.set : undefined) });
     else if (series && series !== true) html = V.coursePage(BOOT, slug, b, series);
     else html = V.shelfPage(BOOT, slug, b, { ...options, lang: language, courses: series === true, week: weekHtml(new Date(), slug) });
     if (!html) {
@@ -353,13 +378,31 @@
     placeToast();
     history.pushState({ ...history.state, layer: layers.length }, "");
   }
-  const closeLayer = () => { if (layers.length) history.back(); };
+  /* One step back closes one layer, and it takes a moment: a second tap meanwhile must not take a second step, off the page */
+  let closing = 0;
+  function closeLayer() {
+    if (!layers.length || closing) return;
+    closing = setTimeout(() => { closing = 0; }, 1000);
+    history.back();
+  }
+  /* And a second tap a moment later must not press what was under the button */
+  let spot = null;
+  addEventListener("click", e => {
+    if (!e.detail) return;                                 // the keyboard
+    if (spot && performance.now() < spot.until && Math.hypot(e.clientX - spot.x, e.clientY - spot.y) < 40) { e.preventDefault(); e.stopImmediatePropagation(); }
+    else spot = layers.length ? { x: e.clientX, y: e.clientY, at: performance.now(), until: 0 } : null;
+  }, true);
   function leaveLayers(then) {
     if (!layers.length) return then();
+    if (closing) { afterLayers = () => leaveLayers(then); return; }
     afterLayers = then;
     history.go(-layers.length);
   }
   function shut(want) {
+    clearTimeout(closing);
+    closing = 0;
+    const now = performance.now();
+    if (spot && now - spot.at < 600) spot.until = now + 350;                 // closed by that tap, not by the Back button later on
     while (layers.length > want) {
       const { el, back } = layers.pop();
       placeToast();
@@ -466,7 +509,7 @@
   const started = (b, lessons, i) => i > 0 || P.share({ parts: b.l[lessons[0]][1] }) % 1 > 0;
   /* What the big button says when it does not start at the beginning; "" when it does */
   function goOn(d) {
-    const b = loaded.get("books/" + d.slug), now = P.current();
+    const b = loaded.get("books/" + d.slug);
     if (!b) return {};
     if (d.playCourse) {
       const lessons = b.c.find(c => c[0] === d.playCourse)?.[3].flatMap(s => b.s[s][2]);
@@ -474,20 +517,32 @@
     }
     const unit = d.playUnit && V.unitOf(b, d.playUnit), shelf = V.shelfOf(BOOT, d.slug);
     if (!unit) return {};
-    let place = placeIn(d.slug, b, unit), t = 0;
-    if (now?.slug === d.slug && now.unit === d.playUnit) {
-      const lessons = b.s[now.set][2];
+    let place = heldIn(d.slug, b, unit), t = 0;
+    if (place) {
       t = P.time();
-      place = { set: now.set, at: lessons.indexOf(now.lesson), l: now.lesson, many: lessons.length > 1, begun: t >= 5 && P.state.status !== "ended" };
-    }
+      place = { ...place, many: b.s[place.set][2].length > 1, begun: t >= 5 && P.state.status !== "ended" };
+    } else place = placeIn(d.slug, b, unit);
     if (!place.begun) return {};
     const parts = b.l[place.l][1], id = parts[0][2], minute = Math.floor((t || P.share({ parts }) * parts.reduce((n, p) => n + p[1], 0)) / 60);
     if (place.many) return { id, text: shelf.voices === "topics" ? "להמשיך" : `להמשיך מ${V.lessonName(shelf, b, unit, place.set, place.at)}` };
     return { id, text: minute ? `להמשיך מדקה ${minute}` : "להמשיך" };
   }
+  /* The lesson in the player, when it is one of this chapter's: also when it was opened in another chapter that has the same recording.
+     The big button, its sign and what it does all ask here, so a play sign never stops the sound. */
+  function heldIn(slug, b, unit) {
+    const now = P.current();
+    if (now?.slug !== slug) return null;
+    if (now.unit === unit.id) return { set: now.set, at: b.s[now.set][2].indexOf(now.lesson), l: now.lesson };
+    if (P.state.status === "ended") return null;           // its next lesson is in the other chapter
+    for (const set of unit.sets.length ? unit.sets : unit.wide) {
+      const at = b.s[set][2].findIndex(l => b.l[l][1][0][2] === now.id);
+      if (at >= 0) return { set, at, l: b.s[set][2][at] };
+    }
+    return null;
+  }
+  const inCourse = (slug, b, id) => { const now = P.current(); return now?.slug === slug && !!b?.c.find(c => c[0] === id)?.[3].some(s => b.s[s][2].includes(now.lesson)); };
   function playUnit(slug, b, unit) {
-    const playing = P.current();
-    if (playing && playing.slug === slug && playing.unit === unit.id) return P.toggle();
+    if (heldIn(slug, b, unit)) return P.toggle();
     const { set, at } = placeIn(slug, b, unit);
     playAt(slug, b, unit, set, at);
   }
@@ -499,22 +554,33 @@
     return done ? (best + 1) % lessons.length : best;
   }
   function playCourse(slug, b, id) {
-    const c = b.c.find(x => x[0] === id), playing = P.current();
-    if (playing?.slug === slug && c[3].includes(playing.set)) return P.toggle();
+    const c = b.c.find(x => x[0] === id);
+    if (inCourse(slug, b, id)) return P.toggle();
     const flat = c[3].flatMap((s, k) => b.s[s][2].map((l, at) => ({ s, k, at, l }))), start = flat[nextLesson(b, flat.map(f => f.l))];
     playAt(slug, b, V.readUnit(b, c[4][start.k]), start.s, start.at, id);
   }
-  async function playId(id) {
-    const f = await findId(id);
+  function playFound(id, f) {
     if (!f) return toast("השיעור לא נמצא");
+    const t = trackAt(f.slug, f.book, f.unit, f.set, f.at);
+    if (t.id !== id) rename(new Map([[id, t]]));
     playAt(f.slug, f.book, f.unit, f.set, f.at);
   }
-  /* Every play button goes through here: the sound must be allowed while the finger is still on the glass */
-  async function start(button, action) {
+  /* A play button whose book is still on its way: the sound must be allowed while the finger is still on the glass.
+     Only the last choice plays. Whatever the visitor starts meanwhile, or closing the player, cancels the one that waits. */
+  let choice = 0, busy = null;
+  function choose() { busy?.classList.remove("busy"); busy = null; return ++choice; }
+  async function start(button, ready, play) {
     P.unlock();
+    const mine = choose();
+    busy = button;
     button.classList.add("busy");
-    try { await action(); } catch (error) { console.warn(error); toast("השיעור לא נטען. בדקו את החיבור לאינטרנט."); } finally { button.classList.remove("busy"); }
+    try { const got = await ready(); if (mine === choice) play(got); } catch (error) {
+      console.warn(error);
+      if (mine === choice) toast("השיעור לא נטען. בדקו את החיבור לאינטרנט.");
+    } finally { if (mine === choice) choose(); }
   }
+  // Also the buttons of the lock screen. A lesson that followed by itself, or that only waits in the player, is not a choice.
+  P.bus.addEventListener("track", () => { if (!P.current() || !P.auto && (P.state.status !== "paused" || P.isVideoOnly() && P.state.autoplay)) choose(); });
 
   P.copies = async (track, id) => (await load("more/" + track.slug))[id]?.[4] || [];
   P.artwork = track => (location.protocol === "file:" ? "" : new URL(`assets/covers/${track.slug}.png`, ROOT).href);
@@ -538,8 +604,8 @@
     }
     for (const b of document.querySelectorAll("[data-play-unit], [data-play-course], [data-play-shelf], [data-play-id], .fold > .disc")) {
       const d = b.dataset;
-      const on = !!now && active && (d.playUnit ? now.slug === d.slug && now.unit === d.playUnit : d.playId ? now.id === d.playId : d.playSet ? inFold(d) : d.playShelf ? now.slug === d.playShelf
-        : now.slug === d.slug && loaded.get("books/" + d.slug)?.c.find(c => c[0] === d.playCourse)?.[3].includes(now.set));
+      const has = loaded.get("books/" + d.slug), unit = has && d.playUnit && V.unitOf(has, d.playUnit);
+      const on = !!now && active && (d.playSet ? inFold(d) : d.playUnit ? !!unit && !!heldIn(d.slug, has, unit) : d.playId ? now.id === d.playId : d.playShelf ? now.slug === d.playShelf : inCourse(d.slug, has, d.playCourse));
       b.classList.toggle("on", !!on);
       const use = b.querySelector("use"), label = b.querySelector("span");
       if (use) use.setAttribute("href", on ? "#i-pause" : "#i-play");
@@ -553,7 +619,7 @@
   function lessonParts(id) {
     if (partsCache.has(id)) return partsCache.get(id);
     const b = loaded.get("books/" + route.slug), l = b?.l.find(x => x[1][0][2] === id);
-    const parts = l ? l[1] : cards[id]?.[4] || null;
+    const parts = l ? l[1] : readCard(id)?.parts || null;
     if (parts) partsCache.set(id, parts);
     return parts;
   }
@@ -582,12 +648,12 @@
       mini.dataset.slug = t.slug;
       for (const el of document.querySelectorAll("[data-now=cover]")) el.innerHTML = V.cover(shelf);
     }
-    $("fullTopic").textContent = [t.topic, t.take].filter(Boolean).join(" · ");
     const from = $("fullFrom");
-    from.textContent = t.sub.split(" · ")[0] || shelf.name;
+    from.textContent = t.from || shelf.name;
+    $("fullTopic").textContent = facts([t.about === t.from ? "" : t.about, t.topic, t.take]);
     from.href = addressOf(`${t.slug}/${t.unit}`);
     from.dataset.go = `${t.slug}/${t.unit}`;
-    const heart = $("fullSave"), on = isSaved(t.id);
+    const heart = $("fullSave"), on = isSaved(t);
     heart.setAttribute("aria-pressed", on);
     heart.setAttribute("aria-label", on ? "הסרה מהשמורים" : "שמירת השיעור");
     heart.querySelector("use").setAttribute("href", on ? "#i-heart-full" : "#i-heart");
@@ -617,7 +683,7 @@
   function unitAfter(t) {
     const b = loaded.get("books/" + t.slug), order = b ? b.v.flatMap(v => v[1]) : [];
     const next = order.slice(order.findIndex(i => b.u[i][0] === t.unit) + 1).find(i => b.u[i][4].length);
-    return next === undefined ? null : b.u[next];
+    return next === undefined ? null : [b.u[next][0], (t.slug === "parsha" ? "פרשת " : "") + b.u[next][1]];
   }
 
   /* ---- a lesson on YouTube plays in YouTube's own frame. The two talk by messages, as in YouTube's official player code. ---- */
@@ -716,9 +782,10 @@
   P.bus.addEventListener("failed", () => { if (!full.open) toast(trouble() + ".", '<button type="button" data-act="retry">לנסות שוב</button>'); });
   P.bus.addEventListener("listened", () => {
     const t = P.current();
-    card(t);
+    reread();
     history40 = [t.id, ...history40.filter(x => x !== t.id)].slice(0, 40);
     P.save(KEYS.history, history40);
+    putCards({ [t.id]: cardFrom(t) });
   });
 
   /* Swipe the full player down to close it */
@@ -739,7 +806,7 @@
     chosen = track;
     const files = track.parts.length;
     sheet(track.title, `<p class="hint">${esc(facts([track.sub, track.take, length(track.d)]))}</p><ul class="options">
-      ${option("keep", isSaved(track.id) ? "heart-full" : "heart", isSaved(track.id) ? "הסרה מהשמורים" : "שמירה")}
+      ${option("keep", isSaved(track) ? "heart-full" : "heart", isSaved(track) ? "הסרה מהשמורים" : "שמירה")}
       ${option("share-track", "share", "שיתוף")}
       ${track.parts.map((p, i) => outside(P.fileUrl(p[0]), "download", (p[0][0] === "y" ? "פתיחה ביוטיוב" : "הורדה") + (files > 1 ? `, חלק ${i + 1} מתוך ${files}` : ""))).join("")}
       ${option("details", "info", "פרטי ההקלטה והמקור")}
@@ -820,14 +887,16 @@
       if ($("sheet").open) $("sheet").addEventListener("close", show, { once: true }); else show();      // the sheet with the button is just closing
     }
   }
-  const shareTrack = t => share(V.fullTitle(t), `s/${t.id}`);
+  /* The link names the chapter too, so that whoever opens it sees the same name: a lesson may stand in several */
+  const lessonPath = (t, id = t.id) => `s/${id}?in=${t.slug}/${t.unit}`;
+  const shareTrack = t => share(V.fullTitle(t), lessonPath(t));
   /* From the player: after the first half minute the visitor says from where. The minute belongs to the file that plays now, so its own id is sent. */
   function shareNow() {
     const t = P.current(), at = Math.floor(P.position()), from = clock(P.time()), id = t.parts[P.state.part][2];
     if (P.time() <= 30) return shareTrack(t);
     chosen = t;
     sheet("שיתוף", `<p class="hint">מאיפה תתחיל ההשמעה למי שיפתח את הקישור?</p><ul class="options">
-      ${option("share-track", "share", "מההתחלה")}${option("share-here", "share", `מהמקום שבו אתם עכשיו, ${from}`, ` data-path="s/${esc(id)}?t=${at}" data-from="${from}"`)}</ul>`);
+      ${option("share-track", "share", "מההתחלה")}${option("share-here", "share", `מהמקום שבו אתם עכשיו, ${from}`, ` data-path="${esc(lessonPath(t, id))}&amp;t=${at}" data-from="${from}"`)}</ul>`);
   }
 
   /* ================= home: continue listening, this week ================= */
@@ -835,7 +904,7 @@
   async function toResume() {
     const last = await cardOf(history40[0]);
     if (last && P.share(last) === 1) {
-      const f = await findId(last.id), [queue, index] = queueOf(f.slug, f.book, f.unit, f.set, f.at), next = queue.slice(index + 1).find(t => P.share(t) < 1);
+      const f = await findId(last.id, last.slug, last.unit), [queue, index] = queueOf(f.slug, f.book, f.unit, f.set, f.at), next = queue.slice(index + 1).find(t => P.share(t) < 1);
       if (next) return [next, "השיעור הבא"];
     }
     for (const id of history40) {
@@ -850,7 +919,7 @@
     const found = await toResume().catch(() => null);
     if (!found || !box.isConnected) return;
     const [c, title] = found, part = P.share(c), left = Math.max(0, c.d * (1 - part));
-    box.innerHTML = `<section aria-labelledby="hResume"><h2 id="hResume">${title}</h2><button type="button" class="resume" data-play-id="${esc(c.id)}" data-slug="${esc(c.slug)}" style="--done:${part}">
+    box.innerHTML = `<section aria-labelledby="hResume"><h2 id="hResume">${title}</h2><button type="button" class="resume" data-play-id="${esc(c.id)}" data-slug="${esc(c.slug)}" data-unit="${esc(c.unit)}" style="--done:${part}">
       ${V.cover(V.shelfOf(BOOT, c.slug), "sm")}<span class="row-text"><b>${esc(c.title)}</b><small>${esc(facts([c.sub, part > 0 && part < 1 ? `נשארו ${length(left)}` : length(c.d)]))}</small></span><span class="disc">${icon("play")}</span></button></section>`;
     mark();
   }
@@ -881,13 +950,15 @@
 
   /* ================= my lessons, more, forms ================= */
   async function myPage() {
-    const rows = async ids => (await Promise.all(ids.map(id => cardOf(id).catch(() => null)))).filter(Boolean).map(c => {
+    await settle([...saved, ...history40]);
+    const rows = (ids, own) => ids.map(id => readCard(id, own)).filter(Boolean).map(c => {
+      const place = `data-slug="${esc(c.slug)}" data-unit="${esc(c.unit)}"`;
       const part = P.share(c);
-      return `<li class="row" data-track="${esc(c.id)}"><button type="button" class="row-main" data-play-id="${esc(c.id)}" data-slug="${esc(c.slug)}"><span class="row-text"><b>${esc(c.title)}</b>
+      return `<li class="row" data-track="${esc(c.id)}"><button type="button" class="row-main" data-play-id="${esc(c.id)}" ${place}><span class="row-text"><b>${esc(c.title)}</b>
         <small>${esc(facts([c.sub, part === 1 ? "נשמע עד הסוף" : part ? `נשארו ${length(c.d * (1 - part))}` : length(c.d)]))}</small></span><span class="disc">${icon("play")}</span></button>
-        <button type="button" class="dots" data-act="lesson-id" data-id="${esc(c.id)}" aria-label="אפשרויות: ${esc(c.title)}">${icon("dots")}</button></li>`;
+        <button type="button" class="dots" data-act="lesson-id" data-id="${esc(c.id)}" ${place} aria-label="אפשרויות: ${esc(c.title)}">${icon("dots")}</button></li>`;
     });
-    const [kept, heard] = await Promise.all([rows(saved), rows(history40)]);
+    const kept = rows(saved, true), heard = rows(history40);
     const lost = saved.length - kept.length;
     return V.head("שלי", "השיעורים ששמרתם ושמעתם. הרשימה נשמרת רק במכשיר הזה.")
       + `<section aria-labelledby="hSaved"><h2 id="hSaved">שמורים</h2>${kept.length ? `<ul class="rows">${kept.join("")}</ul>` : `<p class="empty">עדיין לא שמרתם שיעורים. בזמן האזנה לוחצים על הלב, והשיעור יופיע כאן.</p>`}${lost > 0 ? `<p class="hint">${V.count(lost, "שיעור שמור אחד לא נטען כרגע.", "שיעורים שמורים לא נטענו כרגע.")}</p>` : ""}</section>
@@ -953,7 +1024,7 @@
   const trackOf = d => { const b = loaded.get("books/" + d.slug); return trackAt(d.slug, b, V.unitOf(b, d.unit), +d.set, +d.at); };
   let cleared = [];
   const ACTS = {
-    close: closeLayer, again: () => open(), full: openFull, toggle: () => { P.unlock(); P.toggle(); }, next: () => P.next(), previous: () => P.previous(), back15: () => P.skip(-15), forward30: () => P.skip(30),
+    close: closeLayer, again: () => open(), full: openFull, toggle: () => { P.unlock(); if (!["playing", "loading"].includes(P.state.status)) choose(); P.toggle(); }, next: () => P.next(), previous: () => P.previous(), back15: () => P.skip(-15), forward30: () => P.skip(30),
     stop: () => leaveLayers(() => {                        // the button disappears with the player: the keyboard goes back to the lesson
       const id = P.current()?.id, row = [...page.querySelectorAll("[data-track]")].find(x => x.dataset.track === id);
       P.stop();
@@ -971,9 +1042,9 @@
     speed: d => { P.speed(+d.value); order("setPlaybackRate", +d.value); closeLayer(); }, jump: d => { closeLayer(); if (+d.at !== P.state.index) P.play(P.state.queue, +d.at); else playSame(); },
     sleep: d => { P.sleep(+d.value); closeLayer(); toast(+d.value === 0 ? "הטיימר כבוי" : +d.value === -1 ? "ההשמעה תיעצר בסוף השיעור" : `ההשמעה תיעצר בעוד ${d.value} דקות`); },
     "from-start": () => P.seek(0),
-    retry: () => P.toggle(), "clear-sound": () => { P.boost(!P.state.boost); toast(P.state.boost ? "קול צלול פועל: הדיבור מודגש ומוגבר" : "קול צלול כבוי"); },
+    retry: () => { choose(); P.toggle(); }, "clear-sound": () => { P.boost(!P.state.boost); toast(P.state.boost ? "קול צלול פועל: הדיבור מודגש ומוגבר" : "קול צלול כבוי"); },
     save: () => keep(P.current()), keep: () => { const t = chosen; closeLayer(); keep(t); },
-    lesson: d => lessonSheet(trackOf(d)), "lesson-now": () => lessonSheet(P.current()), "lesson-id": async d => { const t = await trackById(d.id); if (t) lessonSheet(t); },
+    lesson: d => lessonSheet(trackOf(d)), "lesson-now": () => lessonSheet(P.current()), "lesson-id": async d => { const t = await trackById(d.id, d.slug, d.unit); if (t) lessonSheet(t); },
     details: () => detailsSheet(chosen), report: () => go(`feedback?${new URLSearchParams({ about: facts([chosen.title, chosen.sub]), id: chosen.id })}`),
     "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": shareNow, "share-here": d => { const t = chosen; closeLayer(); share(V.fullTitle(t), d.path, d.from); },
     "share-unit": d => share(V.meta(BOOT, d.slug, loaded.get("books/" + d.slug), d.unit).title, `${d.slug}/${d.unit}`),
@@ -992,17 +1063,18 @@
     }
     if (el.closest("#toast")) hideToast();
     if (d.act) return ACTS[d.act]?.(d, el);
-    if (d.playId) return start(el, () => (P.current()?.id === d.playId ? playSame() : playId(d.playId)));
+    if (d.playId && P.current()?.id === d.playId) { P.unlock(); choose(); return playSame(); }
+    if (d.playId) return start(el, () => findId(d.playId, d.slug, d.unit), f => playFound(d.playId, f));
     const slug = d.slug || d.playShelf, ready = loaded.get("books/" + slug);
     const play = b => {
-      if (d.playSet && el.matches(".fold > .disc") && inFold(d) && (P.state.status !== "ended" || P.hasNext())) P.toggle();
+      if (d.playSet && el.matches(".disc") && inFold(d) && (P.state.status !== "ended" || P.hasNext())) P.toggle();
       else if (d.playSet) playAt(slug, b, V.unitOf(b, d.unit), +d.playSet, +d.at, d.course);
       else if (d.playUnit) playUnit(slug, b, V.unitOf(b, d.playUnit));
       else if (d.playCourse) playCourse(slug, b, d.playCourse);
       else if (P.current()?.slug === slug) P.toggle();
       else playAt(slug, b, V.readUnit(b, 0), b.u[0][4][0], 0);
     };
-    if (ready) { P.unlock(); play(ready); } else start(el, async () => play(await book(slug)));
+    if (ready) { P.unlock(); choose(); play(ready); } else start(el, () => book(slug), play);
   });
 
   document.addEventListener("keydown", e => {
@@ -1015,7 +1087,7 @@
       else if (by) { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime + by); }
       return;
     }
-    if (e.key === " " && !e.target.closest("button, a, summary")) { e.preventDefault(); P.toggle(); }
+    if (e.key === " " && !e.target.closest("button, a, summary")) { e.preventDefault(); ACTS.toggle(); }
     else if (by && !e.target.closest("dialog#sheet")) P.skip(by);
   });
   // An open year stays open when the visitor comes back to the list

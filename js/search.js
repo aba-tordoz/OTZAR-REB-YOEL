@@ -331,7 +331,7 @@
     const u = e.unit.u, said = original ? wording(e, terms) : "";
     if (e.kind === "fold") return `<li class="row">${V.link(`${slug}/${u[2]}`, "row-main", text(show(e.title), [show(e.unit.shelf.name), show(u[3]), count(e.all.length, "", "הקלטות"), said]))}</li>`;
     const [, , id, topic, , minutes] = e.l;
-    return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-id="${esc(id)}" data-slug="${slug}">${text(show(titleOf(e)), [show(e.unit.shelf.name), topic ? show(u[3]) : "", e.l[8] ? show(e.l[8]) : "", minutes ? length(minutes * 60) : "", said])}<span class="disc">${icon("play")}</span></button></li>`;
+    return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-id="${esc(id)}" data-slug="${slug}" data-unit="${u[2]}">${text(show(titleOf(e)), [show(e.unit.shelf.name), topic ? show(u[3]) : "", e.l[8] ? show(e.l[8]) : "", minutes ? length(minutes * 60) : "", said])}<span class="disc">${icon("play")}</span></button></li>`;
   }
   /* Why an unlikely result is here: the words that were found in the name the recording arrived with */
   function wording(e, terms) {

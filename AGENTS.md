@@ -92,7 +92,7 @@ Every track item uses a compact JSON schema (empty keys stripped):
 1. **Song, album, shelf.** A *lesson* (song) is what one tap plays. A *recording set* (album) is one teaching of a chapter or maamar. A *unit* is the chapter, maamar or evening; units sit in volumes on a *shelf*. The big play button always starts something sensible, so nobody has to understand the differences first.
 2. **Names on screen are composed from facts** (chapter, place, year, language), never copied from file names. When nothing is known, the lesson is simply "שיעור 3".
 3. **Small downloads.** Home loads only `boot.js`; a book loads when it is opened; search loads `find.js` on first use.
-4. **Addresses:** `/tanya`, `/tanya/<unit>`, `/tanya/series/<id>`, `/search?q=`, `/s/<recording id>?t=<seconds>`. Addresses of the old site (`?shiur=`, `?cat=…`, `?view=…`, `/share`, `/basi5727`) keep working. On `file://` and without a connection the same addresses follow `#/`.
+4. **Addresses:** `/tanya`, `/tanya/<unit>`, `/tanya/series/<id>`, `/search?q=`, `/s/<recording id>?in=<shelf>/<unit>&t=<seconds>` (`in`: the chapter it was shared from, because one recording may stand in several under different names; without it the first one opens). Addresses of the old site (`?shiur=`, `?cat=…`, `?view=…`, `/share`, `/basi5727`) keep working. On `file://` and without a connection the same addresses follow `#/`.
 5. **Playing never depends on the page.** Back changes the page, not the sound. A lesson that fails tries its other copies before showing an error.
 6. **What visitors saved before the redesign is kept:** the `reb_yoel_*` keys in local storage have the same names and formats.
 
