@@ -32,9 +32,10 @@ http.createServer((req, res) => {
     return fs.createReadStream(file).pipe(res);
   }
   const api = /^\/api\/([a-z]+)$/.exec(name)?.[1] || "page";
+  if (!fs.existsSync(path.join(ROOT, "api", api + ".js"))) { res.statusCode = 404; return res.end("Not found"); }
   req.query = Object.fromEntries(url.searchParams);
   res.status = code => { res.statusCode = code; return res; };
   res.send = body => res.end(body);
   res.json = body => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(body)); };
-  Promise.resolve(require(path.join(ROOT, "api", api + ".js"))(req, res)).catch(error => { console.error(error); res.statusCode = 500; res.end(); });
+  Promise.resolve().then(() => require(path.join(ROOT, "api", api + ".js"))(req, res)).catch(error => { console.error(error); res.statusCode = 500; res.end(); });
 }).listen(PORT, "127.0.0.1", () => console.log(`http://localhost:${PORT}/`));
