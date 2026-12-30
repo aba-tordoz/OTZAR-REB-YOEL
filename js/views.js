@@ -85,21 +85,42 @@
     return own && own !== lessonName(shelf, book, unit, set, at) ? own : "";
   }
 
-  /* One entry of the play queue. about: the topic, parsha or day, when the title does not name it. from: the book, for the top of the player. */
-  function track(shelf, book, unit, set, at) {
+  /* One entry of the play queue. about: the topic, parsha or day, when the title does not name it. from: the book, for the top of the player.
+     title is its name everywhere. name, small and line are what the player writes: the name, the words beside it in the bar, and the line under it.
+     series: its place in the series that plays, { id, n, of, opened }. Such a lesson is named by its chapter and numbered by the series, because a lesson
+     on two chapters has a number in each of them. opened: it is of the chapter whose page was opened, and keeps the number it has there. */
+  function track(shelf, book, unit, set, at, series = null) {
     const [, , lessons, topic] = book.s[set], topics = shelf.voices === "topics";
     const [own, parts] = book.l[lessons[at]];
     const name = lessonName(shelf, book, unit, set, at), folder = shelf.slug === "parsha" ? `פרשת ${unit.title}` : unit.title;
     const title = name === unit.title ? folder : shelf.voices === "songs" || (topics && own) ? name : `${folder} · ${name}`;
-    const about = topics && !title.includes(folder) ? folder : "", where = place(shelf, unit);
+    const about = topics && !title.includes(folder) ? folder : "", where = place(shelf, unit), sub = [...new Set([about, ...where].filter(Boolean))].join(" · ");
+    const inSeries = series && !series.opened && folder, numbered = title !== folder && lessons.length > 1;
+    const spot = !series ? "" : series.opened && numbered ? `מתוך סדרה של ${pieces(shelf, series.of)}` : `שיעור ${series.n} מתוך ${series.of} בסדרה`;
     return {
-      id: parts[0][2], slug: shelf.slug, unit: unit.id, set, lesson: lessons[at], title, about, from: where[0], topic: name === own ? "" : own || topic,
-      sub: [...new Set([about, ...where].filter(Boolean))].join(" · "), take: unit.sets.length > 1 || book.s[set][0] ? takeName(shelf, book, unit, set, at) : "",
+      id: parts[0][2], slug: shelf.slug, unit: unit.id, set, lesson: lessons[at], title, about, from: where[0], topic: name === own && !inSeries ? "" : own || topic,
+      name: inSeries || title, small: inSeries ? facts([spot, sub]) : sub, line: lineOf(shelf, book, unit, set, at, title, spot), n: inSeries ? series.n : 0, course: series && !series.opened ? series.id : "",
+      sub, take: unit.sets.length > 1 || book.s[set][0] ? takeName(shelf, book, unit, set, at) : "",
       cover: shelf.cover, coverName: shelf.name, coverPart: shelf.part, parts, d: parts.reduce((n, p) => n + p[1], 0),
     };
   }
 
-  /* The recording, as the player names it. On the shelves of topics "שיעור" says nothing beside the title, and in a series the place is said. */
+  /* Under the title in the player: the place in the series, the language, the year it was given and where. Not the name of the recording in the
+     lists: its range of chapters helps to choose, and says nothing to somebody who is already listening. */
+  const KIND = /^(?:לימוד|סיכו|סדרת סיכומים|קטע|הקלטה חלקית|ההקלטה המלאה)|חסר/;
+  function lineOf(shelf, book, unit, set, at, title, spot) {
+    const [name, spoken, lessons, , year, where] = book.s[set];
+    if (shelf.voices === "songs") return name;
+    const line = shelf.voices === "topics" ? [takeName(shelf, book, unit, set, at)]
+      : [spot || (lessons.length > 1 && !scrap(book, set) ? `מתוך ${pieces(shelf, lessons.length)}` : ""), ...name.split(", ").filter(x => KIND.test(x)).map(x => x.replace(/ (?:מת[א-ת]*״[א-ת]|ו?ב(?:אידיש|עברית|אנגלית))(?= |$)/g, ""))];
+    const add = (fact, text = fact) => { if (fact && !line.join().includes(fact)) line.push(text); };
+    add(langs(spoken));
+    if (year && !`${title} ${unit.title} ${unit.note}`.includes(year)) add(year, `משנת ${year}`);
+    add(where);
+    return facts(line);
+  }
+
+  /* The recording, as its page names it. On the shelves of topics "שיעור" says nothing beside the title, and in a series the place is said. */
   function takeName(shelf, book, unit, set, at) {
     const name = setName(book, unit, set), lessons = book.s[set][2], own = book.l[lessons[at]][0];
     if (shelf.voices !== "topics") return name;
@@ -326,16 +347,39 @@
     return chosen.length > 1 ? chosen : [];
   }
 
+  /* The lessons of a series in order, each one once: a lesson on two chapters stands on both their pages, and in the series where it begins. k: the chapter */
+  function courseLessons(book, course) {
+    const done = new Set();
+    return course[3].flatMap((set, k) => book.s[set][2].map((l, at) => ({ set, k, at, l }))).filter(x => !done.has(x.l) && done.add(x.l));
+  }
+  /* Rows numbered by the series. The page of a chapter has numbers of its own. */
+  function courseRow(shelf, book, course, { set, k, at, l }, n) {
+    const [own, parts] = book.l[l], u = readUnit(book, course[4][k]), further = course[3].flatMap((s, j) => (j > k && book.s[s][2].includes(l) ? [j] : []));
+    const titles = further.map(j => book.u[course[4][j]][1]), on = titles.filter((t, i) => further[i] === k + 1 + i);      // the chapters straight after this one
+    const goes = !titles.length ? "" : !/^(?:פרק|סימן|סעיף|אגרת|הקדמת) /.test(titles[0]) ? `כולל גם: ${titles.join(", ")}` : on.length > 1 ? `ממשיך עד ${on[on.length - 1]}` : `ממשיך ל${titles[0]}`;
+    const place = `data-slug="${shelf.slug}" data-unit="${u.id}" data-course="${course[0]}" data-at="${at}"`, d = length(parts.reduce((t, p) => t + p[1], 0), parts.some(p => !p[1]));
+    return `<li class="row" data-track="${esc(parts[0][2])}"><button type="button" class="row-main" data-play-set="${set}" ${place}>
+        <span class="n"><i>${n}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span>
+        <span class="row-text"><b>שיעור ${n}</b><small>${facts([d ? `<span class="time">${esc(d)}</span>` : "", /^[ycp]/.test(parts[0][0]) || parts[0][3] ? "וידאו" : "", esc(own), esc(goes)])}</small></span>${sign}</button>
+        <button type="button" class="dots" data-act="lesson" data-set="${set}" ${place} aria-label="אפשרויות: שיעור ${n}">${icon("dots")}</button></li>`;
+  }
+
   function coursePage(boot, slug, book, id) {
     const shelf = shelfOf(boot, slug), at = book.c.findIndex(c => c[0] === id);
     if (at < 0) return "";
-    const [, title, langList, sets, units, range] = book.c[at];
+    const [, title, langList, sets, units, range] = book.c[at], all = courseLessons(book, book.c[at]);
     const [lessons, total] = amountOf(book, sets), name = title || `סדרה ${at + 1}`;
+    // Under each chapter the lessons that begin there. For one that began earlier: its number, which also plays it.
+    const chapterOf = (s, k) => {
+      const rows = all.map((x, i) => (x.k === k ? courseRow(shelf, book, book.c[at], x, i + 1) : "")).join("");
+      const before = all.map((x, i) => [x, i + 1]).filter(([x]) => x.k !== k && book.s[s][2].includes(x.l)).map(([x, n]) => `<button type="button" class="link" data-play-set="${x.set}" data-at="${x.at}" data-slug="${slug}" data-unit="${book.u[units[x.k]][0]}" data-course="${id}">שיעור ${n}</button>`);
+      return (before.length ? `<p class="hint">נלמד ${rows ? "גם " : ""}ב${before.slice(0, -1).join(", ב")}${before.length > 1 ? " וב" : ""}${before[before.length - 1]}.</p>` : "") + (rows ? `<ol class="rows lessons">${rows}</ol>` : "");
+    };
     return `<header class="unit-head">${link(slug + "/series", "back", `${icon("back")}<span>${esc(shelf.name)}, סדרות</span>`)}
         <div class="shelf-id">${cover(shelf, "md")}<div><h1 tabindex="-1">${esc(name)}</h1><p class="lead">${esc(facts([shelf.name, langs(langList), range, count(lessons, "שיעור אחד", "שיעורים"), total]))}</p></div></div>
         <div class="actions"><button type="button" class="play-big" data-play-course="${id}" data-slug="${slug}">${icon("play")}<span>השמעת הסדרה</span></button></div></header>
-      ${sets.map((s, k) => { const u = readUnit(book, units[k]), names = book.u.filter(x => x[4].includes(s) || x[5].includes(s)).map(x => x[1]);
-        return `<section class="take"><h2>${esc(names.length > 3 ? `${names[0]} עד ${names[names.length - 1]}` : names.join(" · "))}</h2>${lessonRows(shelf, book, u, s, id)}</section>`; }).join("")}`;
+      ${sets.map((s, k) => { const names = book.u.filter(x => x[4].includes(s) || x[5].includes(s)).map(x => x[1]);
+        return `<section class="take"><h2>${esc(names.length > 3 ? `${names[0]} עד ${names[names.length - 1]}` : names.join(" · "))}</h2>${chapterOf(s, k)}</section>`; }).join("")}`;
   }
 
   /* ---- one chapter, maamar or farbrengen ---- */
@@ -516,5 +560,5 @@
   const MOVED = '<p class="moved" role="status">העמוד הועבר. זו הרשימה המעודכנת:</p>';
 
   return { LANG, NOUNS, esc, icon, num, length, clock, count, shelfOf, unitOf, readUnit, seconds, setName, lessonName, lessonTopic, track, cover, chips, LANGS, link, setHref, langs, facts, head,
-    home, library, shelfPage, coursePage, unitPage, orderSets, isScrap, wholeOnes, meta, fits, fullTitle, placeOf, holds, MOVED };
+    home, library, shelfPage, coursePage, courseLessons, unitPage, orderSets, isScrap, wholeOnes, meta, fits, fullTitle, placeOf, holds, MOVED };
 });

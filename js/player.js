@@ -15,7 +15,7 @@
   const SILENCE = "data:audio/wav;base64," + btoa("RIFF\xb4\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x90\x01\0\0" + "\x80".repeat(400));
 
   const read = (key, fallback) => { try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; } };
-  const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window or full storage */ } };
+  const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; /* private window or full storage */ } };
 
   /* The file itself, without our server in between */
   function fileUrl(address) {
@@ -188,7 +188,9 @@
     clearTimeout(stall);
     const mine = request, item = parts()[state.part], at = position();
     if (!item) return;
-    if (!wanted()) { broken = true; pendingAt = at; return; }        // nobody is listening: loaded again at the next tap
+    const up = wanted() && timeUp();
+    if (up) status("paused");
+    if (up || !wanted()) { broken = true; pendingAt = at; return; }  // nobody is listening: loaded again at the next tap
     status("loading");
     if (navigator.onLine !== false) {
       if (state.boost) { state.boost = false; fellBack = true; return open(state.part, at, false, address); }
@@ -208,11 +210,12 @@
     failedAt = Date.now();
     status("error");
     const mine = ++request;
-    if (!(auto && state.autoNext && hasNext() && misses < 2 && await online())) { if (mine === request) emit("failed"); return; }
+    const further = () => auto && state.autoNext && hasNext() && misses < 2 && !state.sleepEnd && !timeUp();      // not past the end that the sleep timer was set to
+    if (!(further() && await online() && further())) { if (mine === request) emit("failed"); return; }
     // Nobody may be looking at the phone: one missing file does not end the listening. After three in a row it stops.
     if (mine !== request || state.status !== "error") return;
     emit("skipped");
-    setTimeout(() => { if (mine === request && state.status === "error" && hasNext()) { misses++; play(state.queue, state.index + 1, { auto: true }); } }, 2000);
+    setTimeout(() => { if (mine === request && state.status === "error" && further()) { misses++; play(state.queue, state.index + 1, { auto: true }); } }, 2000);
   }
   /* Is it the file or the connection? Our own server is asked, so a weak connection does not eat up the queue. */
   async function online() {
@@ -253,7 +256,7 @@
   const hasNext = () => state.index + 1 < state.queue.length;
   const next = () => { if (hasNext()) play(state.queue, state.index + 1); };
   function previous() {
-    if (time() > 5 || state.index === 0) return seek(0);
+    if (time() > 5 || state.index < 1) return seek(0);
     play(state.queue, state.index - 1);
   }
 
@@ -281,6 +284,7 @@
   }
   /* minutes, 0 = off, -1 = at the end of the lesson */
   function sleep(minutes) {
+    if (state.sleepAt && Date.now() >= state.sleepAt) failedAt = 0;  // it ran out: a connection that returns must not start the sound
     state.sleepMinutes = minutes;
     state.sleepEnd = minutes === -1;
     state.sleepAt = minutes > 0 ? Date.now() + minutes * 60000 : 0;
@@ -339,13 +343,13 @@
     const track = current();
     try {
       if (!track) { media.metadata = null; media.playbackState = "none"; return; }
-      if (media.metadata?.title !== track.title || media.metadata?.album !== track.sub) {
+      if (media.metadata?.title !== track.name || media.metadata?.album !== track.small) {
         const art = api.artwork?.(track);
-        media.metadata = new MediaMetadata({ title: track.title, artist: "ר׳ יואל כהן", album: track.sub, artwork: art ? [{ src: art, sizes: "512x512", type: "image/png" }] : [] });
+        media.metadata = new MediaMetadata({ title: track.name, artist: "ר׳ יואל כהן", album: track.small, artwork: art ? [{ src: art, sizes: "512x512", type: "image/png" }] : [] });
       }
       media.playbackState = state.status === "playing" || state.status === "loading" ? "playing" : "paused";
       const on = (name, fn) => { try { media.setActionHandler(name, fn); } catch { /* not supported on this phone */ } };
-      on("play", toggle);
+      on("play", () => { if (!wanted()) toggle(); });      // some cars and headsets send it again while the lesson plays
       on("pause", pause);
       on("stop", stop);
       on("seekbackward", d => skip(-(d.seekOffset || 15)));
@@ -442,8 +446,8 @@
   if (others) others.onmessage = pause;
   window.addEventListener("pagehide", () => remember(true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) remember(true); });
-  // The connection is back: go on by itself, but not long after the visitor gave up
-  window.addEventListener("online", () => { if (state.status === "error" && Date.now() - failedAt < 180000) { const was = auto; toggle(); auto = was; } });
+  // The connection is back: go on by itself, but not long after the visitor gave up, nor when the sleep timer ran out meanwhile
+  window.addEventListener("online", () => { if (state.status === "error" && !timeUp() && Date.now() - failedAt < 180000) { const was = auto; toggle(); auto = was; } });
 
   const api = window.OtzarPlayer = {
     state, bus, SPEEDS, play, toggle, pause, stop, seek, skip, next, previous, hasNext, speed, sleep, boost, autoNext, unlock,
