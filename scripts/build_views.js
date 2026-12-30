@@ -20,6 +20,8 @@ const { load: loadContent } = require("./views/content.js");
 const { homePage, dayNote } = require("./views/home.js");
 const { related } = require("./views/related.js");
 const { normSearchText } = require("../js/text.js");
+const { addressMap } = require("./views/old.js");
+const WORDS = require("./content/search_words.json");
 
 const ROOT = path.join(__dirname, "..");
 const DATA = path.join(ROOT, "data");
@@ -77,8 +79,9 @@ function build() {
   const where = new Map();                       // recording id -> [shelf, lesson, part]
   const shelves = [];
   const books = new Map();
-  const find = { u: [], l: [] };
-  const old = { cat: {}, u: {} };
+  const plainWords = list => (list || []).map(s => normSearchText(s, true));
+  const find = { u: [], l: [], v: [], books: SHELVES.map(s => plainWords(WORDS.books[s.slug])), short: WORDS.short, same: WORDS.same.map(plainWords) };
+  const oldCats = {}, labels = [];
   const pages = [""];
   const report = { units: 0, sets: 0, lessons: 0, empty: 0 };
   const distinct = new Map();                    // every recording once, however many copies it has
@@ -88,7 +91,7 @@ function build() {
     if (shelf.slug === "moadim") for (const vol of vols) for (const u of vol.units) u.note ||= dayNote(vol.name, u.title);
     const book = { a: ABOUT[shelf.slug], v: [], u: [], s: [], l: [], c: [], e: [] };
     const more = {};
-    const lessonAt = new Map(), setAt = new Map(), courses = new Map(), oldNames = new Map(), found = new Set();
+    const lessonAt = new Map(), setAt = new Map(), courses = new Map(), found = new Set();
     let seconds = 0;
 
     const putLesson = lesson => {
@@ -141,16 +144,11 @@ function build() {
         list.push(index);
         pages.push(`${shelf.slug}/${u.id}`);
 
-        // old addresses named the folder, the section or the maamar of a recording
-        const tracks = [...u.sets, ...u.wide].flatMap(s => s.items);
-        for (const name of new Set([u.raw, ...u.sets.flatMap(s => s.items).flatMap(i => [i.sec, i.ma, i.v])].filter(Boolean))) {
-          const n = tracks.filter(i => i.sec === name || i.ma === name || i.v === name || u.raw === name).length;
-          if (!oldNames.has(name) || oldNames.get(name)[1] < n) oldNames.set(name, [u.id, n]);
-        }
-
+        labels.push([shelf.slug, vol.raw, u.raw, index]);
         indexUnit(find, shelf, shelfIndex, vol, u, index, book, sets, found);
       });
       book.v.push([vol.name, list]);
+      if (vol.name && vols.length > 1) find.v.push([shelfIndex, volIndex, vol.name, new Set(list.flatMap(i => [...book.u[i][4], ...book.u[i][5]]).flatMap(s => book.s[s][2])).size]);
       if (empties.length) book.e.push([volIndex, empties]);
     });
 
@@ -170,8 +168,7 @@ function build() {
     write(`more/${shelf.slug}.js`, `OTZAR.more(${js(shelf.slug)},${js(more)})`);
     books.set(shelf.slug, book);
     pages.push(shelf.slug);
-    old.cat[`${shelf.cat || "ספרים"}|${shelf.rebbe || ""}|${shelf.raw || ""}`] ??= shelf.slug;
-    old.u[shelf.slug] = Object.fromEntries([...oldNames].map(([name, [id]]) => [name, id]));
+    oldCats[`${shelf.cat || "ספרים"}|${shelf.rebbe || ""}|${shelf.raw || ""}`] ??= shelf.slug;
     shelves.push([shelf.slug, shelf.name, shelf.part, shelf.about, shelf.cover, REBBES.findIndex(r => r.raw === shelf.rebbe),
       book.u.length, book.l.length, Math.round(seconds / 3600), shelf.voices || "lessons"]);
     report.units += book.u.length;
@@ -196,7 +193,7 @@ function build() {
   }
   idRows.forEach((rows, n) => write(`ids/${n}.js`, `OTZAR.ids(${n},${js(rows.sort().join("\n"))})`));
   write("find.js", `OTZAR.find(${js(find)})`);
-  write("old.js", `OTZAR.old(${js(old)})`);
+  write("old.js", `OTZAR.old(${js({ cat: oldCats, u: addressMap(items, oldCats, where, books, labels) })})`);
 
   const boot = {
     shelves, rebbes: REBBES.map(r => [r.name, r.about]), groups: GROUPS,
@@ -223,7 +220,7 @@ function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found
   const list = key => [...new Set(u.sets.map(s => s[key]).filter(Boolean))].map(nice).join(",");
   const row = find.u.length;
   find.u.push([shelfIndex, unitIndex, u.id, u.title, u.note, vol.name, u.sets.reduce((n, s) => n + s.lessons.length, 0), minutes,
-    extra.join(" "), [...new Set(u.sets.flatMap(s => s.langs))].join(","), list("year"), list("place")]);
+    extra.join(" "), [...new Set(u.sets.flatMap(s => s.langs))].join(","), list("year"), list("place"), u.sets.length || u.wide.length]);
   for (const w of extra) base.add(w);
   const seen = new Set();                                   // source words shared by a whole recording are indexed once
   u.sets.forEach((s, i) => s.lessons.forEach((l, k) => {
