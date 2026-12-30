@@ -390,6 +390,104 @@ def links():
     check("every page in the sitemap opens and has a name of its own", got[0] > 1000 and got[1:4] == [0, True, []] and got[4] < 10, got)
 
 
+# title of the page: how people write it. By hand, and not taken from search_words.json
+SPELLED = """
+בראשית: bereishis, bereshit, breishis, Parshas Bereishis
+נח: noach, parshas noach, פרשת נח
+לך לך: lech lecha, lech-lecha, parshas lech lecha
+וירא: vayeira, vayera, vayeiro
+חיי שרה: chayei sarah, chayei sara, chaye sarah, chayei soroh
+תולדות: toldos, toldot, toledot
+ויצא: vayeitzei, vayetzei, vayetze, vayeitze
+וישלח: vayishlach, vayishlakh
+וישב: vayeishev, vayeshev
+מקץ: mikeitz, miketz, mikketz
+ויגש: vayigash
+ויחי: vayechi, vayehi
+שמות: shemos, shemot, shmos, sh'mos
+וארא: vaeira, vaera, va'era
+בא: bo, parshas bo, parshat bo
+בשלח: beshalach, b'shalach, beshallach
+יתרו: yisro, yitro
+משפטים: mishpatim
+תרומה: terumah, trumah, teruma
+תצוה: tetzaveh, tetzave, תצווה
+כי תשא: ki sisa, ki tisa, ki tissa, תשא
+ויקהל: vayakhel, vayak'hel
+פקודי: pekudei, pikudei
+ויקרא: vayikra
+צו: tzav
+שמיני: shemini, shmini
+תזריע: tazria
+מצורע: metzora
+אחרי מות: acharei mos, acharei mot, achrei mot, acharei, אחרי
+קדושים: kedoshim
+אמור: emor
+בהר: behar
+בחוקותי: bechukosai, bechukotai, b'chukosai, בחקתי
+במדבר: bamidbar, bemidbar
+נשא: naso, nasso
+בהעלותך: behaaloscha, beha'alotcha, behaalotecha, behaalosecha
+שלח: shlach, shelach, sh'lach, shlach lecha, שלח לך
+קרח: korach
+חוקת: chukas, chukat, חקת
+בלק: balak
+פנחס: pinchas, פינחס
+מטות: matos, matot, mattot
+מסעי: masei, massei
+דברים: devarim, dvarim
+ואתחנן: vaeschanan, vaetchanan, va'etchanan
+עקב: eikev, ekev
+ראה: re'eh, reeh
+שופטים: shoftim
+כי תצא: ki seitzei, ki teitzei, ki tetze, ki setzei, תצא
+כי תבוא: ki savo, ki tavo, תבא
+נצבים: nitzavim, ניצבים
+וילך: vayelech, vayeilech
+האזינו: haazinu, ha'azinu
+וזאת הברכה: vezos habracha, v'zos habracha, vezot haberachah, זאת הברכה
+ראש השנה: rosh hashanah, rosh hashana, rosh hashono
+עשרת ימי תשובה: aseres yemei teshuvah, ten days of repentance, שבת שובה, shabbos shuva
+יום כיפור: yom kippur, yom kipur, יום הכיפורים, 10 tishrei
+י״ג תשרי: yud gimmel tishrei, 13 tishrei, 13 תשרי
+סוכות ושמיני עצרת: sukkos, sukkot, succos, simchas torah, simchat torah, shemini atzeres, shmini atzeret, hoshana rabbah, סוכות, חג הסוכות, שמחת תורה, שמיני עצרת, הושענא רבה
+אחרי החגים: acharei hachagim
+חודש חשון: chodesh cheshvan, חודש חשוון
+ט׳-י׳ כסלו: 9 kislev, 10 kislev, yud kislev, ט׳ כסלו, י׳ כסלו, 10 כסלו
+י״ט כסלו: 19 kislev, yud tes kislev, yud-tet kislev, yud tes kislev, 19 כסלו, 19 בכסלו, kislev 19, 19th of kislev
+חנוכה: chanukah, hanukkah, chanuka
+כ״ד טבת: chof dalet teves, 24 teves, 24 tevet, 24 טבת
+יו״ד שבט: yud shvat, yud shevat, 10 shvat, י׳ שבט, י שבט, 10 שבט
+ט״ו בשבט: tu bishvat, tu b'shvat, 15 shvat, טו שבט, 15 בשבט
+חודש שבט: chodesh shvat
+ז׳ אדר: zayin adar, 7 adar, 7 אדר, ז באדר
+פרשת זכור: parshas zachor, shabbos zachor, שבת זכור
+פורים: purim
+פרשת החודש: parshas hachodesh, shabbos hachodesh, שבת החודש
+שבת הגדול: shabbos hagadol, shabbat hagadol
+י״א ניסן: yud alef nissan, yud aleph nisan, 11 nissan, 11 ניסן
+פסח: pesach, passover, חג הפסח
+ספירת העומר: sefiras haomer, sefirat ha'omer
+שבת מברכים ניסן: shabbos mevorchim nissan, shabbat mevarchim nisan
+ראש חודש אייר: rosh chodesh iyar, ר״ח אייר
+פסח שני: pesach sheni, 14 iyar
+ל״ג בעומר: lag baomer, lag b'omer, 33 בעומר, לג לעומר
+שבועות: shavuos, shavuot, shvuos, 6 sivan, ו׳ סיון
+חודש סיון: chodesh sivan, חודש סיוון
+ג׳ תמוז: gimmel tammuz, gimel tamuz, 3 tammuz, 3 תמוז, גימל תמוז
+י״ב-י״ג תמוז: yud beis tammuz, yud beis yud gimmel tammuz, 12-13 tammuz, 12 tammuz, י״ב תמוז, 12 תמוז
+י״ז תמוז: 17 tammuz, shiva asar b'tammuz, yud zayin tammuz, שבעה עשר בתמוז, 17 בתמוז
+חודש תמוז: chodesh tammuz
+בין המצרים ותשעה באב: tisha b'av, tisha bav, 9 av, the three weeks, three weeks, bein hametzarim, תשעה באב, ט׳ באב, בין המצרים, שלושת השבועות
+ו׳ אב (יארצייט ר׳ יואל): vov av, 6 av, ו׳ אב, יארצייט ר׳ יואל, yahrzeit reb yoel
+שבת נחמו: shabbos nachamu, shabbat nachamu
+ט״ו באב: tu b'av, 15 av, 15 אב, טו אב
+כ׳ אב: chof av, 20 av, chof menachem av, 20 אב, כף אב
+ח״י אלול: chai elul, 18 elul, 18 אלול, חי אלול
+חודש אלול: chodesh elul, the month of elul
+"""
+
+
 def search():
     """Finding things: what a visitor types leads to the right book, volume, parsha or lesson first; old folder links open the folder"""
     first = [  # what is typed, the title of the first result, words that must stand in the line under it
@@ -412,6 +510,51 @@ def search():
         for q, title in among:
             got = ask(q)
             check(f"search: {q} -> {title} (first three)", any(title in t for t, _ in got[:3]), got[:3])
+        # every parsha and every day of the year: its page is the first or the second result, however the name is written
+        pages = p.evaluate("(f => OTZAR_BOOT.shelves.flatMap((s, i) => (/^(parsha|moadim)$/.test(s[0]) ? f.u.filter(u => u[0] === i).map(u => u[3]) : [])))(OtzarApp.data('find'))")
+        far = lambda q, title: title not in [t for t, _ in ask(q)[:2]]
+        late = [t for t in pages if far(t, t) or far(re.sub("[״׳]", "", t).replace("-", " "), t)]
+        check(f"search: all {len(pages)} parshiyos and days by their Hebrew name", len(pages) >= 93 and not late, late)
+        spelled = [tuple(x.strip() for x in line.split(":")) for line in SPELLED.strip().splitlines()]
+        late = [q.strip() for title, names in spelled for q in names.split(",") if far(q.strip(), title)]
+        check("search: every parsha and day in English and in other Hebrew spellings", not late, late)
+        check("search: no parsha or day is without an English spelling", not set(pages) - {t for t, _ in spelled}, set(pages) - {t for t, _ in spelled})
+        check("search: two parshiyos together", {t for t, _ in ask("matos masei")[:2]} == {"מטות", "מסעי"} == {t for t, _ in ask("מטות ומסעי")[:2]})
+        check("search: a lesson is found by the words the home page uses for it", any(t == "עומק הריקוד" for t, _ in ask("simchas torah")))
+        check("search: 19 כסלו is a day and not chapter 19", not any(t.startswith("פרק") for t, _ in ask("19 כסלו")), ask("19 כסלו")[:4])
+        for q in ["המאמר הראשון של הרבי", "first maamar"]:
+            check(f"search: {q} -> Basi Legani 5711", (ask(q) or [[""]])[0][0] == "באתי לגני (תשי״א)")
+        for q, slug in [("ניגונים", "nigunim"), ("התוועדות", "farbrengens"), ("תניא", "tanya")]:
+            own = p.evaluate("async slug => { await OtzarApp.load('books/' + slug); const s = OtzarViews.shelfOf(OTZAR_BOOT, slug); return OtzarViews.shelfPage(OTZAR_BOOT, slug, OtzarApp.data('books/' + slug), {}); }", slug)
+            size = ask(q)[0][1].split(" · ")[-1]
+            check(f"search: {q} is counted as on its own page", size in own, size)
+        # the language, in words or with the buttons
+        chosen = lambda: p.get_attribute("#findLang [aria-pressed=true]", "data-value")
+        for q in ["שיעורים בעברית", "עברית", "hebrew shiurim", "סדרות בעברית"]:
+            ask(q)
+            rows = p.locator("#found .row")
+            check(f"search: {q} leads to the lessons in Hebrew", chosen() == "he" and rows.count() > 8 and p.locator("#found a[href*='/series/']").count() > 2 and p.locator("#found a[href*='lang=he']").count() > 4, p.inner_text("#found")[:150])
+        got = ask("תניא בעברית")
+        check("search: תניא בעברית lists what Tanya has in Hebrew", chosen() == "he" and got[0][0] == "תניא" and "בעברית" in got[0][1] and sum(t.startswith("פרק") for t, _ in got) > 15, got[:4])
+        p.click("#findLang [data-value='']")
+        check("search: another language button takes the word out of the question", p.input_value("#q") == "תניא" and chosen() == "", p.input_value("#q"))
+        ask("פרשת שמות בעברית")
+        check("search: nothing in Hebrew is said, with a way on", "בעברית" in p.inner_text("#found .empty b") and p.locator("#found a[href*='lang=he']").count() == 1 and p.locator("#found [data-act=find-lang]").count() == 1, p.inner_text("#found")[:150])
+        p.click("#found [data-act=find-lang]")
+        check("search: and one tap finds it in every language", p.text_content("#foundList b") == "שמות", p.inner_text("#found")[:90])
+        ask("")
+        check("search: the hint in the box has the readable grey", p.evaluate("getComputedStyle(document.getElementById('q'), '::placeholder').color === getComputedStyle(document.querySelector('#found .hint')).color"))
+        p.click("#findLang [data-value='he']")
+        check("search: the Hebrew button with an empty box shows what there is", p.locator("#found .row").count() > 8 and "lang=he" in p.url, p.url)
+        p.click("#found a[href*='lang=he'] >> nth=0")
+        p.wait_for_timeout(300)
+        check("search: a book there opens its Hebrew lessons", chosen() == "he" and p.locator("#foundList .row").count() > 8, p.url)
+        p.evaluate("[...document.querySelectorAll('#foundList [data-play-set]')][0].click()")
+        until(p, "OtzarPlayer.current()")
+        spoken = p.evaluate("(c => OtzarApp.data('books/' + c.slug).s[c.set][1])(OtzarPlayer.current())")
+        check("search: with Hebrew chosen, play starts a Hebrew recording", "he" in spoken, spoken)
+        p.evaluate("OtzarPlayer.current() && OtzarPlayer.toggle()")
+        go(p, "search", 400)
         for chip in p.evaluate("(document.getElementById('q').value = '', findForm.requestSubmit(), [...document.querySelectorAll('#found .chip')].map(x => x.textContent))"):
             got = ask(chip)
             plain = lambda s: re.sub(r"[״׳]", "", s).replace("השם", "ה").replace("לקוש", "ליקוטי שיחות,").replace("תניא פרק", "פרק")

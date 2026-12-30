@@ -21,7 +21,7 @@ const { buildClusters } = require("./views/sets.js");
 const { load: loadContent } = require("./views/content.js");
 const { homePage, dayNote } = require("./views/home.js");
 const { related, relatedDays } = require("./views/related.js");
-const { normSearchText } = require("../js/text.js");
+const { normSearchText, englishKey } = require("../js/text.js");
 const { addressMap } = require("./views/old.js");
 const WORDS = require("./content/search_words.json");
 const V = require("../js/views.js");
@@ -81,7 +81,9 @@ function build() {
   const shelves = [];
   const books = new Map();
   const plainWords = list => (list || []).map(s => normSearchText(s, true));
-  const find = { u: [], l: [], v: [], books: SHELVES.map(s => plainWords(WORDS.books[s.slug])), short: WORDS.short, same: WORDS.same.map(plainWords) };
+  const find = { u: [], l: [], v: [], books: SHELVES.map(s => plainWords(WORDS.books[s.slug])), short: WORDS.short, same: WORDS.same.map(plainWords),
+    c: [], by: { he: [], yi: [] }, names: [], numbers: spoken(WORDS.numbers), english: spoken(WORDS.english) };
+  const labelOf = new Map(START.map(l => [l.id, l.note]));
   const oldCats = {}, labels = [];
   const report = { units: 0, sets: 0, lessons: 0, empty: 0 };
   const distinct = new Map();                    // every recording once, however many copies it has
@@ -144,7 +146,7 @@ function build() {
         list.push(index);
 
         labels.push([shelf.slug, vol.raw, u.raw, index]);
-        indexUnit(find, shelf, shelfIndex, vol, u, index, book, sets, found);
+        indexUnit(find, shelf, shelfIndex, vol, u, index, book, sets, found, labelOf);
       });
       book.v.push([vol.name, list]);
       if (vol.name && vols.length > 1) find.v.push([shelfIndex, volIndex, vol.name, new Set(list.flatMap(i => [...book.u[i][4], ...book.u[i][5]]).flatMap(s => book.s[s][2])).size]);
@@ -162,6 +164,12 @@ function build() {
       book.c.push([shortId(shelf.slug + key), c.title, c.langs.join(","), c.sets, c.units, c.range]);
     }
     book.c.sort((a, b) => b[4].length - a[4].length);
+    const lessonsOf = list => new Set(list.flatMap(s => book.s[s][2])).size, speaks = (s, lang) => book.s[s][1].split(",").includes(lang);
+    for (const [id, title, langs, list, , range] of book.c) if (langs) find.c.push([shelfIndex, id, title, langs, range, lessonsOf(list)]);
+    for (const lang of ["he", "yi"]) {                     // what a book has in one language, counted as its own page counts
+      const n = shelf.voices === "parts" ? book.u.filter(u => u[4].some(s => speaks(s, lang))).length : lessonsOf(book.s.map((_, s) => s).filter(s => speaks(s, lang)));
+      if (n) find.by[lang].push([shelfIndex, n]);
+    }
 
     write(`books/${shelf.slug}.js`, `OTZAR.book(${js(shelf.slug)},${js(book)})`);
     write(`more/${shelf.slug}.js`, `OTZAR.more(${js(shelf.slug)},${js(more)})`);
@@ -191,6 +199,11 @@ function build() {
     idRows[idFile(id)].push(`${id} ${SHELVES.findIndex(s => s.slug === slug)} ${lesson}${part ? " " + part : ""}`);
   }
   idRows.forEach((rows, n) => write(`ids/${n}.js`, `OTZAR.ids(${n},${js(rows.sort().join("\n"))})`));
+  for (const [page, names] of Object.entries(WORDS.names)) {
+    const [slug, title] = page.split("|"), row = find.u.findIndex(u => SHELVES[u[0]].slug === slug && normSearchText(u[3], true) === normSearchText(title, true));
+    if (row < 0) throw new Error(`search_words.json: there is no page "${title}" in ${slug}. If it was renamed, write its new name under "names"`);
+    find.names.push([row, plainWords(names)]);
+  }
   write("find.js", `OTZAR.find(${js(find)})`);
   const { dates, moved } = addresses(books, where);
   write("old.js", `OTZAR.old(${js({ cat: oldCats, u: addressMap(items, oldCats, where, books, labels), moved })})`);
@@ -213,8 +226,11 @@ function build() {
 // Words of source file names that would only fill the index
 const DULL = /^(?:[#|›—–&+*]*\d{0,3}|[א-ת]|[a-z]{1,2}\d*|\d+[a-zא-ת]|צד|חלק|חלקים|שיעור|שיעורים|שיעורי|סדרה|סדרת|מספר|יואל|כהן|כהאן|הרב|של|לא|מסודר|אייפוד|פודקאסט|מאגר|ספרים|אדמור|זיע|הזקן|חזרה|מהתוועדות|אידיש|עברית|yiddish|hebrew|yoel|reb|rabbi|kahn|cohen|the|with|from|and|for|voice\d*|phone|mp3|wma|wav|part|side|tape|disc|track|drive|google|copy|audio|nb\d+)$/;
 
+const START = require("./content/start_here.json").lessons;
+const spoken = list => Object.fromEntries(Object.entries(list).flatMap(([to, names]) => names.split(", ").map(name => [/[a-z]/.test(name) ? englishKey(name.split(" ")) : normSearchText(name, true), to])));
+
 /* Search: every folder, and every lesson whose own name says more than its folder does. */
-function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found) {
+function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found, labelOf) {
   const words = s => normSearchText(s).split(" ").filter(Boolean);
   const base = new Set([u.title, u.note, vol.name, shelf.name, shelf.part].flatMap(words));
   const extra = [...new Set([u.raw, vol.raw, shelf.raw || ""].flatMap(words))].filter(w => !base.has(w));
@@ -222,7 +238,7 @@ function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found
   const list = key => [...new Set(u.sets.map(s => s[key]).filter(Boolean))].map(nice).join(",");
   const row = find.u.length;
   find.u.push([shelfIndex, unitIndex, u.id, u.title, u.note, vol.name, u.sets.reduce((n, s) => n + s.lessons.length, 0), minutes,
-    extra.join(" "), [...new Set(u.sets.flatMap(s => s.langs))].join(","), list("year"), list("place"), u.sets.length || u.wide.length]);
+    extra.join(" "), [...new Set(u.sets.flatMap(s => s.langs))].join(","), list("year"), list("place"), u.sets.length || u.wide.length, firstIn(book, sets)]);
   for (const w of extra) base.add(w);
   const seen = new Set();                                   // source words shared by a whole recording are indexed once
   u.sets.forEach((s, i) => s.lessons.forEach((l, k) => {
@@ -233,10 +249,20 @@ function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found
       .filter(w => !base.has(w) && !DULL.test(w));
     const topicWords = new Set(words(l.topic));
     const text = own.filter(w => !topicWords.has(w)).join(" ");
+    const label = labelOf.get(l.parts[0].it.id) || "";        // the words the home page uses for it
     if (!l.topic && (!text || seen.has(text))) return;
     seen.add(text);
-    find.l.push([row, lesson, l.parts[0].it.id, l.topic, s.lessons.length > 1 ? k + 1 : 0, Math.round(l.d / 60), s.langs.join(","), text]);
+    find.l.push([row, lesson, l.parts[0].it.id, l.topic, s.lessons.length > 1 ? k + 1 : 0, Math.round(l.d / 60), s.langs.join(","), text, ...(label && !words(label).every(w => base.has(w) && u.title.includes(label)) ? [label] : [])]);
   }));
+}
+/* Where a folder begins in Hebrew or in Yiddish, when its first recording is in the other language */
+function firstIn(book, sets) {
+  const out = {};
+  for (const lang of ["he", "yi"]) {
+    const at = sets.findIndex(s => book.s[s][1].split(",").includes(lang));
+    if (at > 0) out[lang] = sets[at];
+  }
+  return Object.keys(out).length ? out : 0;
 }
 
 /* The address of a folder is made from its name, so a renamed folder gets a new address. The ledger remembers every

@@ -196,5 +196,8 @@
     return str.replace(/kh/g, "ch").replace(/ts/g, "tz").replace(/(.)\1/g, "$1").replace(/[aeo][iy]/g, "e").replace(/([aeiou])(?:th|t)\b/g, "$1s").replace(/([a-z])h(?=r|\b)/g, (m, c) => (/[cs]/.test(c) ? m : c));
   }
 
-  return { chapterNumbers, chapterNumber, normSearchText, catalogSearchText, expandYearSearchTokens, buildQueryTerms, latin, chapterLetters: (n) => HEB_NUM_TO_STR.get(n) || "" };
+  /* The same for names of parshiyos and days, however they are cut into words: ki sisa = kisisa, re'eh = reeh */
+  const englishKey = tokens => tokens.map(latin).join("").replace(/kh/g, "ch").replace(/w/g, "v").replace(/(.)\1+/g, "$1");
+
+  return { englishKey, chapterNumbers, chapterNumber, normSearchText, catalogSearchText, expandYearSearchTokens, buildQueryTerms, latin, chapterLetters: (n) => HEB_NUM_TO_STR.get(n) || "" };
 });
