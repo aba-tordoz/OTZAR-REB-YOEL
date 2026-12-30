@@ -340,6 +340,10 @@ def choosing(p):
     p.click(".scraps summary")
     p.locator(".scraps .row-main").first.click()
     check("it still plays when it is chosen", playing(p) and p.evaluate("OtzarPlayer.current().d") == 60)
+    p.evaluate("""(() => { const id = OtzarPlayer.current().parts[0][2]; OtzarPlayer.stop(); localStorage.setItem('reb_yoel_progress_v1', JSON.stringify({ [id]: { t: 60, d: 60, w: Math.floor(Date.now() / 1000) + 60 } })); })()""")
+    unit("melukat", "בלילה ההוא (תשכ״ה)")
+    p.click(".play-big")
+    check("nor after it was heard to its end", until(p, "!!OtzarPlayer.current()") and p.evaluate("OtzarPlayer.current().d") > 180, p.evaluate(STATE))
     p.evaluate("OtzarPlayer.stop(); OtzarApp.acts.lang({ value: '' })")
     copies = [i for n in range(16) for i in re.findall(r"\br2_(?:129d696c|974a8413|98d67a30|eed03210)\w*", read(f"data/ids/{n}.js", '"'))]
     names = {urllib.request.urlopen(BASE + "s/" + i).read().decode().split("<title>")[1].split("|")[0] for i in copies}
@@ -1146,9 +1150,9 @@ def faults():
     with site("phone") as (p, log):                       # a book that arrives late
         p.add_init_script(TAP_ONLY)
         held = []
-        p.route("**/data/books/topics.js*", lambda route: held.append(route))
+        p.route("**/data/books/moadim.js*", lambda route: held.append(route))
         go(p, "", 500)
-        p.locator("#page [data-play-id][data-slug=topics]").first.click()
+        p.locator("#page [data-play-id][data-slug=moadim]").first.click()
         until(p, "document.querySelector('.busy')", 2)
         p.evaluate("OtzarApp.go('tanya')")
         until(p, "document.querySelector('.chapter')")
@@ -1159,7 +1163,7 @@ def faults():
         chosen = p.evaluate(STATE)["id"]
         for route in held:
             route.continue_()
-        until(p, "OtzarApp.data('books/topics')", 5)
+        until(p, "OtzarApp.data('books/moadim')", 5)
         p.wait_for_timeout(500)
         check("an earlier tap does not take over from a later one", len(held) == 1 and p.evaluate(STATE)["id"] == chosen and p.evaluate(STATE)["s"] == "playing", (len(held), p.evaluate(STATE)))
         held.clear()
@@ -1413,7 +1417,7 @@ def updates():
             copy.publish()
             p.evaluate("sessionStorage.clear()")
             with p.expect_navigation():
-                p.evaluate("OtzarApp.go('nigunim')")
+                p.evaluate("void setTimeout(() => OtzarApp.go('nigunim'))")
             p.wait_for_timeout(500)
             check("a list that is newer than the page brings the new version", p.evaluate("window.mark") is None and "ניגונים" in p.inner_text("h1"), p.url)
             check("an address that moved leads to the new one", urllib.request.urlopen(copy.base + "tanya/renamed").url == copy.base + "melukat")
