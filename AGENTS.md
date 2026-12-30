@@ -45,7 +45,7 @@
 | `styles.css` | All styling. Light and dark colours at the top. Sizes in rem: must survive 200% text. |
 | `js/early.js` | Runs before the first paint: theme, move from github.io to the live address. |
 | `js/text.js` | Spelling rules for search, shared by the build and the browser. |
-| `js/views.js` | HTML of every page as plain functions. Shared by the browser and `api/page.js`, so it must not touch `document`. |
+| `js/views.js` | HTML of every page as plain functions. Shared by the browser and `api/page.js`, so it must not touch `document`. A new shelf needs a sign for its small cover here (`MARK`) and two sentences in `scripts/views/shelves.js` (`ABOUT`); a new day of the year needs a reason in `holidays.json`. The "more on this parsha" links come from `scripts/views/related.js`. |
 | `js/player.js` | `OtzarPlayer`: one lesson = one timeline, also when it is stored as two tape sides. Resume, queue, speed, sleep timer, clear sound, lock screen. |
 | `js/app.js` | `OtzarApp`: addresses, loading, old links, sheets, saved and heard lessons, forms. |
 | `js/search.js`, `js/about.js` | Loaded only when opened. The About page (`/about`) is hidden: `noindex` and linked from nowhere until the owner approves it. |

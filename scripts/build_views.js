@@ -13,11 +13,12 @@ const path = require("path");
 const crypto = require("crypto");
 const { loadItems } = require("./views/load.js");
 const E = require("./views/edits.js");
-const { SHELVES, REBBES, GROUPS } = require("./views/shelves.js");
+const { SHELVES, ABOUT, REBBES, GROUPS } = require("./views/shelves.js");
 const { composeShelf, nice, shortId } = require("./views/compose.js");
 const { buildClusters } = require("./views/sets.js");
 const { load: loadContent } = require("./views/content.js");
-const { homePage } = require("./views/home.js");
+const { homePage, dayNote } = require("./views/home.js");
+const { related } = require("./views/related.js");
 const { normSearchText } = require("../js/text.js");
 
 const ROOT = path.join(__dirname, "..");
@@ -84,7 +85,8 @@ function build() {
 
   SHELVES.forEach((shelf, shelfIndex) => {
     const vols = composeShelf(shelf, items, clusters, content);
-    const book = { v: [], u: [], s: [], l: [], c: [], e: [] };
+    if (shelf.slug === "moadim") for (const vol of vols) for (const u of vol.units) u.note ||= dayNote(vol.name, u.title);
+    const book = { a: ABOUT[shelf.slug], v: [], u: [], s: [], l: [], c: [], e: [] };
     const more = {};
     const lessonAt = new Map(), setAt = new Map(), courses = new Map(), oldNames = new Map(), found = new Set();
     let seconds = 0;
@@ -177,6 +179,9 @@ function build() {
     report.sets += book.s.length;
     report.lessons += book.l.length;
   });
+
+  books.get("parsha").x = related(books);
+  write("books/parsha.js", `OTZAR.book("parsha",${js(books.get("parsha"))})`);
 
   for (const it of items) {                                // a corrected copy opens where its twin was placed
     if (where.has(it.id)) continue;

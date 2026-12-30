@@ -148,6 +148,8 @@ def pages():
             go(p, path)
             check(f"/{path}", word in p.inner_text("main h1") and p.title().endswith("אוצר שיעורי ר׳ יואל"), p.title())
         check("the About page is hidden", not p.evaluate("fetch('/more').then(r=>r.text()).then(t=>/href=\"[^\"]*about\"/.test(t))") and "noindex" in urllib.request.urlopen(BASE + "about").read().decode())
+        chapters(p)
+        come_back(p)
         go(p, "samech-vov")
         before = p.locator(".row").count()
         p.click("[data-act=gaps]")
@@ -160,6 +162,85 @@ def pages():
         check("a search without results helps", p.locator("#found .empty").count() == 1)
         print("Console/Page errors:", len(log["errors"]))
         check("no errors", not log["errors"], log["errors"][:3])
+
+
+def chapters(p):
+    """What the pages say to a newcomer"""
+    long = {s: read(f"data/books/{s}.js")["a"] for s in p.evaluate("OTZAR_BOOT.shelves.map(s => s[0])")}
+    check("every collection is explained in two sentences", all(60 < len(t) < 260 and len(re.findall(r"[.?](?: |$)", t)) == 2 for t in long.values()), {s: t for s, t in long.items() if len(re.findall(r"[.?](?: |$)", t)) != 2})
+    go(p, "")
+    check("home says who Reb Yoel was", "ראש החוזרים" in p.inner_text(".hero"))
+    p.click(".hero [data-act=lang][data-value=he]")
+    p.wait_for_timeout(200)
+    check("home asks for the language, and the choice keeps its place", p.evaluate("document.activeElement.dataset.value") == "he" and p.get_attribute(".hero [data-value=he]", "aria-pressed") == "true")
+    go(p, "")
+    check("and does not ask again", p.locator(".hero [data-act=lang]").count() == 0)
+    chapter = p.evaluate("OtzarApp.book('tanya').then(b => 'tanya/' + b.u.find(u => u[1] === 'פרק י״ב')[0])")
+    go(p, chapter)
+    name = ".takes > .fold"
+    check("a chapter offers one big button and at most three recordings", p.locator(".play-big").count() == 1 and 2 <= p.locator(name).count() <= 3 and not p.evaluate("document.querySelector('.more-takes').open"))
+    check("each with its reason", p.locator(name + " .why").count() == p.locator(name).count(), p.inner_text(".takes"))
+    check("the language is chosen on the page itself, and the first recording follows it", "עברית" in p.locator(name).first.inner_text())
+    p.click(".takes [data-act=lang][data-value='']")
+    p.wait_for_timeout(200)
+    check("the chosen language keeps the focus", p.evaluate("document.activeElement.dataset.act + document.activeElement.dataset.value") == "lang")
+    p.click(".play-big")
+    check("the big button plays the first of the three", playing(p) and p.evaluate("OtzarPlayer.current().set == document.querySelector('.takes > .fold [data-play-set]').dataset.playSet"))
+    p.evaluate("OtzarPlayer.stop()")
+    labels = []
+    for path in ["", chapter, "tanya", "tanya/series", "nigunim", "parsha", "more", "search?q=tanya"]:
+        go(p, path, 250)
+        labels += p.evaluate("[...document.querySelectorAll('.play-big, .disc[aria-label], [data-act=toggle]')].map(e => e.getAttribute('aria-label') || e.innerText).filter(t => /^ניגון/.test(t.trim()))")
+    check("ניגון is only a melody", not labels, labels[:3])
+    check("lengths are written properly", p.evaluate("[OtzarViews.length(7260), OtzarViews.length(5400)].join('|')") == "שעתיים ודקה|שעה ו־30 דק׳")
+    go(p, "parsha")
+    check("the parsha shelf opens with this week", "פרשת" in p.inner_text("main [aria-labelledby=hWeek]"))
+    p.evaluate("OtzarApp.book('parsha').then(b => OtzarApp.go('parsha/' + b.u.find(u => u[1] === 'וירא')[0]))")
+    p.wait_for_timeout(300)
+    more = p.locator(".elsewhere .row a")
+    names = more.all_inner_texts()
+    check("a parsha page leads to its sichos and chazaros", {p.evaluate("e => e.dataset.go.split('/')[0]", h) for h in more.element_handles()} == {"likutei-sichos", "chazaros"} and all("וירא" in n for n in names), names)
+    more.last.click()
+    p.wait_for_timeout(400)
+    check("and the link opens", "וירא" in p.inner_text("h1") and "/chazaros/" in p.url, p.url)
+    check("a special day says what it is", "ההסתלקות של אדמו״ר הזקן" in p.evaluate("OtzarApp.weekHtml(new Date(2026, 11, 29))"))
+    days = [d for _, _, units in read("data/boot.js")["days"] for d in units if not d[2]]
+    check("so does every day offered on the home page", not days, days)
+    go(p, "melukat?open=1")
+    text = p.inner_text("details.vol[open]")
+    check("Melukat: the year a maamar was said is called so, and the printing date is on its own page", "נאמר ב" in text and "קונטרס" not in text, text[:90])
+    for act, value in [("lang", "yi"), ("theme", "dark"), ("theme", ""), ("lang", "")]:
+        go(p, "more", 200)
+        p.locator(f"[data-act={act}][data-value='{value}']").focus()
+        p.keyboard.press("Enter")
+        p.wait_for_timeout(150)
+        check(f"setting {act} '{value}' keeps the focus", p.evaluate("document.activeElement.dataset.act + '=' + document.activeElement.dataset.value") == f"{act}={value}")
+
+
+def come_back(p):
+    """The link above a page returns to the visitor's place"""
+    go(p, "melukat?open=2")
+    row = p.locator("details.vol[open] .row-main").nth(20)
+    row.scroll_into_view_if_needed()
+    y = p.evaluate("scrollY")
+    row.click()
+    p.wait_for_timeout(300)
+    unit = p.url.split("/")[-1]
+    p.click(".back")
+    p.wait_for_timeout(400)
+    check("back to the book: same volume, same place", p.url.endswith("/melukat?open=2") and y > 300 and abs(p.evaluate("scrollY") - y) < 5, (p.url, y, p.evaluate("scrollY")))
+    go(p, "melukat/" + unit)
+    p.click(".back")
+    p.wait_for_timeout(400)
+    seen = p.evaluate("u => { const r = document.querySelector(`[data-go$='/${u}']`)?.getBoundingClientRect(); return !!r && r.top > 0 && r.bottom < innerHeight; }", unit)
+    check("from a shared link: the maamar's row is in view", seen and "open=2" in p.url, p.url)
+    go(p, "search?q=" + urllib.request.quote("באתי לגני"), 500)
+    p.locator("#found a.row-main").last.click()
+    p.wait_for_timeout(400)
+    check("from the search the link says so", "תוצאות החיפוש" in p.inner_text(".back"), p.inner_text(".back"))
+    p.click(".back")
+    p.wait_for_timeout(500)
+    check("and returns to the results", "/search?q=" in p.url and p.locator("#found .row").count() > 3, p.url)
 
 
 def links():
@@ -202,7 +283,7 @@ def player():
         go(p, "derech-mitzvosecha")
         unit, at_set, at = p.evaluate("(() => { const b = OtzarApp.data('books/derech-mitzvosecha'); for (const u of b.u) for (const s of u[4]) { const at = b.s[s][2].findIndex(l => b.l[l][1].length > 1); if (at >= 0) return [u[0], s, at]; } })()")
         go(p, f"derech-mitzvosecha/{unit}")
-        p.evaluate("s => { const d = document.querySelector(`li [data-play-set='${s}']`).closest('details'); if (d) d.open = true; }", at_set)
+        p.evaluate("s => { for (let d = document.querySelector(`li [data-play-set='${s}']`).closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }", at_set)
         p.locator(f"li [data-play-set='{at_set}'][data-at='{at}']").first.click()
         check("one tap plays", playing(p) and p.evaluate(STATE)["parts"] == 2, p.evaluate(STATE))
         p.evaluate("OtzarPlayer.seek(OtzarPlayer.current().parts[0][1] - 1.5)")
@@ -296,25 +377,58 @@ AUDIT = r"""() => {
   if (document.querySelectorAll('main h1').length !== 1) out.push('not exactly one h1'); return [...new Set(out)].slice(0); }"""
 
 
+ROWS = """() => { const mid = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, out = [];
+  for (const row of document.querySelectorAll('main .row, main .fold, main .wide, main .resume')) { if (!row.checkVisibility()) continue;
+    const text = row.querySelector('.row-text'), disc = row.querySelector('.disc'), dots = row.querySelector('.dots');
+    if (text && disc && mid(disc)[0] > mid(text)[0]) out.push('play sign before the text: ' + text.innerText.slice(0, 25));
+    if (row.matches('.row') && disc && dots && Math.abs(mid(disc)[1] - mid(dots)[1]) > 2) out.push('dots off centre: ' + text.innerText.slice(0, 25)); }
+  for (const e of document.querySelectorAll('.cover b, .cover i, .cover em')) if (e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 13) out.push('tiny text on a cover: ' + e.textContent);
+  return out.slice(0, 3); }"""
+
+
+def details(p):
+    """Small things the examiners found"""
+    go(p, "farbrengens")
+    gap = p.evaluate("document.querySelector('.contents').getBoundingClientRect().top - document.querySelector('.shelf-head').getBoundingClientRect().bottom")
+    check("the list of months stands apart from the header, under a heading", gap >= 20 and "לפי חודש" in p.inner_text(".contents h2 >> nth=0"), gap)
+    go(p, "more")
+    tab = p.locator("#tabs a.on")
+    check("the page עוד is a marked tab with a visible name", tab.inner_text().strip() == "עוד" and tab.locator("span").bounding_box()["height"] > 10)
+    check("groups of choices have names", p.evaluate("[...document.querySelectorAll('main [role=group]')].every(g => g.getAttribute('aria-label'))"))
+    go(p, "nigunim")
+    p.locator(".dots").first.click()
+    p.wait_for_timeout(200)
+    check("the options sheet has a name", p.evaluate("!!document.getElementById(sheet.getAttribute('aria-labelledby'))?.innerText"))
+    p.go_back()
+    p.wait_for_timeout(200)
+    p.locator(".lessons .row-main").first.click()
+    playing(p)
+    p.keyboard.press("Tab")
+    p.locator(".mini-open").focus()
+    check("the focus ring of the player bar is drawn inside it", p.evaluate("(() => { const c = getComputedStyle(document.querySelector('.mini-open')); return c.outlineStyle === 'solid' && parseFloat(c.outlineOffset) < 0; })()"))
+
+
 def look():
     """Contrast, text size, touch size, names for screen readers and sideways scrolling, on four screens"""
     with site("phone") as (p, _):
         go(p, "more")
         p.evaluate("""page.insertAdjacentHTML('beforeend', '<h1>x</h1><p style="color:#bbb">x</p><button style="width:20px;height:20px"></button><i style="font-size:10px">x</i><div style="width:900px">x</div>')""")
         found = " ".join(p.evaluate(AUDIT))
+        details(p)
         check("the audit itself finds planted faults", all(x in found for x in ["contrast", "small text", "small target", "no name", "sideways", "h1"]), found)
     for device, scheme in [("phone", "light"), ("small", "dark"), ("tablet", "light"), ("desktop", "dark")]:
         with site(device, scheme) as (p, _):
             bad = []
             for path in ["", "library", "tanya", "melukat?open=3", "samech-vov?all=1", "topics", "farbrengens?open=0", "nigunim", "search?q=tanya", "more", "feedback", "send", "about"]:
                 go(p, path, 250)
-                bad += [f"/{path}: {x}" for x in p.evaluate(AUDIT)]
+                bad += [f"/{path}: {x}" for x in p.evaluate(AUDIT) + p.evaluate(ROWS)]
             go(p, "tanya")
             p.locator(".chapter").first.click()
             p.wait_for_timeout(250)
             p.click(".play-big")
             playing(p)
-            bad += [f"chapter: {x}" for x in p.evaluate(AUDIT)]
+            p.evaluate("for (const d of document.querySelectorAll('.takes details')) d.open = true")
+            bad += [f"chapter: {x}" for x in p.evaluate(AUDIT) + p.evaluate(ROWS)]
             p.click(".mini-open")
             p.wait_for_timeout(200)
             bad += [f"player: {x}" for x in p.evaluate(AUDIT)]
