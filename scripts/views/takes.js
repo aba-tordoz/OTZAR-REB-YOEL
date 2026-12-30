@@ -1,8 +1,8 @@
 /* Names for the recordings of one folder, composed only from facts and only as much as a visitor needs
    to choose between them: place, year, language, kind, number of lessons, length.
-   Also: complete series of a book, lessons that were cut into parts, and rows of the topic shelves. */
+   Also: series of a book, lessons that were cut into parts, and rows of the topic shelves. */
 "use strict";
-const { length } = require("../../js/views.js");
+const { length, NOUNS } = require("../../js/views.js");
 
 const IN = { yi: "באידיש", he: "בעברית", en: "באנגלית" };
 const ORDINAL = ["", "", "נוספת", "שלישית", "רביעית", "חמישית", "שישית", "שביעית", "שמינית", "תשיעית", "עשירית"];
@@ -13,7 +13,8 @@ const by = (list, key) => { const m = new Map(); for (const x of list) { const k
 const text = (...parts) => parts.filter(Boolean).join(", ");
 const longest = list => [...list].sort((a, b) => b.d - a.d);
 /* Every recording is clearly longer than the next one */
-const steps = list => list.every((t, i) => t.d > 0 && (!i || list[i - 1].d >= t.d * 1.15));
+const partial = t => t.lessons?.some(l => l.parts.some(p => !p.it.d)) || t.list?.some(partial);      // some of its lengths are not known
+const steps = list => list.every((t, i) => t.d > 0 && !partial(t) && (!i || list[i - 1].d >= t.d * 1.15));
 
 /* "שיעור, הקלטה נוספת", "הקלטה חלקית נוספת", "הקלטה שלישית" */
 function again(name, n) {
@@ -35,7 +36,7 @@ function bySize(group, label, free, adjective) {
     list[1].name = again(label, 2);
     return;
   }
-  const long = t => (t.d ? length(t.d).replace("ו־דקה", "ודקה") : "");
+  const long = t => (t.d ? length(t.d, partial(t)).replace("ו־דקה", "ודקה") : "");
   const alike = new Set(group.map(long)).size === 1;
   for (const t of group) {
     const base = alike ? label : text(label, long(t));
@@ -146,37 +147,43 @@ function nameRows(sets, title) {
   for (const [name, group] of by(rows, r => r.name)) {
     if (group.length < 2) continue;
     if (new Set(group.map(r => r.s)).size === 1) { group.forEach((r, i) => { r.l.topic = `${name}, שיעור ${i + 1}`; }); continue; }
-    const base = name.replace(/, שיעור \d+$/, "");
     for (const r of group) r.name = name;
     for (const fact of facts) for (const [now, equal] of by(group, r => r.name)) {
       if (equal.length > 1 && new Set(equal.map(fact)).size > 1) for (const r of equal) r.name = text(now, fact(r));
     }
     const free = (r, n) => rows.every(x => x === r || x.name !== n);
     for (const [now, equal] of by(group, r => r.name)) {
-      if (equal.length > 1) { for (const r of equal) r.name = ""; bySize(equal, now, free, (r, word) => `${base} — שיעור ${word}`); }
+      if (equal.length < 2) continue;                       // the length stands beside the name, so it is not in the name
+      for (const r of equal) r.name = "";
+      for (const r of longest(equal)) { let name = now; for (let n = 2; !free(r, name); n++) name = text(now, "הקלטה " + (ORDINAL[n] || n)); r.name = name; }
     }
     for (const r of group) r.l.topic = r.name;
   }
 }
 
-/* ---- complete series of a book ---- */
+/* ---- series of a book ---- */
 
 const NUMBERED = /^(פרק|סימן|סעיף) (\S{1,6})$/;
-function span(course, units, vols) {
+const PLURAL = { פרק: "פרקים", סימן: "סימנים", סעיף: "סעיפים" };
+/* What a series covers, from every folder where one of its lessons is listed. When folders in between are missing, it says
+   how many there are. sure: the folders whose own list holds it, and not only "several chapters together". */
+function span(course, units, vols, noun) {
   const all = units.filter(u => NUMBERED.test(u.title));
   if (all.length > units.length * 0.6) {
     const at = course.units.map(u => all.indexOf(u)).filter(i => i >= 0).sort((a, b) => a - b);
     if (!at.length) return { text: "", whole: false };
-    const from = at[0], to = at[at.length - 1], dense = at.length / (to - from + 1);
-    if (from < 2 && to > all.length - 3 && dense >= 0.85) return { text: "כל הספר", whole: true };
-    const range = from === to ? all[from].title : `${all[from].title} עד ${NUMBERED.exec(all[to].title)[2]}`;
-    return { text: dense < 0.7 ? `מתוך ${range}` : range, whole: false };
+    const from = at[0], to = at[at.length - 1], [, word, first] = NUMBERED.exec(all[from].title), last = NUMBERED.exec(all[to].title)[2];
+    const sure = all.filter(u => course.sure.includes(u)).length, gaps = at.length < to - from + 1;
+    if (from < 2 && to > all.length - 3 && sure >= 0.85 * (to - from + 1)) return { text: sure === all.length ? "כל הספר" : "כמעט כל הספר", whole: true };
+    if (from === to) return { text: all[from].title, whole: false };
+    return { text: gaps ? `${sure === at.length ? `${sure} ${PLURAL[word]}` : `${PLURAL[word]} שונים`}, מ${word} ${first} עד ${last}` : `${word} ${first} עד ${last}`, whole: false };
   }
-  const at = course.units.map(u => units.indexOf(u)).sort((a, b) => a - b);
+  const at = course.units.map(u => units.indexOf(u)).filter(i => i >= 0).sort((a, b) => a - b);
   const names = [...new Set(at.map(i => vols.get(units[i])).filter(Boolean))];
+  if (names.length === 1) return { text: at.length < units.filter(u => vols.get(u) === names[0]).length ? `${at.length} ${noun} מ${names[0]}` : names[0], whole: false };
   const known = names.length ? names : at.map(i => units[i].title).filter(t => !/לא זוה|לא ידוע/.test(t));
-  const range = known.length > 1 ? `${known[0]} עד ${known[known.length - 1].replace(/^מלוקט /, "")}` : known[0] || "";
-  return { text: names.length > 1 && at.length < 0.7 * (at[at.length - 1] - at[0] + 1) ? `מתוך ${range}` : range, whole: false, titles: !names.length };
+  const range = known.length > 1 ? `${known[0]} עד ${known[known.length - 1].replace(/^(?:מלוקט|ספר המאמרים) /, "")}` : known[0] || "";
+  return { text: at.length < at[at.length - 1] - at[0] + 1 ? `${at.length} ${noun}, ${range}` : range, whole: false, titles: !names.length };
 }
 
 function courseName(c, adjective = "", range = "") {
@@ -236,14 +243,15 @@ function nameShelf(shelf, vols, factsOf, nice) {
   if (shelf.voices !== "parts") {
     const volumeOf = new Map(vols.length > 1 ? vols.flatMap(v => v.units.map(u => [u, v.name])) : []);
     const full = units.filter(u => u.sets.length);
-    const courses = [...by([...takes.values()], t => t.key)].map(([key, list]) => ({ key, list, units: [...new Set(list.map(t => t.units[0]))] }))
-      .filter(c => c.units.length >= 3 && c.list.reduce((n, t) => n + t.n, 0) >= 8);
+    const courses = [...by([...takes.values()], t => t.key)].map(([key, list]) => ({ key, list, units: full.filter(u => list.some(t => t.units.includes(u))), sure: full.filter(u => list.some(t => u.sets.some(s => t.sets.includes(s)))) }))
+      .filter(c => new Set(c.list.map(t => t.units[0])).size >= 3 && c.list.reduce((n, t) => n + t.n, 0) >= 8)
+      .filter(c => c.units.length >= 0.1 * (full.indexOf(c.units[c.units.length - 1]) - full.indexOf(c.units[0]) + 1));      // a few pieces from all over the book are no series
     for (const c of courses) {
       const items = c.list.flatMap(t => t.items);
       Object.assign(c, factsOf(items));
       if (items.filter(i => nice(i.sy) === c.year).length < 0.8 * items.length) c.year = "";      // it went on for years
       c.d = [...new Map(c.list.flatMap(t => t.lessons).map(l => [l.parts[0].it.id, l.d])).values()].reduce((a, b) => a + b, 0);
-      c.span = span(c, full, volumeOf);
+      c.span = span(c, full, volumeOf, (NOUNS[shelf.slug] || [])[1] || "נושאים");
     }
     nameCourses(courses);
     const chapters = full.filter(u => NUMBERED.test(u.title)).length > full.length * 0.6;
@@ -256,7 +264,11 @@ function nameShelf(shelf, vols, factsOf, nice) {
   for (const u of units) {
     const todo = inUnit.get(u).filter(t => !t.name);
     if (!todo.length) continue;
-    const event = shelf.voices === "parts" && !/לא ידוע|לא זוה/.test(`${u.title} ${u.note}`) && !["place", "showYear"].some(k => differs(todo, k));
+    if (shelf.voices === "parts" && todo.length > 1 && /לא ידוע|לא זוה/.test(`${u.title} ${u.note}`)) {       // nobody knows whether they are of one evening
+      longest(todo).forEach((t, i) => { t.name = t.clips ? "קטעים קצרים" : `הקלטה ${i + 1}`; });
+      continue;
+    }
+    const event = shelf.voices === "parts" && !["place", "showYear"].some(k => differs(todo, k));
     if (event || (shelf.voices === "parts" && todo.length === 1)) nameEvening(todo, free, shelf.slug === "chazaros" ? "הקלטת החזרה" : "הקלטת ההתוועדות");
     else nameLessons(todo, free, shelf.voices === "parts");
   }

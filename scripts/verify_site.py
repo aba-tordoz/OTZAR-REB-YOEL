@@ -114,10 +114,27 @@ def data():
         series = [c[1] for c in b["c"]]
         alike += [(s, "series", x) for x in set(series) if series.count(x) > 1]
         everything = [v[0] for v in b["v"]] + [t for u in b["u"] for t in u[1:3]] + [t for x in b["s"] for t in (x[0], x[3], x[5])] + [l[0] for l in b["l"]] + series
-        words += [(s, t) for t in everything if t and re.search(r"""["“”]|[א-ת]'| - |צד [אב]|קלטת \d|^קלטות|(^| )לקות( |$)|לגירסא|לעיונא|אדמוה|לשויו|פינחס|תשד״מ|הקלטה \d+$|\(מספר""", t)]
+        words += [(s, t) for t in everything if t and re.search(r"""["“”]|[א-ת]'| - |צד [אב]|קלטת \d|^קלטות|(^| )לקות( |$)|לגירסא|לעיונא|אדמוה|לשויו|פינחס|תשד״מ|\(מספר""", t)]
     check("every recording has a name", not blank, blank[:5])
     check("no two recordings of one folder have the same name", not alike, alike[:5])
     check("names are in full words and one spelling", not words, words[:8])
+    numbered = [(s, u[1]) for s, b in books.items() for u in b["u"] for i in u[4] if re.search(r"הקלטה \d+$", b["s"][i][0]) and not re.search("לא ידוע|לא זוה", u[1] + u[2])]
+    check("recordings have only a number where nothing is known about them", not numbered, numbered[:5])
+    dull = [(s, l[0]) for s, b in books.items() for l in b["l"] if re.search("^שיעור$|שיעור (ארוך|קצר|בינוני)$|בלתי מוגה$", l[0])]
+    check("no lesson is called just 'lesson', or by its length", not dull, dull[:5])
+    chapter = lambda t: (re.match(r"^(?:פרק|סימן|סעיף) ([א-ת״]{1,5})$", t) or [0, ""])[1]
+    worth = lambda c: sum(dict(zip("אבגדהוזחטיכלמנסעפצקרשת", [*range(1, 10), *range(10, 100, 10), 100, 200, 300, 400]))[x] for x in c.replace("״", ""))
+    outside = []
+    for s, b in books.items():
+        for c in b["c"]:
+            told = re.search(r"(?:פרק|סימן|סעיף) ([א-ת״]{1,5}) עד ([א-ת״]{1,5})(?:,|$)", c[1] + ", " + c[5])
+            for u in b["u"]:
+                if told and chapter(u[1]) and set(u[4] + u[5]) & set(c[3]) and not worth(told[1]) <= worth(chapter(u[1])) <= worth(told[2]):
+                    outside.append((s, u[1], c[1]))
+    check("the name of a series covers every chapter where it is listed", not outside, outside[:5])
+    check("series do not promise more than they have", not [c[1] for b in books.values() for c in b["c"] if "מתוך" in c[1] + c[5]] and not books["likutei-sichos"]["c"])
+    short = [r for r in boot["start"] if r[6] == "he" and 5 <= r[5] <= 40]
+    check("the first lessons include short ones in Hebrew", len(short) >= 3, [(r[3], r[5]) for r in boot["start"]])
     lectures = [(books["bemishnas"]["l"][l][0], len(books["bemishnas"]["l"][l][1])) for x in books["bemishnas"]["s"] for l in x[2]]
     check("במשנת רבינו: seven lectures in order, each with all its parts", [t for t, _ in lectures] == [f"הרצאה {c}׳" for c in "אבגדהוז"] and [n for _, n in lectures] == [13, 16, 16, 16, 9, 17, 28], lectures)
     shabbos = [books["chazaros"]["u"][i][1] for v, l in books["chazaros"]["v"] if v == "תשמ״ו" for i in l]
@@ -198,6 +215,9 @@ def chapters(p):
     check("home says who Reb Yoel was", "ראש החוזרים" in p.inner_text(".hero"))
     p.click(".hero [data-act=lang][data-value=he]")
     p.wait_for_timeout(200)
+    rows = p.locator("[aria-labelledby=hStart] .row small").all_inner_texts()
+    check("who chose Hebrew is offered short Hebrew lessons first", len(rows) == 6 and all("עברית" in r and "שעה" not in r for r in rows[:4]), rows)
+    check("the weekly card says its language", "אידיש" in p.inner_text("#homeWeek"), p.inner_text("#homeWeek"))
     check("home asks for the language, and the choice keeps its place", p.evaluate("document.activeElement.dataset.value") == "he" and p.get_attribute(".hero [data-value=he]", "aria-pressed") == "true")
     go(p, "")
     check("and does not ask again", p.locator(".hero [data-act=lang]").count() == 0)
@@ -219,6 +239,7 @@ def chapters(p):
         labels += p.evaluate("[...document.querySelectorAll('.play-big, .disc[aria-label], [data-act=toggle]')].map(e => e.getAttribute('aria-label') || e.innerText).filter(t => /^ניגון/.test(t.trim()))")
     check("ניגון is only a melody", not labels, labels[:3])
     check("lengths are written properly", p.evaluate("[OtzarViews.length(7260), OtzarViews.length(5400)].join('|')") == "שעתיים ודקה|שעה ו־30 דק׳")
+    plain_words(p)
     go(p, "parsha")
     check("the parsha shelf opens with this week", "פרשת" in p.inner_text("main [aria-labelledby=hWeek]"))
     p.evaluate("OtzarApp.book('parsha').then(b => OtzarApp.go('parsha/' + b.u.find(u => u[1] === 'וירא')[0]))")
@@ -234,13 +255,44 @@ def chapters(p):
     check("so does every day offered on the home page", not days, days)
     go(p, "melukat?open=1")
     text = p.inner_text("details.vol[open]")
-    check("Melukat: the year a maamar was said is called so, and the printing date is on its own page", "נאמר ב" in text and "קונטרס" not in text, text[:90])
+    check("Melukat: the year stands once in a row, and the printing date is on the maamar's own page", "תש" in text and "נאמר" not in text and "קונטרס" not in text, text[:90])
+    check("Melukat: the shelf explains the year and leads to the Rebbe's first maamar", "השנה שבה נאמר" in p.inner_text(".shelf-head"))
+    p.click(".shelf-head .hint a")
+    p.wait_for_timeout(300)
+    check("and the link opens it", "באתי לגני (תשי״א)" in p.inner_text("h1"), p.url)
     for act, value in [("lang", "yi"), ("theme", "dark"), ("theme", ""), ("lang", "")]:
         go(p, "more", 200)
         p.locator(f"[data-act={act}][data-value='{value}']").focus()
         p.keyboard.press("Enter")
         p.wait_for_timeout(150)
         check(f"setting {act} '{value}' keeps the focus", p.evaluate("document.activeElement.dataset.act + '=' + document.activeElement.dataset.value") == f"{act}={value}")
+
+
+def plain_words(p):
+    """Pages that say what is known, once, and no more (the visitor has chosen Hebrew)"""
+    def unit(slug, title):
+        path = p.evaluate("([s, t]) => OtzarApp.book(s).then(b => s + '/' + b.u.find(u => u[1] === t)[0])", [slug, title])
+        go(p, path, 250)
+        return p.inner_text("main")
+    p.evaluate("OtzarApp.acts.lang({ value: 'he' })")
+    for slug, words in [("parsha", "לא ידוע לנו על שיעורים בעברית"), ("moadim", "בעברית יש כאן רק שיעור אחד: יום כיפור"), ("igeres-hateshuvah", "כאן יש רק שיעורים באידיש")]:
+        go(p, slug, 250)
+        check(f"/{slug} says there is little or nothing in Hebrew", words in p.inner_text(".no-lang") and p.locator(".no-lang a").last.get_attribute("href").startswith("/search?q="), p.inner_text("main")[:200])
+    p.evaluate("OtzarApp.acts.lang({ value: '' })")
+    go(p, "farbrengens?open=2", 250)
+    check("rows of farbrengens name the language", p.locator("details[open] .row small", has_text="אידיש").count() > 5 and p.locator("details[open] .row small", has_text="עברית").count() > 0)
+    go(p, "tanya/series", 250)
+    check("series are not called complete, and gaps are told", "שלמות" not in p.inner_text(".tabs2") and "דילוגים" in p.inner_text(".tabs2 + .hint") and re.search(r"\d+ פרקים, מפרק", p.inner_text("main")))
+    text = unit("farbrengens", "כסלו (שנה לא ידועה)")
+    check("recordings of an unknown date are not called one event", "אותו אירוע" not in text and "הקלטה 1" in text and "רביעית" not in text, text[:200])
+    text = unit("moadim", "י״ט כסלו")
+    check("the page of a day leads to its farbrengens", "עוד על י״ט כסלו" in text and p.locator(".elsewhere [data-go^='farbrengens/']").count() > 30, text[-200:])
+    text = unit("moadim", "חנוכה")
+    check("the year is not written twice in a row", p.evaluate("[...document.querySelectorAll('main > .rows .row-text')].every(e => { const y = e.innerText.match(/ת[א-ת]*״[א-ת]/g) || []; return new Set(y).size === y.length; })"), text[:300])
+    text = unit("maamarim", "זה היום עשה ה׳ (תשל״ח)")
+    check("a page with one lesson shows its row alone", p.locator(".take .row").count() == 1 and "שיעור אחד" not in text and text.count("שעה ו־11") == 1, text)
+    text = unit("likutei-sichos", "ויגש — שיחה ב")
+    check("an unknown length is not hidden in the total", "יותר מ־24 דק׳" in text, text)
 
 
 def come_back(p):
@@ -722,6 +774,38 @@ def unfold(p):
     p.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
 
 
+def large_text():
+    """Text at double size: names stay readable and nothing runs out of the screen"""
+    for device, size in [("phone", None), ("tablet", None), ("tablet", {"width": 1180, "height": 820})]:
+        with site(device) as (p, _):
+            if size:
+                p.set_viewport_size(size)
+            p.add_init_script("new MutationObserver(() => { if (document.documentElement) document.documentElement.style.fontSize = '200%'; }).observe(document, { childList: true })")
+            bad = []
+            for path in ["", "library", "melukat?open=3", "farbrengens?open=2", "parsha", "moadim", "nigunim", "tanya"]:
+                go(p, path, 250)
+                bad += [f"/{path}: {x}" for x in p.evaluate(LARGE)]
+            p.locator(".chapter").first.click()
+            p.wait_for_timeout(250)
+            p.click(".play-big")
+            playing(p)
+            bad += [f"chapter: {x}" for x in p.evaluate(LARGE)]
+            p.click(".mini-open")
+            p.wait_for_timeout(200)
+            bad += [f"player: {x}" for x in p.evaluate(LARGE)]
+            check(f"double text size, {p.evaluate('innerWidth')} wide", not bad, bad[:6])
+
+
+LARGE = """() => { const root = parseFloat(getComputedStyle(document.documentElement).fontSize), out = root === 32 ? [] : ['text is not large'], W = innerWidth, top = document.querySelector('dialog[open]') || document.body;
+  if (document.documentElement.scrollWidth > W || top.scrollWidth > top.clientWidth + 1) out.push('sideways ' + document.documentElement.scrollWidth);
+  for (const e of top.querySelectorAll('.tile > span:last-child, .row-text, #tabs span, .brand span, .card > b, h1, h2')) { if (!e.checkVisibility() || e.closest('.sr') || !e.innerText.trim()) continue;
+    const r = e.getBoundingClientRect(), box = e.closest('.tile, #player')?.getBoundingClientRect() || { left: 0 }, name = e.innerText.slice(0, 20);
+    if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.push('cut ' + name);
+    if (e.matches('.row-text') && r.width < 3.4 * root) out.push('narrow ' + name);
+    if (!e.closest('.shelf') && r.left < box.left - 2) out.push('outside ' + name); }
+  return [...new Set(out)]; }"""
+
+
 def details(p):
     """Small things the examiners found"""
     go(p, "farbrengens")
@@ -769,6 +853,7 @@ def look():
             p.wait_for_timeout(200)
             bad += [f"player: {x}" for x in p.evaluate(AUDIT)]
             check(f"{device}, {scheme}", not bad, bad[:6])
+    large_text()
 
 
 class Copy:

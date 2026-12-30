@@ -61,7 +61,7 @@ function view(path, query) {
   const html = unit === "series" ? (course ? V.coursePage(b, a, data, course) : V.shelfPage(b, a, data, { courses: true })) : unit ? V.unitPage(b, a, data, unit) : V.shelfPage(b, a, data);
   if (!html) return { ...V.meta(b, a, data), status: 404, html: V.MOVED + V.shelfPage(b, a, data), canonical: a, slug: a };
   const main = u && (u.sets[0] ?? u.wide[0]);
-  return { ...m, html, canonical: u && data.u.length === 1 ? a : path, slug: a, trail: u && data.u.length > 1 ? [at(path, u.title)] : series ? [at(a + "/series", "סדרות שלמות")] : [],
+  return { ...m, html, canonical: u && data.u.length === 1 ? a : path, slug: a, trail: u && data.u.length > 1 ? [at(path, u.title)] : series ? [at(a + "/series", "סדרות")] : [],
     sounds: u ? data.s[main][2].slice(0, 20).map((_, i) => audio(trackAt(a, data, u, main, i))) : [] };
 }
 

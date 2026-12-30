@@ -1,11 +1,15 @@
 {
-  "note": "First lessons offered on the home page. id = recording id. The title comes from lesson_titles.json, so that it is the same everywhere; write one here only where the page has just a number. Only lessons that are whole in themselves.",
+  "note": "First lessons offered on the home page. id = recording id. The title comes from lesson_titles.json, so that it is the same everywhere; write one here only where the page has just a number. Only lessons that are whole in themselves. Six are shown: first those in the language the visitor chose, then the others in this order. Those at the end are in Hebrew, short ones first.",
   "lessons": [
     { "id": "ha_3205", "note": "עם ישראל" },
     { "id": "ma_41", "note": "פסח" },
     { "id": "ma_40", "note": "לימוד התורה" },
     { "id": "ma_0", "note": "שמחת תורה" },
     { "id": "ha_3279", "note": "אמונה" },
-    { "id": "pod_podcast_tanya_54", "title": "תניא, פרק א", "note": "מתחילת הספר" }
+    { "id": "pod_podcast_tanya_55", "title": "תניא, דף השער", "note": "מתחילת הספר" },
+    { "id": "oz_11719", "note": "יום כיפור" },
+    { "id": "pod_podcast_tanya_51", "title": "תניא, פרק ג", "note": "פרק שלם" },
+    { "id": "vc_4740", "note": "הכנה ליום כיפור" },
+    { "id": "pod_podcast_tanya_54", "title": "תניא, פרק א", "note": "הפרק הראשון" }
   ]
 }

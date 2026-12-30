@@ -20,7 +20,7 @@ const { composeShelf, nice, shortId } = require("./views/compose.js");
 const { buildClusters } = require("./views/sets.js");
 const { load: loadContent } = require("./views/content.js");
 const { homePage, dayNote } = require("./views/home.js");
-const { related } = require("./views/related.js");
+const { related, relatedDays } = require("./views/related.js");
 const { normSearchText } = require("../js/text.js");
 const { addressMap } = require("./views/old.js");
 const WORDS = require("./content/search_words.json");
@@ -175,7 +175,8 @@ function build() {
   });
 
   books.get("parsha").x = related(books);
-  write("books/parsha.js", `OTZAR.book("parsha",${js(books.get("parsha"))})`);
+  books.get("moadim").x = relatedDays(books);
+  for (const slug of ["parsha", "moadim"]) write(`books/${slug}.js`, `OTZAR.book(${js(slug)},${js(books.get(slug))})`);
 
   for (const it of items) {                                // a corrected copy opens where its twin was placed
     if (where.has(it.id)) continue;

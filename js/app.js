@@ -816,10 +816,10 @@
       const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()), week = Math.ceil((today - first) / 6048e5);
       const israel = Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Jerusalem";
       const mark64 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_".indexOf((israel ? w.israel : w.abroad)[week] || ".");
-      if (mark64 >= 0) for (const name of w.names[mark64].split("־")) cards2.push(["parsha", w.units[name], "פרשת " + name, "פרשת השבוע"]);
+      if (mark64 >= 0) for (const name of w.names[mark64].split("־")) cards2.push(["parsha", w.units[name], "פרשת " + name, facts(["פרשת השבוע", V.langs(w.langs[name])])]);
       const { month, day } = hebrewDate(now), names = month === "Adar II" ? "Adar" : month === "Adar I" ? "" : month, date = (BOOT.months.indexOf(names) + 1) * 100 + day;
       const hit = BOOT.days.find(([from, to]) => (from <= to ? date >= from && date <= to : date >= from || date <= to));
-      if (hit && date > 100) for (const [id, title, why] of hit[2]) cards2.push(["moadim", id, title.replace(/ \(.*\)$/, ""), why || "בימים אלה"]);
+      if (hit && date > 100) for (const [id, title, why, spoken] of hit[2]) cards2.push(["moadim", id, title.replace(/ \(.*\)$/, ""), facts([why || "בימים אלה", V.langs(spoken)])]);
       if (only) cards2.splice(0, cards2.length, ...cards2.filter(c => c[0] === only));
     } catch { return ""; }                                  // a browser without the Hebrew calendar shows no "this week"
     if (!cards2.length) return "";
@@ -926,7 +926,7 @@
     "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": () => shareTrack(P.current(), Math.floor(P.time()) > 30 && P.current().parts.length === 1 ? Math.floor(P.time()) : 0),
     "share-unit": d => share(V.meta(BOOT, d.slug, loaded.get("books/" + d.slug), d.unit).title, `${d.slug}/${d.unit}`),
     gaps: () => { const on = route.query.get("all") !== "1", y = scrollY; history.replaceState(history.state, "", addressOf(route.slug + (on ? "?all=1" : ""))); route.query = new URLSearchParams(on ? "all=1" : ""); render({ y, focus: "[data-act=gaps]" }); },
-    lang: d => { language = d.value; P.save(KEYS.lang, language); render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים` : "כל השפות יחד"); },
+    lang: d => { language = d.value; P.save(KEYS.lang, language); render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים, היכן שיש` : "כל השפות יחד"); },
     theme: d => { theme(d.value); render({ y: scrollY, focus: `[data-act=theme][data-value="${d.value}"]` }); },
   };
   document.addEventListener("click", e => {

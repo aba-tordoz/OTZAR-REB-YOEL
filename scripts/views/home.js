@@ -14,10 +14,12 @@ function homePage(books, content) {
   const weeks = read("parsha_weeks.json");
   const parsha = books.get("parsha");
   const byName = new Map(parsha.u.map(u => [u[1], u[0]]));
-  const units = {};
+  const units = {}, langs = {};
+  const spoken = (book, u) => ["yi", "he"].filter(l => u[4].some(s => book.s[s][1].split(",").includes(l))).join(",");
   for (const name of new Set(weeks.names.flatMap(n => n.split("־")))) {
     if (!byName.has(nice(name))) throw new Error(`parsha_weeks.json: no folder named ${name} in the shelf "parsha"`);
     units[name] = byName.get(nice(name));
+    langs[name] = spoken(parsha, parsha.u.find(u => u[0] === units[name]));
   }
 
   const holidays = read("holidays.json");
@@ -26,7 +28,7 @@ function homePage(books, content) {
     const [vol, label] = key.split("|").map(nice);
     const u = moadim.u.find(x => x[1] === label && moadim.v[x[8]][0] === vol);
     if (!u) throw new Error(`holidays.json: no folder ${key} in the shelf "moadim"`);
-    return [u[0], u[1], u[2]];
+    return [u[0], u[1], u[2], spoken(moadim, u)];
   };
   const date = text => { const [month, day] = text.split(" "); return (holidays.months.indexOf(month) + 1) * 100 + Number(day); };
   const days = holidays.days.map(d => [date(d.from), date(d.to), d.units.map(folder)]);
@@ -42,7 +44,7 @@ function homePage(books, content) {
     throw new Error(`start_here.json: recording ${id} is not on the site`);
   });
 
-  return { weeks: { first: weeks.first, names: weeks.names, abroad: weeks.abroad, israel: weeks.israel, units }, months: holidays.months, days, start };
+  return { weeks: { first: weeks.first, names: weeks.names, abroad: weeks.abroad, israel: weeks.israel, units, langs }, months: holidays.months, days, start };
 }
 
 module.exports = { homePage, dayNote };
