@@ -146,8 +146,9 @@
   /* ---- moving between pages ---- */
   function go(to, replace) {
     leaveLayers(() => {
+      const { path, query } = readAddress(), from = replace ? history.state?.from : path + (`${query}` && `?${query}`);
       if (!replace) history.replaceState({ ...history.state, y: scrollY }, "");
-      history[replace ? "replaceState" : "pushState"]({ n: (history.state?.n || 0) + (replace ? 0 : 1) }, "", addressOf(to));
+      history[replace ? "replaceState" : "pushState"]({ n: (history.state?.n || 0) + (replace ? 0 : 1), from }, "", addressOf(to));
       open();
     });
   }
@@ -184,7 +185,7 @@
     const still = () => mine === turn;
     try {
       if (r.name === "") {
-        show(V.home(BOOT, { lang: language, week: weekHtml(), resume: "" }), "", { tab: "home", canonical: "" });
+        show(V.home(BOOT, { lang: language, week: weekHtml(), resume: "", askLang: P.read(KEYS.lang, null) === null || !!restore?.asked }), "", { tab: "home", canonical: "" });
         resumeCard();
       } else if (r.name === "library") show(V.library(BOOT), "ספרייה", { tab: "library" });
       else if (r.name === "my") { const html = await myPage(); if (!still()) return; show(html, "שלי", { tab: "my" }); }
@@ -217,7 +218,12 @@
     if (!still()) return;
     if (!first || restore) {
       scrollTo(0, restore?.y || 0);
-      if (r.name !== "search") page.querySelector("h1")?.focus({ preventScroll: true });
+      if (r.name !== "search") (page.querySelector(restore?.focus || "h1") || page.querySelector("h1"))?.focus({ preventScroll: true });
+    }
+    const at = r.name === "shelf" && !r.unit && r.query.get("at"), row = at && !restore && page.querySelector(`[data-go="${r.slug}/${CSS.escape(at)}"]`);
+    if (row) {                                             // back from a maamar: show its place in the list
+      row.scrollIntoView({ block: "center" });
+      row.focus({ preventScroll: true });
     }
     first = false;
     delete page.dataset.server;
@@ -226,9 +232,10 @@
   function drawShelf(b, options) {
     const { slug, unit, series } = route, m = V.meta(BOOT, slug, b, unit);
     let html;
-    if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: language, ...options });
+    const now = P.current();
+    if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: language, back: backOf(b), ...options, open: options.open ?? (now?.slug === slug && now.unit === unit ? now.set : undefined) });
     else if (series && series !== true) html = V.coursePage(BOOT, slug, b, series);
-    else html = V.shelfPage(BOOT, slug, b, { ...options, lang: language, courses: series === true });
+    else html = V.shelfPage(BOOT, slug, b, { ...options, lang: language, courses: series === true, week: weekHtml(new Date(), slug) });
     if (!html) {                                           // the folder was renamed since the link was made
       history.replaceState(history.state, "", addressOf(slug));
       route = { name: "shelf", slug, unit: "", query: new URLSearchParams() };
@@ -236,6 +243,13 @@
       toast("הקישור ישן. זה הספר שבו השיעור נמצא.");
     }
     show(html, m.title);
+  }
+  /* The link above a chapter goes back to where the visitor came from: the search results, or the same place in the list */
+  function backOf(b) {
+    const { slug, unit } = route, name = V.shelfOf(BOOT, slug).name, from = history.state?.from || "", [path] = from.split("?");
+    if (path === "search" || path === slug) return [from, path === slug ? name : "תוצאות החיפוש", true];
+    const u = V.unitOf(b, unit);
+    return [u ? `${slug}?open=${u.vol}&at=${unit}` : slug, name];
   }
 
   /* ================= layers: the full player and the sheets. The phone's Back button closes them. ================= */
@@ -279,7 +293,7 @@
     el.addEventListener("click", e => { if (e.target === el) closeLayer(); });
   }
   function sheet(title, html) {
-    $("sheet").innerHTML = `<div class="sheet-in"><header><h2 tabindex="-1">${esc(title)}</h2><button type="button" class="round" data-act="close" aria-label="סגירה">${icon("close")}</button></header>${html}</div>`;
+    $("sheet").innerHTML = `<div class="sheet-in"><header><h2 id="sheetTitle" tabindex="-1">${esc(title)}</h2><button type="button" class="round" data-act="close" aria-label="סגירה">${icon("close")}</button></header>${html}</div>`;
     layer($("sheet"));
     $("sheet").querySelector("h2").focus({ preventScroll: true });
   }
@@ -367,7 +381,7 @@
       b.classList.toggle("on", !!on);
       const use = b.querySelector("use"), label = b.querySelector(".play-big span");
       if (use) use.setAttribute("href", on ? "#i-pause" : "#i-play");
-      if (b.classList.contains("play-big")) b.querySelector("span").textContent = on ? "השהיה" : d.playCourse ? "ניגון הסדרה" : d.playShelf ? "ניגון ברצף" : "ניגון";
+      if (b.classList.contains("play-big")) b.querySelector("span").textContent = on ? "השהיה" : d.playCourse ? "השמעת הסדרה" : d.playShelf ? "השמעה ברצף" : "השמעה";
       else if (label) label.textContent = "";
     }
   }
@@ -389,7 +403,7 @@
     document.body.classList.toggle("has-player", !!t);
     if (!t) { if (full.open) closeLayer(); return; }
     const playing = s.status === "playing", busy = s.status === "loading", shelf = V.shelfOf(BOOT, t.slug);
-    const label = playing || busy ? "השהיה" : "ניגון";
+    const label = playing || busy ? "השהיה" : "השמעה";
     for (const b of document.querySelectorAll("[data-act=toggle]")) {
       b.classList.toggle("busy", busy);
       b.querySelector("use").setAttribute("href", playing || busy ? "#i-pause" : "#i-play");
@@ -544,7 +558,7 @@
   }
   const pick = (act, value, text, on) => `<li><button type="button" class="option pick" data-act="${act}" data-value="${value}" aria-pressed="${on}"><span>${text}</span>${on ? icon("check") : ""}</button></li>`;
   const speedSheet = () => sheet("מהירות", `<ul class="options">${P.SPEEDS.map(v => pick("speed", v, v === 1 ? "רגילה" : `<bdi dir="ltr">${v}×</bdi>`, P.state.speed === v)).join("")}</ul>`);
-  const sleepSheet = () => sheet("טיימר שינה", `<p class="hint">הניגון ייעצר מעצמו.</p><ul class="options">${[[0, "כבוי"], [15, "בעוד 15 דקות"], [30, "בעוד חצי שעה"], [45, "בעוד 45 דקות"], [60, "בעוד שעה"], [-1, "בסוף השיעור"]]
+  const sleepSheet = () => sheet("טיימר שינה", `<p class="hint">ההשמעה תיעצר מעצמה.</p><ul class="options">${[[0, "כבוי"], [15, "בעוד 15 דקות"], [30, "בעוד חצי שעה"], [45, "בעוד 45 דקות"], [60, "בעוד שעה"], [-1, "בסוף השיעור"]]
     .map(([v, text]) => pick("sleep", v, text, v === 0 ? !P.state.sleepAt && !P.state.sleepEnd : v === -1 ? P.state.sleepEnd : false)).join("")}</ul>`);
 
   function watch() {
@@ -585,7 +599,9 @@
     const parts = new Intl.DateTimeFormat("en-u-ca-hebrew", { day: "numeric", month: "long" }).formatToParts(date), get = type => parts.find(p => p.type === type)?.value;
     return { month: get("month"), day: Number(get("day")) };
   }
-  function weekHtml(now = new Date()) {
+  /* This week's parsha and today's special day. only: just the ones of one shelf */
+  function weekHtml(now = new Date(), only = "") {
+    if (only && !["parsha", "moadim"].includes(only)) return "";
     const cards2 = [];
     try {
       const w = BOOT.weeks, first = Date.UTC(...w.first.split("-").map((n, i) => (i === 1 ? n - 1 : +n)));
@@ -595,19 +611,20 @@
       if (mark64 >= 0) for (const name of w.names[mark64].split("־")) cards2.push(["parsha", w.units[name], "פרשת " + name, "פרשת השבוע"]);
       const { month, day } = hebrewDate(now), names = month === "Adar II" ? "Adar" : month === "Adar I" ? "" : month, date = (BOOT.months.indexOf(names) + 1) * 100 + day;
       const hit = BOOT.days.find(([from, to]) => (from <= to ? date >= from && date <= to : date >= from || date <= to));
-      if (hit && date > 100) for (const [id, title] of hit[2]) cards2.push(["moadim", id, title.replace(/ \(.*\)$/, ""), "בימים אלה"]);
+      if (hit && date > 100) for (const [id, title, why] of hit[2]) cards2.push(["moadim", id, title.replace(/ \(.*\)$/, ""), why || "בימים אלה"]);
+      if (only) cards2.splice(0, cards2.length, ...cards2.filter(c => c[0] === only));
     } catch { return ""; }                                  // a browser without the Hebrew calendar shows no "this week"
     if (!cards2.length) return "";
-    return `<section aria-labelledby="hWeek"><h2 id="hWeek">השבוע</h2><div class="wides">${cards2.map(([slug, id, title, small]) => `<div class="wide">${V.link(`${slug}/${id}`, "wide-main", `${V.cover(V.shelfOf(BOOT, slug), "sm")}<span class="row-text"><b>${esc(title)}</b><small>${esc(small)}</small></span>`)}
-      <button type="button" class="disc" data-play-unit="${id}" data-slug="${slug}" aria-label="ניגון: ${esc(title)}">${icon("play")}</button></div>`).join("")}</div></section>`;
+    return `<section aria-labelledby="hWeek"><h2 id="hWeek">${only === "moadim" ? "בימים אלה" : "השבוע"}</h2><div class="wides">${cards2.map(([slug, id, title, small]) => `<div class="wide">${V.link(`${slug}/${id}`, "wide-main", `${V.cover(V.shelfOf(BOOT, slug), "sm")}<span class="row-text"><b>${esc(title)}</b><small>${esc(small)}</small></span>`)}
+      <button type="button" class="disc" data-play-unit="${id}" data-slug="${slug}" aria-label="השמעה: ${esc(title)}">${icon("play")}</button></div>`).join("")}</div></section>`;
   }
 
   /* ================= my lessons, more, forms ================= */
   async function myPage() {
     const rows = async ids => (await Promise.all(ids.map(id => cardOf(id).catch(() => null)))).filter(Boolean).map(c => {
       const part = P.share(c);
-      return `<li class="row" data-track="${esc(c.id)}"><button type="button" class="row-main" data-play-id="${esc(c.id)}" data-slug="${esc(c.slug)}"><span class="disc">${icon("play")}</span><span class="row-text"><b>${esc(c.title)}</b>
-        <small>${esc(facts([c.sub, part === 1 ? "נשמע עד הסוף" : part ? `נשארו ${length(c.d * (1 - part))}` : length(c.d)]))}</small></span></button>
+      return `<li class="row" data-track="${esc(c.id)}"><button type="button" class="row-main" data-play-id="${esc(c.id)}" data-slug="${esc(c.slug)}"><span class="row-text"><b>${esc(c.title)}</b>
+        <small>${esc(facts([c.sub, part === 1 ? "נשמע עד הסוף" : part ? `נשארו ${length(c.d * (1 - part))}` : length(c.d)]))}</small></span><span class="disc">${icon("play")}</span></button>
         <button type="button" class="dots" data-act="lesson-id" data-id="${esc(c.id)}" aria-label="אפשרויות: ${esc(c.title)}">${icon("dots")}</button></li>`;
     });
     const [kept, heard] = await Promise.all([rows(saved), rows(history40)]);
@@ -617,7 +634,6 @@
       <section aria-labelledby="hHeard"><div class="h-line"><h2 id="hHeard">שמעתי לאחרונה</h2>${heard.length ? `<button type="button" class="link" data-act="clear">ניקוי הרשימה</button>` : ""}</div>${heard.length ? `<ul class="rows">${heard.join("")}</ul>` : `<p class="empty">כאן יופיעו השיעורים ששמעתם, ותוכלו להמשיך מאיפה שעצרתם.</p>`}</section>`;
   }
 
-  const chips = (act, value, options) => `<div class="chips" role="group">${options.map(([v, text]) => `<button type="button" class="chip" data-act="${act}" data-value="${v}" aria-pressed="${v === value}">${text}</button>`).join("")}</div>`;
   const PLACES = [
     ["היכל מנחם", "https://chassidus.com/rebyoel/", "שיעורים באידיש, תניא, מאמרים ושיחות"],
     ["אוצר החסידות", "https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/", "מאמרים, תניא, ליקוטי שיחות ומועדים"],
@@ -627,8 +643,8 @@
   ];
   function morePage() {
     const theme = P.read(KEYS.theme, "");
-    return V.head("עוד", "") + `<section aria-labelledby="hLang"><h2 id="hLang">שפת השיעורים</h2><p class="hint">שיעורים בשפה שתבחרו יופיעו ראשונים.</p>${chips("lang", language, [["", "הכול"], ["yi", "אידיש"], ["he", "עברית"]])}</section>
-      <section aria-labelledby="hTheme"><h2 id="hTheme">צבעי האתר</h2>${chips("theme", theme || "", [["", "כמו במכשיר"], ["light", "בהיר"], ["dark", "כהה"]])}</section>
+    return V.head("עוד", "") + `<section aria-labelledby="hLang"><h2 id="hLang">שפת השיעורים</h2><p class="hint">שיעורים בשפה שתבחרו יופיעו ראשונים.</p>${V.chips("lang", language, V.LANGS)}</section>
+      <section aria-labelledby="hTheme"><h2 id="hTheme">צבעי האתר</h2>${V.chips("theme", theme || "", [["", "כמו במכשיר"], ["light", "בהיר"], ["dark", "כהה"]], "צבעי האתר")}</section>
       <section aria-labelledby="hTalk"><h2 id="hTalk">דברו איתנו</h2><ul class="options">
         <li>${V.link("feedback", "option", `${icon("note")}<span>משוב, שאלה או תיקון טעות</span>`)}</li><li>${V.link("send", "option", `${icon("mic")}<span>יש לי הקלטות שאינן באתר</span>`)}</li></ul></section>
       <section aria-labelledby="hPlaces"><h2 id="hPlaces">שיעורי ר׳ יואל באתרים אחרים</h2><ul class="options">${PLACES.map(([name, url, text]) => `<li><a class="option" href="${esc(url)}" target="_blank" rel="noopener">${icon("out")}<span><b>${esc(name)}</b><small>${esc(text)}</small></span></a></li>`).join("")}</ul></section>`;
@@ -680,7 +696,7 @@
     stop: () => leaveLayers(() => P.stop()), queue: queueSheet, "speed-menu": speedSheet, "sleep-menu": sleepSheet, watch,
     clear: () => { history40 = []; P.save(KEYS.history, history40); P.forget(); render(); },
     speed: d => { P.speed(+d.value); closeLayer(); }, jump: d => { closeLayer(); if (+d.at !== P.state.index) P.play(P.state.queue, +d.at); else P.toggle(); },
-    sleep: d => { P.sleep(+d.value); closeLayer(); toast(+d.value === 0 ? "הטיימר כבוי" : +d.value === -1 ? "הניגון ייעצר בסוף השיעור" : `הניגון ייעצר בעוד ${d.value} דקות`); },
+    sleep: d => { P.sleep(+d.value); closeLayer(); toast(+d.value === 0 ? "הטיימר כבוי" : +d.value === -1 ? "ההשמעה תיעצר בסוף השיעור" : `ההשמעה תיעצר בעוד ${d.value} דקות`); },
     "from-start": () => { P.seek(0); $("toast").classList.remove("on"); },
     retry: () => P.toggle(), "clear-sound": () => { P.boost(!P.state.boost); toast(P.state.boost ? "קול צלול פועל: הדיבור מודגש ומוגבר" : "קול צלול כבוי"); },
     save: () => keep(P.current()), keep: () => { const t = chosen; closeLayer(); keep(t); },
@@ -688,9 +704,9 @@
     details: () => detailsSheet(chosen), report: () => go(`feedback?${new URLSearchParams({ about: facts([chosen.title, chosen.sub]), id: chosen.id })}`),
     "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": () => shareTrack(P.current(), Math.floor(P.time()) > 30 && P.current().parts.length === 1 ? Math.floor(P.time()) : 0),
     "share-unit": d => share(page.querySelector("h1").textContent, `${d.slug}/${d.unit}`),
-    gaps: () => { const on = route.query.get("all") !== "1", y = scrollY; history.replaceState(history.state, "", addressOf(route.slug + (on ? "?all=1" : ""))); route.query = new URLSearchParams(on ? "all=1" : ""); render({ y }); },
-    lang: d => { language = d.value; P.save(KEYS.lang, language); render({ y: scrollY }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים` : "כל השפות יחד"); },
-    theme: d => { theme(d.value); render({ y: scrollY }); },
+    gaps: () => { const on = route.query.get("all") !== "1", y = scrollY; history.replaceState(history.state, "", addressOf(route.slug + (on ? "?all=1" : ""))); route.query = new URLSearchParams(on ? "all=1" : ""); render({ y, focus: "[data-act=gaps]" }); },
+    lang: d => { language = d.value; P.save(KEYS.lang, language); render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים` : "כל השפות יחד"); },
+    theme: d => { theme(d.value); render({ y: scrollY, focus: `[data-act=theme][data-value="${d.value}"]` }); },
   };
   document.addEventListener("click", e => {
     const el = e.target.closest("[data-go], [data-act], [data-play-set], [data-play-unit], [data-play-course], [data-play-shelf], [data-play-id]");
@@ -699,7 +715,7 @@
     if ("go" in d) {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
       e.preventDefault();
-      return go(d.go);
+      return "back" in d ? history.back() : go(d.go);
     }
     if (el.closest("#toast")) $("toast").classList.remove("on");
     if (d.act) return ACTS[d.act]?.(d, el);
@@ -732,7 +748,7 @@
     route.query = new URLSearchParams(`open=${vol}`);
   }, true);
 
-  window.OtzarApp = { load, data: key => loaded.get(key), acts: ACTS, book, go, open, mark, toast, sheet, closeLayer, addressOf, chips, BOOT, V, P, get language() { return language; }, hebrewDate, weekHtml };
+  window.OtzarApp = { load, data: key => loaded.get(key), acts: ACTS, book, go, open, mark, toast, sheet, closeLayer, addressOf, chips: V.chips, BOOT, V, P, get language() { return language; }, hebrewDate, weekHtml };
 
   /* ================= start ================= */
   (async () => {

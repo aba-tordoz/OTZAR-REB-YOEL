@@ -108,7 +108,7 @@
     if (e.kind === "unit") {
       const [, , id, title, note, vol, n, minutes] = e.u, slug = e.shelf.slug;
       return `<li class="row">${V.link(`${slug}/${id}`, "row-main", `<span class="row-text"><b>${light(title || e.shelf.name, terms)}</b><small>${facts([e.shelf.name, vol !== title ? vol : "", note].filter(Boolean).map(x => light(x, terms)))}${` · ${count(n, "שיעור אחד", "שיעורים")}`}${n === 1 && minutes ? ` · ${length(minutes * 60)}` : ""}</small></span>`)}
-        <button type="button" class="disc" data-play-unit="${id}" data-slug="${slug}" aria-label="ניגון: ${esc(title)}">${icon("play")}</button></li>`;
+        <button type="button" class="disc" data-play-unit="${id}" data-slug="${slug}" aria-label="השמעה: ${esc(title)}">${icon("play")}</button></li>`;
     }
     const [, , id, topic, at, minutes] = e.l, u = e.unit.u, slug = e.unit.shelf.slug;
     const title = topic || `${u[3] || e.unit.shelf.name}${at ? `, שיעור ${at}` : ""}`, hidden = !topic && !light(title, terms).includes("<mark>");

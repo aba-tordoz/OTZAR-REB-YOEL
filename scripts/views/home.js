@@ -6,6 +6,10 @@ const { nice } = require("./compose.js");
 
 const read = name => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "content", name), "utf8"));
 
+/* What a day of the year is about, for a visitor who sees only its date */
+const REASONS = new Map(Object.entries(read("holidays.json").reasons).map(([key, text]) => [key.split("|").map(nice).join("|"), text]));
+const dayNote = (month, title) => REASONS.get(`${month}|${title}`) || "";
+
 function homePage(books, content) {
   const weeks = read("parsha_weeks.json");
   const parsha = books.get("parsha");
@@ -22,7 +26,7 @@ function homePage(books, content) {
     const [vol, label] = key.split("|").map(nice);
     const u = moadim.u.find(x => x[1] === label && moadim.v[x[8]][0] === vol);
     if (!u) throw new Error(`holidays.json: no folder ${key} in the shelf "moadim"`);
-    return [u[0], u[1]];
+    return [u[0], u[1], u[2]];
   };
   const date = text => { const [month, day] = text.split(" "); return (holidays.months.indexOf(month) + 1) * 100 + Number(day); };
   const days = holidays.days.map(d => [date(d.from), date(d.to), d.units.map(folder)]);
@@ -41,4 +45,4 @@ function homePage(books, content) {
   return { weeks: { first: weeks.first, names: weeks.names, abroad: weeks.abroad, israel: weeks.israel, units }, months: holidays.months, days, start };
 }
 
-module.exports = { homePage };
+module.exports = { homePage, dayNote };

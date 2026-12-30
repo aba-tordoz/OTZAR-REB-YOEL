@@ -14,6 +14,7 @@
   };
   window.otzarTheme();
   if (dark.addEventListener) dark.addEventListener("change", window.otzarTheme);
+  if (read("otzar_lang_v1") !== null) root.classList.add("asked");       // the language question on the home page
   var path = location.pathname.replace(/^\/|\/$|index\.html$/g, "");
   if (path || location.search.length > 1 || location.hash.length > 2) root.classList.add("inner");
   else if ((read("reb_yoel_history_v1") || []).length) root.classList.add("returning");
