@@ -116,6 +116,8 @@ main .row { isolation: isolate; }
 .eq i:nth-child(2) { height: 90%; } .eq i:nth-child(3) { height: 60%; }
 .now .eq { display: flex; } .now .n > i, .now .n .i { visibility: hidden; }
 .is-playing .now .eq i { animation: eq .9s ease-in-out infinite alternate; } .is-playing .now .eq i:nth-child(2) { animation-delay: -.5s; } .is-playing .now .eq i:nth-child(3) { animation-delay: -.25s; }
+.is-stuck .now .eq { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--bad); color: var(--bg); font-weight: 700; } .is-stuck .now .eq::before { content: "!"; } .is-stuck .now .eq i { display: none; }
+.here .n, .here .time { color: var(--ink); font-weight: 700; } .here::before { content: ""; position: absolute; inset-block: .35rem; inset-inline: -.6rem; background: var(--soft); border-radius: 10px; z-index: -1; }
 @keyframes eq { from { height: 25%; } to { height: 100%; } }
 @media (hover: hover) {
   a.row-main:hover b, .card:hover b, .wide:hover b, .tile:hover, .back:hover { text-decoration: underline; text-underline-offset: .2em; }
@@ -184,6 +186,7 @@ mark { background: none; color: inherit; font-weight: 800; text-decoration: unde
 .mini-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; height: 100%; text-align: start; }
 .mini-open .cover { width: 2.75rem; } .mini-open .cover i { display: none; }
 #player .row-text b, #player .row-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player.stuck small { color: var(--bad); font-weight: 600; }
 .wide-only { display: none; }
 
 /* ---- full player ---- */
@@ -218,6 +221,7 @@ dialog::backdrop { background: #0a140f99; }
 #toast { position: fixed; z-index: 40; inset: auto 1rem calc(var(--tabs) + var(--mini) + .6rem); margin: 0 auto; width: fit-content; max-width: calc(100% - 2rem); padding: .7rem 1.2rem; border-radius: 12px; background: var(--ink); color: var(--bg); opacity: 0; visibility: hidden; transition: opacity .2s; } #toast.on { opacity: 1; visibility: visible; }
 
 #toast { display: flex; align-items: center; gap: .9rem; } #toast button { flex: none; min-height: 44px; padding: 0 1rem; border: 1px solid currentColor; border-radius: 22px; background: none; color: inherit; font-weight: 700; }
+dialog > #toast { inset: calc(3.6rem + env(safe-area-inset-top)) 1rem auto; }
 #toast:has(button) { padding-block: .35rem; padding-inline-end: .5rem; }
 
 /* ---- large text, small phones and phones on their side ---- */
