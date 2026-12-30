@@ -439,7 +439,7 @@
   function taste(shelf, book, u, order, lang) {
     if (shelf.voices !== "lessons" || seconds(book, order[0]) <= 75 * 60) return "";
     const [best] = order.filter(s => book.s[s][2].length === 1 && !partial(book, s) && fits(book.s[s][1], lang) >= (lang ? 1 : 0) && !/סיכום|חלקית/.test(book.s[s][0]))
-      .map(s => [s, seconds(book, s)]).filter(([, d]) => d >= 20 * 60 && d <= 75 * 60).sort((a, b) => a[1] - b[1]);
+      .map(s => [s, seconds(book, s)]).filter(([, d]) => d >= 20 * 60 && d <= 40 * 60).sort((a, b) => a[1] - b[1]);
     if (!best) return "";
     const spoken = langs(book.s[best[0]][1]);
     return `<p class="hint">רוצים רק לטעום? <button type="button" class="link" data-play-set="${best[0]}" data-at="0" data-slug="${shelf.slug}" data-unit="${u.id}">השמעה של שיעור אחד${spoken ? ` ב${spoken}` : ""}, ${length(best[1])}</button></p>`;
@@ -499,8 +499,9 @@
     return `<h2 id="t0" class="take-title">${esc(setName(book, u, s))}</h2><p class="take-meta">${takeFacts(shelf, book, u, s)}</p>${book.s[s][3] ? `<p class="take-meta">${esc(book.s[s][3])}</p>` : ""}`;
   }
   function takeFold(shelf, book, u, s, open, why = "") {
-    const name = setName(book, u, s), play = `data-play-set="${s}" data-at="0" data-slug="${shelf.slug}" data-unit="${u.id}"`;
-    const text = `<span class="row-text">${why ? `<small class="why">${esc(why)}</small>` : ""}<b>${esc(name)}</b><small>${takeFacts(shelf, book, u, s)}</small></span>`;
+    const name = setName(book, u, s), own = book.s[s][2].length === 1 ? subject(book.l[book.s[s][2][0]][0]) : "", titled = own && !name.includes(own) && !u.title.includes(own);      // a lesson with a title of its own is called by it
+    const play = `data-play-set="${s}" data-at="0" data-slug="${shelf.slug}" data-unit="${u.id}"`;
+    const text = `<span class="row-text">${why ? `<small class="why">${esc(why)}</small>` : ""}<b>${esc(titled ? own : name)}</b><small>${[titled ? esc(name) : "", takeFacts(shelf, book, u, s)].filter(Boolean).join(" · ")}</small></span>`;
     if (book.s[s][2].length === 1) {
       const id = book.l[book.s[s][2][0]][1][0][2];
       return `<div class="fold one row" data-track="${esc(id)}"><button type="button" class="row-main" ${play}>${text}${sign}</button>
@@ -558,6 +559,7 @@
     const shelf = shelfOf(boot, slug), u = id && unitOf(book, id), name = `${shelf.name}${shelf.part ? ` (${shelf.part})` : ""}`;
     const songs = shelf.voices === "songs", words = songs ? ["ניגון אחד", "ניגונים"] : shelf.voices === "parts" ? ["הקלטה אחת", "חלקים"] : ["שיעור אחד", "שיעורים"];
     const amount = (sets, whose) => {
+      if (shelf.voices === "parts" && sets.length > 1) return `${sets.length} הקלטות${whose} (${langs([...new Set(sets.flatMap(s => book.s[s][1].split(",")))].join(",")) || "להאזנה"}).`;      // several recordings of one evening are not added up
       const [lessons, total] = amountOf(book, sets), spoken = [...new Set(sets.flatMap(s => book.s[s][1].split(",")))].join(",");
       return `${count(lessons, ...words)}${whose} (${facts([total, langs(spoken)]) || "להאזנה"}).`;
     };
@@ -567,14 +569,14 @@
       const [, title, , sets, , range] = course;
       return { title: `${title || `סדרה ${at + 1}`}, ${shelf.name}`, about: `${facts([name, range])}. ${amount(sets, " של ר׳ יואל כהן")}` };
     }
-    if (!u) return { title: name, about: `${book.a || `${shelf.about}.`} ${count(shelf.lessons, ...words)}${songs ? "" : " של ר׳ יואל כהן"} להאזנה.` };
+    if (!u) return { title: name, about: `${book.a || `${shelf.about}.`} ${count(shelf.lessons, ...words)}${songs ? "" : shelf.voices === "parts" ? " מפי ר׳ יואל כהן" : " של ר׳ יואל כהן"} להאזנה.` };
     // The same name may appear in several years or volumes
     const twin = book.u.some(x => x[1] === u.title && x[0] !== u.id), more = twin && (book.u.some(x => x[1] === u.title && x[8] !== u.vol) ? u.volume : u.note);
     const title = `${u.title}${more ? (/^ת[א-ת]*״[א-ת]$/.test(more) ? " " : ", ") + more : ""}`;
     const sets = u.sets.length ? u.sets : u.wide;
     const topics = [...new Set(sets.flatMap(s => [book.s[s][3], ...book.s[s][2].map(l => book.l[l][0])]))].filter(t => t && t !== u.title).slice(0, 3).join(", ");
     return { title: u.title && u.title !== shelf.name ? `${title}, ${shelf.name}` : shelf.name,
-      about: `${facts([u.note || topics ? "" : u.title, shelf.name, u.volume, u.note])}. ${amount(sets, songs ? "" : " של ר׳ יואל כהן")}${topics ? ` ${topics}.` : ""}` };
+      about: `${facts([u.note || topics ? "" : u.title, shelf.name, u.volume, u.note])}. ${amount(sets, songs ? "" : shelf.voices === "parts" ? " מפי ר׳ יואל כהן" : " של ר׳ יואל כהן")}${topics ? ` ${topics}.` : ""}` };
   }
   /* Above the book, when the visitor asked for a page of it that is not there */
   const MOVED = '<p class="moved" role="status">העמוד הועבר. זו הרשימה המעודכנת:</p>';

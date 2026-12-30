@@ -383,7 +383,7 @@ def choosing(p):
     text = unit("melukat", "באתי לגני (תשי״א)")
     check("the first recording says why it is first, and one lesson is offered for a taste", "הארוכה והמפורטת ביותר" in text and "רוצים רק לטעום" in text, text[:300])
     p.click(".takes .hint button")
-    check("the taste is one lesson of 20 to 75 minutes", playing(p) and p.evaluate("OtzarPlayer.state.queue.length") == 1 and 1200 <= p.evaluate("OtzarPlayer.current().d") <= 4500, p.evaluate(STATE))
+    check("the taste is one lesson of 20 to 40 minutes", playing(p) and p.evaluate("OtzarPlayer.state.queue.length") == 1 and 1200 <= p.evaluate("OtzarPlayer.current().d") <= 2400, p.evaluate(STATE))
     p.evaluate("OtzarPlayer.stop()")
     go(p, "igeres-hakodesh", 250)
     text = p.inner_text("main")
@@ -853,6 +853,12 @@ STORED = "Object.keys(JSON.parse(localStorage.reb_yoel_progress_v1 || '{}'))"
 def player():
     """Listening: two tape sides are one lesson, the place is kept, Back never changes the sound, faults are explained"""
     with site("phone") as (p, log):
+        go(p, "tanya/1opulek")
+        p.click(".play-big")
+        playing(p)
+        x = lambda act: p.locator(f"#player [data-act={act}]").bounding_box()["x"]
+        check("next stands on the right of play, as in the full player", x("next") > x("toggle"), (x("toggle"), x("next")))
+        p.evaluate("OtzarPlayer.stop()")
         go(p, "derech-mitzvosecha")
         unit, at_set, at = p.evaluate("(() => { const b = OtzarApp.data('books/derech-mitzvosecha'); for (const u of b.u) for (const s of u[4]) { const at = b.s[s][2].findIndex(l => b.l[l][1].length > 1); if (at >= 0) return [u[0], s, at]; } })()")
         go(p, f"derech-mitzvosecha/{unit}")

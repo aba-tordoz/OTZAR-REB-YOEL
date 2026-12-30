@@ -21,7 +21,7 @@
   <script src="js/early.js?v=c39aa79d"></script>
   <link rel="preload" href="assets/fonts/heebo-hebrew.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/frank-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=ee179e37">
+  <link rel="stylesheet" href="styles.css?v=0d5e028d">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/ashrei-favicon.png">
   <link rel="apple-touch-icon" href="assets/ashrei-apple-touch.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -29,9 +29,9 @@
   {"@context":"https://schema.org","@type":"WebSite","name":"אוצר שיעורי ר׳ יואל","url":"https://otzar-reb-yoel.vercel.app/","inLanguage":["he","yi"],"about":{"@type":"Person","name":"הרב יואל כהן","alternateName":"Rabbi Yoel Kahn"},"potentialAction":{"@type":"SearchAction","target":"https://otzar-reb-yoel.vercel.app/search?q={search_term_string}","query-input":"required name=search_term_string"}}
   </script>
   <script defer src="config.js?v=fdf49fa4"></script>
-  <script defer src="data/boot.js?v=476accc0"></script>
+  <script defer src="data/boot.js?v=8968c0bf"></script>
   <script defer src="js/text.js?v=1176b789"></script>
-  <script defer src="js/views.js?v=d6a725f6"></script>
+  <script defer src="js/views.js?v=6579f5b0"></script>
   <script defer src="js/player.js?v=ddf3e6d5"></script>
   <script defer src="js/app.js?v=82c18d14"></script>
   <script defer src="/_vercel/insights/script.js"></script>
@@ -122,10 +122,12 @@
     <button type="button" class="mini-open" data-act="full" aria-label="פתיחת הנגן">
       <span data-now="cover"></span><span class="row-text"><b data-now="title"></b><small data-now="sub"></small></span>
     </button>
+    <div class="transport" dir="ltr">
     <button type="button" class="round wide-only" data-act="back15" aria-label="15 שניות אחורה"><svg class="i" aria-hidden="true"><use href="#i-back15"/></svg></button>
     <button type="button" class="disc main" data-act="toggle" aria-label="השמעה"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg></button>
     <button type="button" class="round wide-only" data-act="forward30" aria-label="30 שניות קדימה"><svg class="i" aria-hidden="true"><use href="#i-fwd30"/></svg></button>
     <button type="button" class="round" data-act="next" aria-label="השיעור הבא"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button>
+    </div>
     <button type="button" class="round wide-only" data-act="stop" aria-label="סגירת הנגן"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
   </section>
 

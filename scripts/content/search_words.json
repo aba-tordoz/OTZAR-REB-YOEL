@@ -1,12 +1,12 @@
 {
   "note": "Checked by hand, for js/search.js. books: other names of a book (Hebrew without quotes; English in any usual spelling, see latin() in js/text.js). short: abbreviations in full, written with their sign or without it; signed: the same, but only with their sign, because without it they are other words; phrases: full forms that say the same (speller() in js/text.js reads the names on the site and the question with these three). weekly: questions for the parsha of this week. same: standard spellings and forms of one word; a visitor who writes one finds all. english: usual English spellings of parshiyos, days and months; englishKey() in js/text.js brings them to one form, so spaces, doubled letters, kh/ch, w/v and a final t/s need no line of their own. numbers: how a day of the month is spoken. names: other names of one page, by \"shelf|title\"; the page comes first when such a name is the whole question. rebbes: other names of a Rebbe; when such a name is the whole question, his books come first (which books are his: \"rebbe\" in scripts/views/shelves.js). whole: short words that no title has. They are not taken for the beginning of a longer word (שמע is not שמעון). No typing mistakes here.",
   "books": {
-    "tanya": ["tanya", "likutei amarim", "sefer shel beinonim", "תניא", "לקוא", "לקוטי אמרים", "ספר של בינונים"],
-    "shaar-hayichud": ["shaar hayichud", "shaar hayichud vehaemunah", "shaar hayichud vhaemunah", "shaar hayichud veha emunah", "שעהיוהא", "שעהיחוה", "שהיוהא", "שער היחוד", "שער היחוד והאמונה", "תניא חלק ב", "תניא חלק שני"],
+    "tanya": ["tanya", "likutei amarim", "sefer shel beinonim", "תניא", "לקוא", "לקוטי אמרים", "ספר של בינונים", "ספר התניא", "ספר תניא", "sefer hatanya", "sefer tanya"],
+    "shaar-hayichud": ["shaar hayichud", "shaar hayichud vehaemunah", "shaar hayichud vhaemunah", "shaar hayichud veha emunah", "שעהיוהא", "שעהיחוה", "שהיוהא", "שער היחוד", "שער היחוד והאמונה", "תניא חלק ב", "תניא חלק שני", "שער הייחוד", "שער הייחוד והאמונה"],
     "igeres-hateshuvah": ["igeres hateshuvah", "igeret hateshuvah", "igeres hatshuvah", "אגהת", "אגת", "אגרת התשובה", "תניא חלק ג", "תניא חלק שלישי"],
     "igeres-hakodesh": ["igeres hakodesh", "igeret hakodesh", "iggeres hakoidesh", "אגהק", "אגק", "אגרת הקודש", "תניא חלק ד", "תניא חלק רביעי"],
-    "torah-or": ["torah or", "torah ohr", "torah oir", "תוא", "תורה אור"],
-    "likutei-torah": ["likutei torah", "lekutei torah", "לקות", "לקוטי תורה"],
+    "torah-or": ["torah or", "torah ohr", "torah oir", "תוא", "תורה אור", "ספר תורה אור"],
+    "likutei-torah": ["likutei torah", "lekutei torah", "לקות", "לקוטי תורה", "ספר לקוטי תורה"],
     "derech-mitzvosecha": ["derech mitzvosecha", "derech mitzvotecha", "derech mitzvoisecha", "דמצ", "דרמצ", "דרך מצותיך"],
     "samech-vov": ["samech vov", "samech vav", "samach vov", "samach vav", "hemshech samech vov", "hemshech samech vav", "hemshech tav reish samech vov", "המשך סו", "המשך תרסו"],
     "ayin-beis": ["ayin beis", "ayin bet", "ayen beis", "hemshech ayin beis", "hemshech ayin bet", "hemshech ayen beis", "המשך עב", "המשך תערב", "המשך תרעב"],
@@ -46,14 +46,14 @@
     "שמע": "שמיני עצרת", "שת": "שמחת תורה", "שמחת": "שמחת תורה", "הור": "הושענא רבה", "שק": "שבת", "דה": "דה", "פרש": "פרשת", "סי": "סימן", "סע": "סעיף", "עמ": "עמוד", "מס": "מסכת", "הל": "הלכות", "קונ": "קונטרס", "קונט": "קונטרס", "חוב": "חוברת", "מסנ": "מסירת נפש", "גע": "גן עדן", "קבע": "קבלת עול", "אהבי": "אהבת ישראל",
     "הי": "היה", "והי": "והיה", "יהי": "יהיה", "תהי": "תהיה", "ואהי": "ואהיה", "הללוי": "הללויה", "בפומי": "בפומיה"
   },
-  "phrases": {
+  "phrases": {"חומש בראשית": "ספר בראשית", "חומש שמות": "ספר שמות", "חומש ויקרא": "ספר ויקרא", "חומש במדבר": "ספר במדבר", "חומש דברים": "ספר דברים", 
     "חג הסוכות": "סוכות", "חג הפסח": "פסח", "חג השבועות": "שבועות", "שבת קודש": "שבת", "שבת קדש": "שבת", "מברכים החודש": "מברכים", "מנחם אב": "אב", "דראש חודש": "ראש חודש", "ראש החודש": "ראש חודש",
     "הבעל שם טוב": "בעל שם טוב", "הקדוש ברוך הוא": "הקבה", "דיבור המתחיל": "דה", "שמעון בר יוחאי": "רשבי", "פרשת תורה ומצוות": "פרשת תזריע מצורע", "מה היא": "מה", "מה הוא": "מה"
   },
   "weekly": ["השבוע", "פרשה", "הפרשה", "הפרשה השבוע", "פרשה השבוע", "פרשת השבוע", "פרשת השבוע הזה", "הפרשה השבוע הזה", "הפרשה הזאת", "פרשת שבוע", "פרשה שבועית", "הפרשה השבועית", "פרשיות השבוע",
     "parsha", "parshas hashavua", "parsha this week", "this week's parsha", "this weeks parsha", "this week parsha", "parsha week", "weekly parsha", "this week"],
   "whole": ["שמע", "עמל", "קיץ", "גשם", "פרי", "הוד", "מוח", "לאה", "בקר", "לבב", "הבל", "נצח", "רשי"],
-  "same": [
+  "same": [["הייחוד", "היחוד"], 
     ["תפילה", "תפלה"], ["תפילת", "תפלת"], ["אגרת", "איגרת"], ["חוקת", "חקת"], ["בחוקותי", "בחקותי", "בחוקתי", "בחקתי"], ["נצבים", "ניצבים"], ["פנחס", "פינחס"], ["תבוא", "תבא"], ["תצוה", "תצווה"],
     ["וילך", "ווילך"], ["ביאור", "באור"], ["אלקים", "אלוקים", "אלהים", "אלוהים"], ["אלקות", "אלוקות"], ["אלקינו", "אלוקינו", "אלוקנו"], ["מצוה", "מצווה", "מצוות", "מצות"], ["המצוה", "המצווה", "המצוות", "המצות"],
     ["חשון", "חשוון", "מרחשון", "מרחשוון"], ["סיון", "סיוון"], ["תחיית", "תחית"], ["בטחון", "ביטחון"], ["דוקא", "דווקא"], ["חינוך", "חנוך"], ["ענין", "עניין", "ענינים", "עניינים"], ["מידות", "מדות"], ["נסים", "ניסים"], ["שלשה", "שלושה"], ["לבוא", "לבא"],
