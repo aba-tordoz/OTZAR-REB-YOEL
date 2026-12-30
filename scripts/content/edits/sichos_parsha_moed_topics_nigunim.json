@@ -199,7 +199,7 @@
 {"ids":["vc_8206","mon_22"],"to":["topics|נושאים נוספים|פרקי אבות"],"why":"both titles: פרקי אבות; sound match"},
 {"ids":["vc_8140"],"to":["topics|נושאים נוספים|פרקי אבות"],"why":"own title"},
 {"ids":["vc_8608","ma_50","vc_8022"],"to":["topics|נושאים נוספים|לקוטי לוי יצחק"],"why":"titles and folder: לקוטי לוי יצחק"},
-{"ids":["r2_400124fa","r2_c81ac954"],"to":["topics|נושאים נוספים|חודש שבט"],"why":"source title: Shivat A, B"},
+{"ids":["r2_400124fa","r2_c81ac954"],"to":["moadim|שבט|חודש שבט"],"why":"source title: Shivat A, B"},
 {"ids":["r2_22141200","r2_5b61ed23","r2_f3d3c189","r2_e02a239b"],"to":["topics|נושאים נוספים|מכתבי הרבי"],"why":"titles: Michtov + date"},
 {"ids":["r2_d7380433"],"to":["topics|נושאים נוספים|יום עיון"],"why":"own title"},
 {"ids":["r2_cf788e0e","r2_d75b896b"],"to":["topics|נושאים נוספים|שיעורי תשרי תשע״ז"],"why":"folder: תשרי עז"},

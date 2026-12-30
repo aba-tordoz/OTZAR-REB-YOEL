@@ -100,6 +100,32 @@ def data():
     check("every folder has a name", not unnamed, unnamed[:5])
     names = [(s, x) for s, b in books.items() for x in [u[1] for u in b["u"]] + [v[0] for v in b["v"]] + [c[1] for c in b["c"]] if re.search(r"[A-Za-z]{3,}|\.mp3|_|\b5[67]\d\d\b|[Dd]rive|R2|צד [אב]", x)]
     check("folder names are plain Hebrew, without codes or sources", not names, names[:12])
+    # names of recordings: every one has a name, no two in one folder are alike
+    voices = {s[0]: s[9] for s in boot["shelves"]}
+    alike, blank, words = [], [], []
+    for s, b in books.items():
+        for u in b["u"]:
+            sets = [b["s"][i] for i in u[4] + u[5]]
+            shown = [x[0] for x in sets]
+            blank += [(s, u[1])] * shown.count("")
+            if voices[s] in ("topics", "songs"):
+                shown = [b["l"][l][0] or f"{u[1]} {n if len(x[2]) > 1 else ''}" for x in sets for n, l in enumerate(x[2])]
+            alike += [(s, u[1], x) for x in set(shown) if shown.count(x) > 1]
+        series = [c[1] for c in b["c"]]
+        alike += [(s, "series", x) for x in set(series) if series.count(x) > 1]
+        everything = [v[0] for v in b["v"]] + [t for u in b["u"] for t in u[1:3]] + [t for x in b["s"] for t in (x[0], x[3], x[5])] + [l[0] for l in b["l"]] + series
+        words += [(s, t) for t in everything if t and re.search(r"""["“”]|[א-ת]'| - |צד [אב]|קלטת \d|^קלטות|(^| )לקות( |$)|לגירסא|לעיונא|אדמוה|לשויו|פינחס|תשד״מ|הקלטה \d+$|\(מספר""", t)]
+    check("every recording has a name", not blank, blank[:5])
+    check("no two recordings of one folder have the same name", not alike, alike[:5])
+    check("names are in full words and one spelling", not words, words[:8])
+    lectures = [(books["bemishnas"]["l"][l][0], len(books["bemishnas"]["l"][l][1])) for x in books["bemishnas"]["s"] for l in x[2]]
+    check("במשנת רבינו: seven lectures in order, each with all its parts", [t for t, _ in lectures] == [f"הרצאה {c}׳" for c in "אבגדהוז"] and [n for _, n in lectures] == [13, 16, 16, 16, 9, 17, 28], lectures)
+    shabbos = [books["chazaros"]["u"][i][1] for v, l in books["chazaros"]["v"] if v == "תשמ״ו" for i in l]
+    leap = [next((i for i, t in enumerate(shabbos) if t.startswith("פרשת " + p)), -1) for p in ("ויקהל", "צו", "שמיני", "מצורע", "אחרי", "קדושים")]
+    check("a leap year: Adar II comes before Nisan", -1 not in leap and leap == sorted(leap), shabbos)
+    parts = [(row[2], row[3]) for row in boot["start"] if re.search(r"חלק|\([אב]\)", row[3])]
+    other = [row[3] for row in boot["start"] if row[0] != "tanya" and row[3] not in [l[0] for l in books[row[0]]["l"] if any(p[2] == row[2] for p in l[1])]]
+    check("the first lessons are whole and have the title of their page", not parts and not other, (parts, other))
     pdf = [i["id"] for i in items if i.get("f") == ["pdf"]]
     check("PDFs stay hidden", not pdf, pdf[:3])
     local = [f for d, _, fs in os.walk(ROOT) if ".git" not in d and "raw_cache" not in d and "dist" not in d for f in fs if re.search(r"\.(mp3|m4a|wav|mp4|pdf|wma|ogg)$", f, re.I)]

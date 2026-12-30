@@ -119,7 +119,8 @@ function build() {
       const index = book.s.length;
       book.s.push([set.title, set.langs.join(","), lessons, set.topic, set.year ? nice(set.year) : "", nice(set.place)]);
       setAt.set(key, index);
-      if (!courses.has(set.key)) courses.set(set.key, { title: set.title, langs: set.langs, sets: [], units: [] });
+      if (!set.course) return index;
+      if (!courses.has(set.key)) courses.set(set.key, { ...set.course, sets: [], units: [] });
       const c = courses.get(set.key);
       c.sets.push(index);
       c.units.push(unitIndex);
@@ -159,9 +160,7 @@ function build() {
     }
 
     for (const [key, c] of courses) {
-      const n = c.sets.reduce((k, i) => k + book.s[i][2].length, 0);
-      if (new Set(c.units).size < 3 || n < 8) continue;
-      book.c.push([shortId(shelf.slug + key), c.title, c.langs.join(","), c.sets, c.units]);
+      book.c.push([shortId(shelf.slug + key), c.title, c.langs.join(","), c.sets, c.units, c.range]);
     }
     book.c.sort((a, b) => b[4].length - a[4].length);
 
