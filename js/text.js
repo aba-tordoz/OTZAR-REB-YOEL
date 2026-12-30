@@ -175,12 +175,35 @@
       return n ? space + "פרק#" + n + "#" : match;
     });
   }
-  // Without its sign, שמ״ע (שמיני עצרת) would be read as the word שמע
-  const atzeres = str => String(str).replace(/(^|[^א-ת])([ובל]?)שמ["״”“]ע(?![א-ת])/g, "$1$2שמיני עצרת");
+  /* Abbreviations written in full, the same way for the site's own names and for a question, so that both forms always meet.
+     The tables stand in scripts/content/search_words.json: short is read with or without its sign (ר״ח, רח); signed only with it,
+     because without it שמ״ע is the word שמע; phrases are full forms that people shorten differently (חג הסוכות = סוכות). */
+  function speller({ short, signed, phrases }) {
+    const SIGN = /["״“”'׳‘’`]/g, EDGE = /^["״“”]+|["״“”]+$/g;
+    const rules = Object.entries(phrases).map(([from, to]) => [new RegExp(`(^|[^א-ת"״'׳])([ובלכמשד]?)${from.split(" ").join("[\\s־-]+")}(?![א-ת"״'׳])`, "g"), "$1" + to]);
+    const word = (token, next) => {
+      const core = token.replace(EDGE, ""), bare = core.replace(SIGN, ""), sign = /[א-ת]["״“”'׳‘’`]+[א-ת]$|[א-ת]['׳‘’`]$/.test(core);
+      if (/^(?:פ|פר)$/.test(bare) && (sign || /^[\dא-ת]/.test(next))) {                       // פ׳ נח is a parsha, פ׳ ל״ב a chapter
+        const n = next.replace(SIGN, "");
+        return chapterNumber(n) && !/^(?:נח|צו)$/.test(n) ? "פרק" : "פרשת";
+      }
+      if (short[bare]) return short[bare];
+      if (!sign) return token;
+      for (let cut = 0; cut < 3 && cut < bare.length; cut++) {                                // also with letters in front: בר״ח, וש״פ, לפ׳
+        const rest = bare.slice(cut);
+        if (cut && !/^[ובלכמשדה]+$/.test(bare.slice(0, cut))) break;
+        if (cut && rest === "פ") return "פרשת";
+        if (signed[rest] || (cut && short[rest])) return signed[rest] || short[rest];
+      }
+      return token;
+    };
+    const spell = str => String(str || "").replace(/([א-ת"״“”'׳‘’`]+)(?=([\s־-]*)([\dא-ת"״“”'׳‘’`]*))/g, (m, token, gap, next) => (/[א-ת]/.test(token) ? word(token, gap ? next : "") : token));
+    return { spell, canon: str => rules.reduce((s, [from, to]) => s.replace(from, to), spell(str)) };
+  }
   const catalogFull = memo((s) => expandYearSearchTokens(expandChapters(normSearchText(s))), 20000);
   function catalogSearchText(str, skipExpand = false) {
     if (!str) return "";
-    return skipExpand ? expandChapters(normSearchText(atzeres(str), true)) : catalogFull(atzeres(str));
+    return skipExpand ? expandChapters(normSearchText(str, true)) : catalogFull(String(str));
   }
 
   function buildQueryTerms(rawQuery) {
@@ -201,5 +224,5 @@
   /* The same for names of parshiyos and days, however they are cut into words: ki sisa = kisisa, re'eh = reeh */
   const englishKey = tokens => tokens.map(latin).join("").replace(/kh/g, "ch").replace(/w/g, "v").replace(/(.)\1+/g, "$1");
 
-  return { englishKey, atzeres, chapterNumbers, chapterNumber, normSearchText, catalogSearchText, expandYearSearchTokens, buildQueryTerms, latin, chapterLetters: (n) => HEB_NUM_TO_STR.get(n) || "" };
+  return { englishKey, speller, chapterNumbers, chapterNumber, normSearchText, catalogSearchText, expandYearSearchTokens, buildQueryTerms, latin, chapterLetters: (n) => HEB_NUM_TO_STR.get(n) || "" };
 });

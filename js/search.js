@@ -4,7 +4,7 @@
   const A = window.OtzarApp, T = window.OtzarText, V = window.OtzarViews, { BOOT } = A, { esc, icon, length, facts, count } = V;
   const PAGE = 30, LETTERS = [..."והבלמשכד"], PREFIXES = [...LETTERS, ...LETTERS.flatMap(a => LETTERS.map(b => a + b))];
   // Words that say nothing here: every recording is a shiur of Reb Yoel
-  const NOISE = new Set("שיעור שיעורים שיעורי של על את עם ר רב הרב רבי יואל כהן קאהן reb rabbi yoel kahn shiur shiurim ביאור לימוד הקלטה הקלטות מה זה איך למה מי אני רוצה לשמוע איפה יש לומדים ללמוד שומעים להתחיל about what is the of on and in for how to where".split(" "));
+  const NOISE = new Set("שיעור שיעורים שיעורי של על את עם ר רב הרב רבי יואל כהן קאהן reb rabbi yoel kahn shiur shiurim ביאור לימוד הקלטה הקלטות מה זה מהי מהו מהם איך למה מי מיהו מתי האם איזה איזו אני רוצה לשמוע איפה יש לומדים ללמוד שומעים להתחיל דה וגו גו וכו כו כק שליטא זצל זל עה נע about what whats is the of on and in for how to where who why when".split(" "));
   const KEYS = Object.fromEntries([..."qwertyuiopasdfghjkl;zxcvbnm,./'"].map((k, i) => [k, "/'קראטוןםפשדגכעיחלךףזסבהנמצתץ.,"[i]]));
   const MONTHS = new Set("תשרי חשון חשוון מרחשון מרחשוון כסלו טבת שבט אדר ניסן אייר סיון סיוון תמוז אב אלול עומר".split(" "));
   const month = w => (MONTHS.has(w) ? w : /^[בל]/.test(w || "") && MONTHS.has(w.slice(1)) ? w.slice(1) : "");       // באב, לעומר
@@ -17,8 +17,9 @@
   /* ---- the index: one line of words for every folder and every lesson that says more than its folder ----
      Every different word is kept once and has a number, so a question is compared with each word once and not with each lesson. */
   const FINAL = { ך: "כ", ם: "מ", ן: "נ", ף: "פ", ץ: "צ" }, open = w => w.replace(/[ךםןףץ]/g, c => FINAL[c]);     // ניגון finds ניגונים
-  const words = text => open(T.catalogSearchText(text)).split(" ").filter(Boolean);
-  const plain = text => open(T.normSearchText(text, true)).split(" ").filter(Boolean);
+  let spelled = null;                                       // abbreviations in full (speller in js/text.js), for the names here and for the question
+  const words = text => [...new Set([spelled.canon(text), spelled.spell(text)].flatMap(s => open(T.catalogSearchText(s)).split(" ")).filter(Boolean))];
+  const plain = text => open(T.normSearchText(spelled.canon(text), true)).split(" ").filter(Boolean);
   // Letters י and ו inside a word may be written or not (תפילה, תפלה). Compared only when the word itself is nowhere.
   const frame = w => w[0] + w.slice(1, -1).replace(/[יו]/g, "") + w.slice(-1);
   // One spelling only adds letters to the other: ושוב and וישב are two words. So are ספירות and ספירת, שלום and שלם.
@@ -28,8 +29,9 @@
 
   function build(find) {
     if (index?.entries) return;
+    spelled = T.speller(find);
     const list = [], at = new Map(), code = w => at.get(w) ?? (at.set(w, list.length), list.push(w) - 1);
-    const field = (text, weight) => [[...new Set(words(text))].map(code), weight];
+    const field = (text, weight) => [words(text).map(code), weight];
     const shelves = BOOT.shelves.map((s, i) => ({ kind: "shelf", i, slug: s[0], name: s[1], fields: [field(s[1], 9), field(s[2], 7)], size: plain(s[1]).length, volumes: new Map(), chapters: new Set(), chapter: "" }));
     const same = new Map();
     index = { english: find.english, numbers: find.numbers, same, rebbes: new Map(find.rebbes.flatMap((names, i) => names.map(name => [whose(name), i]))) };
@@ -64,12 +66,18 @@
     entries.forEach((e, no) => { e.no = no; for (const [ids] of e.fields) for (const i of ids) holders[i].push(no); });
     const frames = new Map(), order = list.map((w, i) => [w, i]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     list.forEach((w, i) => { const f = frame(w); if (frames.has(f)) frames.get(f).push(i); else frames.set(f, [i]); });
-    index = { ...index, names, courses, by, shelves, units, lessons, volumes, books, short: find.short, whole: new Set(find.whole.map(open)), list, size: list.length, entries: entries.length, holders, at, frames, order, grades: new Map() };
+    index = { ...index, names, courses, by, shelves, units, lessons, volumes, books, weekly: new Set(find.weekly.map(weekKey)), whole: new Set(find.whole.map(open)), list, size: list.length, entries: entries.length, holders, at, frames, order, grades: new Map() };
   }
   const sound = w => (/[a-z]/.test(w) ? T.latin(w) : open(w));
 
   /* ---- the question ---- */
-  const split = text => T.catalogSearchText(text, true).split(" ").filter(Boolean);
+  const split = text => T.catalogSearchText(spelled.canon(text), true).split(" ").filter(Boolean);
+  /* "הפרשה של השבוע", "parsha of the week": the parsha that the home page shows this week */
+  const weekKey = text => split(text).filter(w => !NOISE.has(w)).map(sound).join(" ");
+  function thisWeek() {
+    const ids = [...A.weekHtml(new Date(), "parsha").matchAll(/data-play-unit="([^"]+)"/g)].map(m => m[1]);
+    return ids.map(id => index.units.find(e => e.shelf.slug === "parsha" && e.u[2] === id)).filter(Boolean);
+  }
   /* Names written in English become Hebrew first, the longest name first: "simchas torah" is not "simcha" and "torah" */
   function hebrew(tokens) {
     const out = [];
@@ -154,18 +162,18 @@
   }
   const alternatives = w => (index.same.get(w) || [w]);
   function read(text) {
-    const s = T.catalogSearchText(text, true).replace(/(^| )(?:chapter|perek) (\d+)(?= |$)/g, "$1פרק#$2#").replace(/(^| )(?:volume|vol|chelek|part) (\d+)(?= |$)/g, "$1חלק $2");
+    const s = T.catalogSearchText(spelled.canon(text), true).replace(/(^| )(?:chapter|perek) (\d+)(?= |$)/g, "$1פרק#$2#").replace(/(^| )(?:volume|vol|chelek|part) (\d+)(?= |$)/g, "$1חלק $2");
     const line = dates(hebrew(s.split(" ").filter(Boolean))), ask = readBook(line), terms = [], dull = [];
     const add = list => {
       const at = list.findIndex(w => w.startsWith("יום#"));
       if (at >= 0) {                                        // the day is never a chapter, and the month is written with ב or without
-        const days = list.slice(at), end = days.findIndex(w => !w.startsWith("יום#")), also = { 9: ["תשעה"], 10: ["יוד"], 18: ["חי"], 20: ["כפ"] };
+        const days = list.slice(at), end = days.findIndex(w => !w.startsWith("יום#")), also = { 6: ["ואו"], 9: ["תשעה"], 10: ["יוד"], 18: ["חי"], 20: ["כפ"] };
         add(list.slice(0, at));
         for (const w of days.slice(0, end)) { const n = +w.split("#")[1], letters = T.chapterLetters(n); terms.push({ typed: letters, alts: [letters, ...(also[n] || [])].map(x => [open(x)]) }); }
         terms.push({ typed: days[end], alts: alternatives(open(days[end])).flatMap(w => [[w], ["ב" + w]]) });
         return add(days.slice(end + 1));
       }
-      const line = list.map((w, i) => index.short[w] || (w === "ד" && /^(?:אחדות|אהבת|יראת|עבודת|אמונת|ידיעת)$/.test(list[i - 1]) ? "ה" : w)).join(" ");
+      const line = list.map((w, i) => w === "ד" && /^(?:אחדות|אהבת|יראת|עבודת|אמונת|ידיעת)$/.test(list[i - 1]) ? "ה" : w).join(" ");
       for (const t of T.buildQueryTerms(line)) {
         const typed = [].concat(t).at(-1), alts = [].concat(t).map(x => x.split(" ").map(open));
         const n = alts.length === 1 && typed.length < 4 && typed !== "ה" && T.chapterNumber(typed);      // "תניא לב" means chapter 32 as well as the word
@@ -236,13 +244,18 @@
   const bare = w => (w.length > 3 && /^[הבלוכמש]/.test(w) ? alternatives(w.slice(1)) : []);
 
   function search(text, lang) {
+    if (index.weekly.has(weekKey(text))) {
+      const shelf = index.shelves.find(s => s.slug === "parsha"), now = thisWeek(), fits = now.filter(e => !lang || e.langs.split(",").includes(lang));
+      return { terms: [], missing: [], near: false, pages: fits.map(e => ({ ...e, week: true })), shelves: !lang || index.by[lang].has(shelf) ? [shelf] : [], volumes: [], list: [], maybe: [], weekless: fits.length ? [] : now };
+    }
     const i = readBook(split(text)) ? undefined : index.rebbes.get(whose(text));
     if (i === undefined) return find(text, lang);
     const [name, full] = BOOT.rebbes[i], mine = index.shelves.filter(s => BOOT.shelves[s.i][5] === i && (!lang || index.by[lang].has(s)));
     const rest = find(name.replace(/^אדמו״ר (?!הזקן)/, ""), lang, true);                       // his books, and then what has his name in it
     return { ...rest, missing: [], near: false, writer: mine.length && { name, full }, shelves: [...mine, ...rest.shelves.filter(s => !mine.includes(s))], list: rest.near ? [] : rest.list };
   }
-  function find(text, lang, strict) {
+  /* wide: a volume was asked for and does not have the rest of the question. 1 looks in the whole book, 2 everywhere */
+  function find(text, lang, strict, wide = 0) {
     const asked = read(text), missing = [], fitsLang = e => !lang || e.langs.split(",").includes(lang);
     if (!asked.terms.length && !asked.volume) return null;
     const terms = asked.terms.filter(t => {
@@ -255,11 +268,15 @@
       return t.grades.length || t.shelf;
     });
     const none = { terms, missing, near: false, lang, pages: [], shelves: [], volumes: [], list: [], maybe: [] };
-    if (asked.volume && !asked.volume.n) return { ...none, empty: asked.volume, shelves: [asked.volume.shelf] };
+    if (asked.volume && !asked.volume.n && !wide) return { ...none, empty: asked.volume, shelves: [asked.volume.shelf], list: terms.length ? elsewhere() : [] };
     if (!terms.length && !asked.volume && !asked.named.length) return none;
+    function elsewhere() {
+      for (const far of [1, 2]) { const r = find(text, lang, strict, far); if (r.list.length && !r.near) return r.list; }
+      return [];
+    }
     const whole = lang && !asked.volume && terms.length && terms.every(t => t.shelf);      // "תניא בעברית": all of the book that is in that language
 
-    const inside = asked.volume ? e => e.shelf === asked.volume.shelf && e.u[5] === asked.volume.name : null;
+    const inside = wide ? e => wide === 2 || e.shelf === asked.volume.shelf : asked.volume ? e => e.shelf === asked.volume.shelf && e.u[5] === asked.volume.name : null;
     const first = terms[0]?.grades[0]?.[0];
     const opens = e => (first && e.fields[0][0].length && first[e.fields[0][0][0]] >= 0.7 ? 3 : 0) - Math.min(4, e.size / 4);      // short names that open with the word come first
     const total = p => p.reduce((a, b) => a + b, 0), scores = new Map(), list = [], maybe = [];
@@ -278,7 +295,7 @@
       const own = terms.filter(t => inName(t, e) >= 5.4).length;
       if (!own && !inside && shelves.includes(e.shelf)) { if (whole) list.push([e, 0]); continue; }     // the book itself is offered above
       const exact = own === terms.length && e.size <= terms.length;                 // the name of the folder is exactly what was asked
-      list.push([e, inside && !terms.length ? 0 : opens(e) + total(p) + own * 4 + (own === terms.length && e.size <= terms.length + 1 ? 6 : 0) + (exact && e.ready ? 5 : 0)]);
+      list.push([e, inside && !terms.length ? 0 : opens(e) + total(p) + own * 4 + (own === terms.length && e.size <= terms.length + 1 ? 6 : 0) + (exact && e.ready ? 5 : 0) - (e.shelf.slug === "nigunim" ? 4 : 0)]);      // "בעל שם טוב": teachings before melodies
     }
     if (terms.length) for (const e of index.lessons) {
       if (!fitsLang(e) || (inside && !inside(e.unit))) continue;
@@ -302,6 +319,8 @@
       if (asked.shelf) shelves.push(asked.shelf);
       if (spread[rare] <= 40) found = best(all.filter(([e, p]) => p[rare] && fitsLang(e)).map(([e, p]) => [e, p.filter(Boolean).length * 20 + opens(e) + total(p)])).slice(0, 5);
     }
+    const absent = asked.volume && !wide && terms.length && !found.length ? asked.volume : null;      // the volume has nothing with these words: said above it
+    if (absent) return { ...none, volumes, absent, list: elsewhere(), maybe: fold(best(maybe)).slice(0, 10) };
     return { terms, missing, near, lang, pages, shelves, volumes, list: [...courses, ...fold(found)], maybe: near && found.length || found.length + shelves.length >= 10 ? [] : fold(best(maybe)).slice(0, 10) };
   }
 
@@ -349,9 +368,9 @@
     }
     const slug = e.shelf?.slug ?? e.unit.shelf.slug;
     if (e.kind === "unit") {
-      const [, , id, title, note, vol] = e.u, book = vol.startsWith(e.shelf.name) ? "" : show(e.shelf.name);
+      const [, , id, title, note, vol] = e.u, book = e.week || vol.startsWith(e.shelf.name) ? "" : show(e.shelf.name);
       const more = show(note), printed = slug === "melukat" && !more.includes("<mark>");      // when it was printed: a second year that only confuses here
-      return `<li class="row">${V.link(`${slug}/${id}`, "row-main", text(show(title || e.shelf.name), [book, vol !== title ? show(vol) : "", printed ? "" : more, amount(e)]))}
+      return `<li class="row">${V.link(`${slug}/${id}`, "row-main", text((e.week ? "פרשת השבוע: " : "") + show(title || e.shelf.name), [book, vol !== title ? show(vol) : "", printed ? "" : more, amount(e)]))}
         <button type="button" class="disc" data-play-unit="${id}"${e.u[13]?.[lang] ? ` data-play-set="${e.u[13][lang]}" data-at="0" data-unit="${id}"` : ""} data-slug="${slug}" aria-label="השמעה: ${esc(title)}">${icon("play")}</button></li>`;
     }
     const u = e.unit.u, said = original ? wording(e, terms) : "";
@@ -368,6 +387,7 @@
   const IDEAS = ["תניא פרק א", "באתי לגני", "אחדות השם", "פרשת השבוע", "י״ט כסלו", "גאולה", "לקו״ש חלק ו"];
   const chips = list => `<div class="chips">${list.map(([to, name]) => V.link(to, "chip", esc(name))).join("")}</div>`;
   const ask = q => ["search?q=" + encodeURIComponent(q), q];
+  const topicOf = terms => terms.map(t => t.typed).join(" ");
   const amountOf = r => r.pages.length + r.shelves.length + r.volumes.length + r.list.length;
   /* Everything in one language: the books that have it, and its series */
   function allIn(lang) {
@@ -402,20 +422,21 @@
       box.innerHTML = `<section><h2>אפשר לחפש למשל</h2>${chips(IDEAS.map(ask))}<p class="hint">אפשר לכתוב גם באנגלית, למשל tanya או basi legani.</p></section>`;
       return;
     }
-    const { terms, missing, near, pages, shelves, volumes, list, maybe, empty, writer } = results, n = amountOf(results);
+    const { terms, missing, near, pages, shelves, volumes, list, maybe, empty, writer, absent, weekless } = results, n = amountOf(results);
     const rows = [...pages, ...shelves, ...volumes, ...list], lost = missing.length ? `לא נמצא בשמות השיעורים: <b>${esc(missing.join(", "))}</b>.` : "";
     if (empty) {
       const words = `אין עדיין הקלטות על ${empty.shelf.name}, ${empty.name}.`;
       status(words);
-      box.innerHTML = `<div class="empty"><p><b>${esc(words)}</b></p><p>אפשר להמשיך לשאר הספר:</p></div><ul class="rows">${row(empty.shelf, terms)}</ul>`;
+      box.innerHTML = `<div class="empty"><p><b>${esc(words)}</b></p><p>${list.length ? `אבל מצאנו את ״${esc(topicOf(terms))}״ במקומות אחרים:` : "אפשר להמשיך לשאר הספר:"}</p></div><ul class="rows" id="foundList">${[...list.slice(0, PAGE), empty.shelf].map(e => row(e, terms, false, lang)).join("")}</ul>`;
       return;
     }
     status(n ? count(n, "תוצאה אחת", "תוצאות") : "לא נמצאו תוצאות", n);
-    const note = results.meant ? `<p class="hint">חיפשנו: <b>${esc(results.meant)}</b></p>` : !n ? "" : writer ? `<p class="hint">שיעורים על ספרי <b>${esc(writer.name)}</b>, ${esc(writer.full)}.</p>` : lost ? `<p class="hint">${lost} ${n === 1 ? "זו תוצאה" : "אלה תוצאות"} של שאר המילים.</p>` : near ? `<p class="hint">לא מצאנו את כל המילים יחד. ${n === 1 ? "זו התוצאה הקרובה" : "אלה התוצאות הקרובות"} ביותר.</p>` : "";
+    const topic = absent && topicOf(terms), week = weekless?.length ? `השבוע קוראים פרשת ${esc(weekless.map(e => e.u[3]).join(" ו"))}, ואין עליה עדיין שיעורים ב${V.LANG[lang]}.` : "";
+    const note = week && n ? `<p class="hint">${week}</p>` : absent ? `<p class="hint">לא מצאנו את <b>״${esc(topic)}״</b> ב${esc(absent.name.startsWith("חלק ") ? `${absent.shelf.name}, ${absent.name}` : absent.name)}.${list.length ? " מתחת לכרך מופיע מה שמצאנו במקומות אחרים." : ""}</p>` : results.meant ? `<p class="hint">חיפשנו: <b>${esc(results.meant)}</b></p>` : !n ? "" : writer ? `<p class="hint">שיעורים על ספרי <b>${esc(writer.name)}</b>, ${esc(writer.full)}.</p>` : lost ? `<p class="hint">${lost} ${n === 1 ? "זו תוצאה" : "אלה תוצאות"} של שאר המילים.</p>` : near ? `<p class="hint">לא מצאנו את כל המילים יחד. ${n === 1 ? "זו התוצאה הקרובה" : "אלה התוצאות הקרובות"} ביותר.</p>` : "";
     const yearly = list.slice(0, 6).filter(e => e.kind === "unit" && e.u[3].startsWith("באתי לגני")).length > 3 ? '<p class="hint">הרבי אמר מאמר בשם זה שנה אחר שנה, לקראת יו״ד שבט. הראשון הוא תשי״א.</p>' : "";
     const others = missing.length ? terms.map(t => t.typed).filter(w => /^[א-ת ]{3,}$/.test(w)).map(ask) : [];
     box.innerHTML = (n ? note + yearly + `<ul class="rows" id="foundList">${rows.slice(0, shown).map(e => row(e, terms, false, lang)).join("")}</ul>${rows.length > shown ? `<p><button type="button" class="btn ghost" data-act="find-more">עוד תוצאות (${V.num(rows.length - shown)})</button></p>` : ""}`
-      : `<div class="empty"><p><b>לא מצאנו את זה ${lang ? `ב${V.LANG[lang]}` : "באוצר"}.</b></p><p>${lost || "חיפשנו בשמות השיעורים, הספרים והפרשיות."} נסו מילה אחת מתוך השם, או התחילו מכאן:</p>
+      : `<div class="empty"><p><b>לא מצאנו את זה ${lang ? `ב${V.LANG[lang]}` : "באוצר"}.</b></p><p>${week || lost || "חיפשנו בשמות השיעורים, הספרים והפרשיות."} נסו מילה אחת מתוך השם, או התחילו מכאן:</p>
         ${chips([...(lang ? [[`search?lang=${lang}`, `כל מה שיש ב${V.LANG[lang]}`]] : []), ...others, ["topics", "מושגים בחסידות"], ["tanya", "תניא"], ask("גאולה"), ["nigunim", "ניגונים"], ["library", "כל הספרייה"]])}${lang ? `<p><button type="button" class="btn ghost" data-act="find-lang" data-value="">לחפש בכל השפות</button></p>` : ""}</div>`)
       + (maybe.length ? `<details class="vol"${n ? "" : " open"}><summary><h2>אולי קשור</h2><small>${count(maybe.length, "תוצאה אחת", "תוצאות")}</small>${icon("down")}</summary><ul class="rows">${maybe.map(e => row(e, terms, true)).join("")}</ul></details>` : "");
     A.mark();

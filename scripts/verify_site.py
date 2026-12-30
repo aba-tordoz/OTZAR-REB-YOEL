@@ -613,6 +613,19 @@ ORDINARY = """
 ניגון: ניגונים | ניגון שמחה: שמחה | סיפורים: סיפור | בעל שם טוב: בעל שם טוב | רמב״ם: רמב״ם | הדרן: הדרנים | מכתבי הרבי: מכתבי הרבי | תשמ״ג: תשמ״ג | חזרות תשמ״ז: תשמ״ז | סה״מ: מלוקט | לקו״ש: ליקוטי שיחות | שמ״ע: שמיני עצרת
 ahavas yisroel: אהבת ישראל | geulah: גאולה | bitachon: ביטחון | farbrengen: התוועדויות | niggunim: ניגונים | sichos: ליקוטי שיחות
 """
+# Abbreviations as they stand in the names on the site and in ordinary questions, and the same in full words: both must find the same
+ABBREVIATED = """
+ר״ח כסלו = ראש חודש כסלו = רח כסלו = rosh chodesh kislev | בר״ח שבט = ראש חודש שבט | ר״ח מנ״א = ראש חודש מנחם אב = ר״ח אב | ש״פ נח = שבת פרשת נח = שפ נח | וש״פ ויגש = שבת פרשת ויגש | פ׳ ויגש = פר׳ ויגש = פ ויגש = פרשת ויגש = לפ׳ ויגש | פ׳ זכור = פרשת זכור | ש״פ מטו״מ = שבת פרשת מטות מסעי
+ד״ה באתי לגני = ד"ה באתי לגני = דה באתי לגני = באתי לגני = דיבור המתחיל באתי לגני | ב״ל תשי״א = באתי לגני תשי״א | מוצש״ק משפטים = מוצ״ש משפטים = מוצאי שבת משפטים = מוצאי שבת קודש משפטים = motzei shabbos mishpatim | אחש״פ = אחרון של פסח = acharon shel pesach | שש״פ = שביעי של פסח
+חוה״מ סוכות = חוהמ״ס = חול המועד סוכות = חול המועד חג הסוכות | שבת חוה״מ = שבת חול המועד | יו״ד שבט = י׳ שבט = יוד שבט = yud shvat | כ״ף מנחם אב = כ׳ מנ״א = כ׳ אב | ח״י אלול = י״ח אלול = חי אלול | וא״ו תשרי = ו׳ תשרי | שבת מבה״ח אדר = שבת מברכים אדר = שבת מברכים החודש אדר
+שמע״צ = שמ״ע = שמיני עצרת | שמחת״ת = ש״ת = שמחת תורה | עשי״ת = עשרת ימי תשובה | יוה״כ = יו״כ = יום הכיפורים = יום כיפור | ר״ה = ראש השנה | ערב ר״ה = ער״ה = ערב ראש השנה | חה״ש = חג השבועות = שבועות | חה״ס = חג הסוכות = סוכות | חה״פ = חג הפסח = פסח | יו״ט = יום טוב | עש״ק = ערב שבת קודש | הו״ר = הושענא רבה
+תניא פ׳ ל״ב = תניא פל״ב = תניא פרק ל״ב = תניא פ 32 | אגה״ק סי׳ כ = אגרת הקודש סימן כ | לקו״ש ח״ו = לקוטי שיחות חלק ו | לקו״ת = לקוטי תורה | תו״א = תורה אור | סה״מ = ספר המאמרים | ניגוני הבעש״ט = ניגוני הבעל שם טוב = ניגוני בעל שם טוב | הקב״ה = הקדוש ברוך הוא | הדרן על מס׳ ברכות = הדרן על מסכת ברכות
+אדה״ז = אדמוה״ז = אדמו״ר הזקן | רשב״י = שמעון בר יוחאי | אוא״ס = אור אין סוף | ביהמ״ק = בית המקדש | תחה״מ = תחיית המתים | תו״מ = תורה ומצוות | מס״נ = מסירת נפש | קונ׳ ח״י אלול = קונטרס ח״י אלול | גדול יהי׳ כבוד = גדול יהיה כבוד | הללוי׳ = הללויה
+מהי חסידות = מהו חסידות = מה היא חסידות = מה זה חסידות | מהו משיח = מה זה משיח = משיח
+הפרשה של השבוע = פרשת השבוע = פרשת השבוע הזה = שיעור על הפרשה = הפרשה = מה הפרשה השבוע = השבוע = parsha of the week = this week's parsha = weekly parsha
+"""
+# Abbreviations that are names in themselves: nobody writes them in full
+KNOWN = "אדמור כק חבד רמבם הרמבם ברמבם רשבי ורשבי דרשבי הרשב הרייצ מוהרייצ מהורייצ מהרש המהרש הבעשט השס חתת רשי וגו גו וכו כו מר ר הר ה הוי הקבה"
 # A Rebbe by any of his names: his books first, in the order of the library
 REBBES = """
 אדמו״ר הזקן: אדמו״ר הזקן, אדמוה״ז, בעל התניא, הרבי הזקן, רבינו הזקן, רבי שניאור זלמן מליאדי, alter rebbe, the Alter Rebbe's books, baal hatanya, שיעורים על ספרי אדמו״ר הזקן, מאמרי אדמו״ר הזקן
@@ -629,7 +642,7 @@ def search():
         ("תניא פרק א", "פרק א", "תניא"), ("תניא לב", "פרק ל״ב", "תניא"), ("תניא פל״ב", "פרק ל״ב", "תניא"), ("tanya 32", "פרק ל״ב", "תניא"), ("tanya chapter 5", "פרק ה", "תניא"), ("אגה״ק סימן כ", "סימן כ", "אגרת הקודש"), ("אגה״ת ד", "פרק ד", "אגרת התשובה"),
         ("torah or", "תורה אור", ""), ("likutei torah", "לקוטי תורה", ""), ("likkutei sichot", "ליקוטי שיחות", ""), ("shaar hayichud", "שער היחוד והאמונה", ""), ("igeres hateshuva", "אגרת התשובה", ""), ("hemshech samech vov", "המשך תרס״ו", ""), ("ayin beis", "המשך תער״ב", ""), ("tanya", "תניא", ""), ("תניא חלק ב", "שער היחוד והאמונה", ""),
         ("לקו״ש חלק ו", "ליקוטי שיחות, חלק ו", ""), ("לקו\"ש ח\"ו", "ליקוטי שיחות, חלק ו", ""), ("לקו״ש חט״ו", "ליקוטי שיחות, חלק ט״ו", ""), ("likutei sichos 6", "ליקוטי שיחות, חלק ו", ""), ("melukat 3", "מלוקט ג׳", "מלוקט"), ("מלוקט ג", "מלוקט ג׳", "מלוקט"), ("חזרות תשמ״ג", "תשמ״ג", "חזרות"), ("המשך תרנ״ט", "המשך תרנ״ט", "הרש״ב"),
-        ("פרשת בראשית", "בראשית", "פרשת השבוע"), ("פרשת שמות", "שמות", "פרשת השבוע"), ("פרשת נח", "נח", "פרשת השבוע"), ("parshas noach", "נח", "פרשת השבוע"), ("חקת", "חוקת", "פרשת השבוע"), ("בחקתי", "בחוקותי", "פרשת השבוע"), ("בחוקתי", "בחוקותי", "פרשת השבוע"), ("ניצבים", "נצבים", "פרשת השבוע"), ("פרשת השבוע", "פרשת השבוע", ""),
+        ("פרשת בראשית", "בראשית", "פרשת השבוע"), ("פרשת שמות", "שמות", "פרשת השבוע"), ("פרשת נח", "נח", "פרשת השבוע"), ("parshas noach", "נח", "פרשת השבוע"), ("חקת", "חוקת", "פרשת השבוע"), ("בחקתי", "בחוקותי", "פרשת השבוע"), ("בחוקתי", "בחוקותי", "פרשת השבוע"), ("ניצבים", "נצבים", "פרשת השבוע"), ("ר״ח כסלו", "ר״ח כסלו", "התוועדויות"), ("ר״ח כסלו תש״נ", "ר״ח כסלו תש״נ", "התוועדויות"), ("ר״ח שבט", "ר״ח שבט", "התוועדויות"), ("ש״פ נח", "נח", "פרשת השבוע"), ("פ׳ ויגש", "ויגש", "פרשת השבוע"), ("ד״ה באתי לגני תשיא", "באתי לגני (תשי״א)", "מלוקט"), ("מהי חסידות", "ענינה של תורת החסידות", ""), ("פרשת השבוע", "פרשת השבוע", ""),
         ("אחדות השם", "אחדות ה׳", "דרך מצותיך"), ("אחדות ה׳", "אחדות ה׳", "דרך מצותיך"), ("אמונת השם", "אמונת ה׳", "הקב״ה ואמונה"), ("תחית המתים", "תחיית המתים, שכר ועונש", ""), ("באתי לגני", "באתי לגני (תשי״א)", "מלוקט"), ("basi legani", "באתי לגני (תשי״א)", "מלוקט"), ("ניגון ד בבות", "ניגון ד׳ בבות לאדמו״ר הזקן (4 הקלטות)", "ניגונים"),
         ("bati legani", "באתי לגני (תשי״א)", "מלוקט"), ("basi l'gani", "באתי לגני (תשי״א)", "מלוקט"), ("Basi L’Gani", "באתי לגני (תשי״א)", "מלוקט"), ("bati lgani 5712", "באתי לגני (תשי״ב)", "מלוקט"), ("niggun", "ניגונים", ""), ("alter rebbe niggun", "ניגוני אדמו״ר הזקן", "ניגונים"),
         ("הקדמת התניא", "דף השער והקדמה", "תניא"), ("הקדמה לתניא", "דף השער והקדמה", "תניא"), ("תניא הקדמה", "דף השער והקדמה", "תניא"), ("hakdamas hatanya", "דף השער והקדמה", "תניא"), ("introduction to the Tanya", "דף השער והקדמה", "תניא"),
@@ -650,6 +663,31 @@ def search():
         usual = [tuple(x.strip() for x in one.split(":")) for one in ORDINARY.replace("\n", "|").split("|") if one.strip()]
         lost = [(q, want, got[:1]) for q, want in usual for got in [ask(q)] if not got or want not in got[0][0]]
         check(f"search: {len(usual)} ordinary questions", len(usual) >= 60 and not lost, lost)
+        both = lambda q: (ask(q), p.inner_text("#found"))[1]
+        groups = [[q.strip() for q in one.split("=")] for one in ABBREVIATED.strip().replace("\n", "|").split("|")]
+        apart = [(group[0], q) for group in groups for want in [both(group[0])] for q in group[1:] if both(q) != want]
+        check(f"search: {len(groups)} abbreviations find what the full words find", len(groups) > 50 and not apart, apart)
+        tables = p.evaluate("(f => [f.short, f.signed])(OtzarApp.data('find'))")
+        signed = lambda w: w + "׳" if w in ("פרש", "סי", "סע", "עמ", "מס", "הל", "קונ", "קונט", "יהי", "תהי", "הי", "והי", "ואהי", "הללוי", "בפומי") else w[:-1] + "״" + w[-1]
+        apart = [w for table in tables for w, full in table.items() if both(signed(w)) != both(full)] + [w for w, full in tables[0].items() if both(w) != both(full)]
+        check(f"search: all {sum(map(len, tables))} abbreviations of search_words.json", not apart, apart)
+        unknown = p.evaluate("""names => { const f = OtzarApp.data('find'), known = [...names, ...Object.keys(f.numbers)], { spell } = OtzarText.speller(f), out = new Set();
+          for (const text of [...f.u.flatMap(u => u.slice(3, 6)), ...f.l.flatMap(l => [l[3], l[8] || ''])]) for (const w of text.match(/[א-ת]+(?:״[א-ת](?![א-ת״])|׳)/g) || []) {
+            const bare = w.replace(/[״׳]/g, ''), rest = bare.replace(/^[ובלמכד]/, '');
+            if (spell(w) === w && ![bare, rest].some(x => known.includes(x) || OtzarText.chapterNumber(x) || /^ה?ת[רש]|^ה?(?:תער|עתר|עטר)|^תנש/.test(x))) out.add(w); }
+          return [...out]; }""", KNOWN.split())
+        check("search: no abbreviation in the names on the site is unknown (add it to short or signed in search_words.json)", not unknown, unknown)
+        # this week's parsha, as on the home page
+        week = p.evaluate("[...OtzarApp.weekHtml(new Date(), 'parsha').matchAll(/data-play-unit=\"([^\"]+)\"/g)].map(m => m[1])")
+        ask("הפרשה של השבוע")
+        links = p.evaluate("[...document.querySelectorAll('#foundList a')].map(a => a.getAttribute('href'))")
+        check("search: this week's parsha is first, and then the shelf", [x.split("/")[-1] for x in links] == [*week, "parsha"], (week, links))
+        # a volume that does not have the rest of the question
+        for q, volume, there in [("מלוקט ג באתי לגני תשיא", "מלוקט ג׳", "באתי לגני (תשי״א)"), ("לקו״ש חלק ה וארא", "ליקוטי שיחות, חלק ה", "וארא"), ("לקוטי שיחות טו נח", "ליקוטי שיחות, חלק ט״ו", "נח"), ("לקו״ש חלק יב נח", "ליקוטי שיחות, חלק י״ב", "נח")]:
+            got = [t for t, _ in ask(q)]
+            check(f"search: {q}: says that it is not in that volume, and shows where it is", volume in p.inner_text("#found") and re.search("לא מצאנו את|אין עדיין", p.inner_text("#found")) and any(t.startswith(there) for t in got[:2]), got[:3])
+        got = ask("מלוקט א באתי לגני תשיא")
+        check("search: a maamar that is in the volume asked for", got[1][0] == "באתי לגני (תשי״א)" and "לא מצאנו" not in p.inner_text("#found"), got[:3])
         for line in REBBES.strip().splitlines():
             name, asked = [x.strip() for x in line.split(":")]
             books = p.evaluate("name => OTZAR_BOOT.shelves.filter(s => s[5] === OTZAR_BOOT.rebbes.findIndex(r => r[0] === name)).map(s => s[1])", name)
