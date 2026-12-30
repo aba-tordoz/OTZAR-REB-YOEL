@@ -66,7 +66,7 @@
     const t = P.current();
     notedAt = P.time();
     try {
-      if (t) sessionStorage.setItem(NOW, JSON.stringify([t.id, P.state.status === "ended" ? 0 : Math.floor(notedAt), t.slug, t.unit, t.set]));
+      if (t) sessionStorage.setItem(NOW, JSON.stringify([t.id, P.state.status === "ended" ? 0 : Math.floor(notedAt), t.slug, t.unit, t.set, t.course]));
       else sessionStorage.removeItem(NOW);
     } catch { /* no storage */ }
   }
@@ -75,13 +75,13 @@
   P.bus.addEventListener("time", () => { if (P.current() && Math.abs(P.time() - notedAt) >= 5) note(); });
   for (const name of ["pagehide", "visibilitychange"]) addEventListener(name, () => { if (P.current()) note(); });
   async function reopen() {
-    const [id, at, slug, unit, set] = noted() || [];
+    const [id, at, slug, unit, set, course] = noted() || [];
     if (!id || P.current()) return;
     const b = BOOT.shelves.some(s => s[0] === slug) && await book(slug), u = b && V.unitOf(b, unit);
     const place = u ? (b.s[set]?.[2] || []).findIndex(l => b.l[l][1][0][2] === id) : -1;
     // The same recording it was heard in. If the book has changed since, wherever the lesson is now.
     const f = place >= 0 ? { slug, book: b, unit: u, set, at: place } : await findId(id, slug, unit);
-    if (f && !P.current()) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at), { paused: true, waited: true, at });
+    if (f && !P.current()) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at, course), { paused: true, waited: true, at });
   }
   function watchVersions() {
     const worker = navigator.serviceWorker, mine = new URL(document.querySelector('script[src*="data/boot.js"]').src).searchParams.get("v");
@@ -115,7 +115,7 @@
     const place = V.placeOf(b, l => l === +lesson);
     return place && { slug: home, book: b, ...place, part: +part };
   }
-  const trackAt = (slug, b, unit, set, at) => V.track(V.shelfOf(BOOT, slug), b, unit, set, at);
+  const trackAt = (slug, b, unit, set, at, series) => V.track(V.shelfOf(BOOT, slug), b, unit, set, at, series);
   async function trackById(id, slug, unit) { const f = await findId(id, slug, unit); return f && trackAt(f.slug, f.book, f.unit, f.set, f.at); }
 
   /* ================= what the visitor keeps on this phone ================= */
@@ -178,9 +178,9 @@
   const isSaved = track => track.parts.some(p => saved.includes(p[2]));
   function keep(track) {
     reread();
-    const on = !isSaved(track);
+    const on = !isSaved(track), was = saved;
     saved = on ? [track.id, ...saved] : saved.filter(id => !track.parts.some(p => p[2] === id));
-    P.save(KEYS.saved, saved);
+    if (!P.save(KEYS.saved, saved)) { saved = was; return toast("הדפדפן לא מאפשר לאתר לשמור במכשיר הזה. אולי נגמר המקום, או שהגלישה פרטית."); }
     putCards(on ? { ["+" + track.id]: cardFrom(track) } : {});
     toast(on ? "השיעור נשמר. הוא מחכה ב״שלי״." : "השיעור הוסר מהשמורים");
     drawPlayer();
@@ -402,7 +402,7 @@
     clearTimeout(closing);
     closing = 0;
     const now = performance.now();
-    if (spot && now - spot.at < 600) spot.until = now + 350;                 // closed by that tap, not by the Back button later on
+    if (spot && now - spot.at < 600) spot.until = now + 500;                 // closed by that tap, not by the Back button later on
     while (layers.length > want) {
       const { el, back } = layers.pop();
       placeToast();
@@ -433,6 +433,8 @@
     }
     open(e.state || {});
   });
+  // A page that did not load for lack of a connection opens by itself when it returns
+  addEventListener("online", () => { if (page.querySelector("[data-act=again]")) open(); });
   addEventListener("hashchange", () => { if (!layers.length && !history.state) open(); });
   for (const el of [$("full"), $("sheet")]) {
     el.addEventListener("cancel", e => { e.preventDefault(); closeLayer(); });
@@ -471,16 +473,18 @@
     const shelf = V.shelfOf(BOOT, slug), all = [];
     let index = 0;
     const add = (u, s) => b.s[s][2].forEach((_, k) => { if (s === set && k === at && (u.id === unit.id || !all.found)) { index = all.length; all.found = u.id === unit.id || !all.found; } all.push(trackAt(slug, b, u, s, k)); });
-    const c = b.c.find(x => (course ? x[0] === course : x[3].includes(set)));
+    const c = b.c.find(x => x[0] === course && x[3].includes(set)) || b.c.find(x => x[3].includes(set));
     if (shelf.voices === "songs") b.u.forEach((_, i) => { const u = V.readUnit(b, i); add(u, u.sets[0]); });
     else if (c && shelf.voices !== "topics") {             // a lesson on several chapters stands in each of them, and plays once: in the chapter that was opened
-      const units = c[4].map(n => V.readUnit(b, n)), exact = c[3].findIndex((s, k) => s === set && units[k].id === unit.id), here = exact < 0 ? c[3].indexOf(set) : exact;
+      const units = c[4].map(n => V.readUnit(b, n)), list = V.courseLessons(b, c), n = new Map(list.map((x, i) => [x.l, i + 1]));
+      if (c[0] === course) return [list.map((x, i) => trackAt(slug, b, units[x.k], x.set, x.at, { id: c[0], n: i + 1, of: list.length })), n.get(b.s[set][2][at]) - 1];
+      const exact = c[3].findIndex((s, k) => s === set && units[k].id === unit.id), here = exact < 0 ? c[3].indexOf(set) : exact;
       const mine = new Set(b.s[set][2]), done = new Set();
       c[3].forEach((s, k) => b.s[s][2].forEach((l, i) => {
         if (k !== here && (mine.has(l) || done.has(l))) return;
         done.add(l);
         if (k === here && i === at) index = all.length;
-        all.push(trackAt(slug, b, units[k], s, i));
+        all.push(trackAt(slug, b, units[k], s, i, { id: c[0], n: n.get(l), of: list.length, opened: k === here }));
       }));
     }
     else if (shelf.voices === "topics") V.orderSets(b, unit.sets, language).forEach(s => add(unit, s));
@@ -512,7 +516,7 @@
     const b = loaded.get("books/" + d.slug);
     if (!b) return {};
     if (d.playCourse) {
-      const lessons = b.c.find(c => c[0] === d.playCourse)?.[3].flatMap(s => b.s[s][2]);
+      const c = b.c.find(x => x[0] === d.playCourse), lessons = c && V.courseLessons(b, c).map(x => x.l);
       return lessons && started(b, lessons, nextLesson(b, lessons)) ? { text: "להמשיך את הסדרה" } : {};
     }
     const unit = d.playUnit && V.unitOf(b, d.playUnit), shelf = V.shelfOf(BOOT, d.slug);
@@ -556,8 +560,8 @@
   function playCourse(slug, b, id) {
     const c = b.c.find(x => x[0] === id);
     if (inCourse(slug, b, id)) return P.toggle();
-    const flat = c[3].flatMap((s, k) => b.s[s][2].map((l, at) => ({ s, k, at, l }))), start = flat[nextLesson(b, flat.map(f => f.l))];
-    playAt(slug, b, V.readUnit(b, c[4][start.k]), start.s, start.at, id);
+    const all = V.courseLessons(b, c), start = all[nextLesson(b, all.map(x => x.l))];
+    playAt(slug, b, V.readUnit(b, c[4][start.k]), start.set, start.at, id);
   }
   function playFound(id, f) {
     if (!f) return toast("השיעור לא נמצא");
@@ -641,16 +645,16 @@
       b.querySelector("use").setAttribute("href", playing || busy ? "#i-pause" : stuck ? "#i-retry" : "#i-play");
       b.setAttribute("aria-label", label);
     }
-    for (const el of document.querySelectorAll("[data-now=title]")) el.textContent = t.title;
-    for (const el of document.querySelectorAll("[data-now=sub]")) el.textContent = stuck ? trouble() : t.sub;
-    mini.querySelector(".mini-open").setAttribute("aria-label", `פתיחת הנגן: ${t.title}, ${stuck ? trouble() : t.sub}`);
+    for (const el of document.querySelectorAll("[data-now=title]")) el.textContent = t.name;
+    for (const el of document.querySelectorAll("[data-now=sub]")) el.textContent = stuck ? trouble() : t.small;
+    mini.querySelector(".mini-open").setAttribute("aria-label", `פתיחת הנגן: ${t.name}, ${stuck ? trouble() : t.small}`);
     if (mini.dataset.slug !== t.slug) {
       mini.dataset.slug = t.slug;
       for (const el of document.querySelectorAll("[data-now=cover]")) el.innerHTML = V.cover(shelf);
     }
     const from = $("fullFrom");
     from.textContent = t.from || shelf.name;
-    $("fullTopic").textContent = facts([t.about === t.from ? "" : t.about, t.topic, t.take]);
+    $("fullTopic").innerHTML = V.line(facts([t.about === t.from ? "" : t.about, t.topic, t.line]).split(" · "));          // escapes the text; no dot is left hanging at the end of a line
     from.href = addressOf(`${t.slug}/${t.unit}`);
     from.dataset.go = `${t.slug}/${t.unit}`;
     const heart = $("fullSave"), on = isSaved(t);
@@ -666,11 +670,16 @@
     $("fullPrev").disabled = false;
     for (const b of document.querySelectorAll("[data-act=next]")) b.disabled = !P.hasNext();
     const up = s.queue[s.index + 1], after = up ? null : unitAfter(t), box = $("fullNext");
-    box.innerHTML = up ? `<small>הבא בתור</small><b>${esc(up.title)}</b>` : after ? `<small>להמשיך אל</small><b>${esc(after[1])}</b>` : "";
+    box.innerHTML = up ? `<small>הבא בתור</small><b>${esc(facts([up.name, up.n && `שיעור ${up.n} בסדרה`]))}</b>` : after ? `<small>להמשיך אל</small><b>${esc(after[1])}</b>` : "";
     box.hidden = !up && !after;
     if (after) { delete box.dataset.act; box.dataset.playUnit = after[0]; box.dataset.slug = t.slug; } else { box.dataset.act = "queue"; delete box.dataset.playUnit; }
     $("fullError").hidden = !stuck;
-    if (stuck) $("fullErrorLink").href = P.fileUrl(t.parts[s.part][0]);
+    if (stuck) {
+      const offline = navigator.onLine === false, tube = P.isVideoOnly();
+      $("fullErrorText").textContent = offline || !tube ? trouble() + "." : answers ? "השיעור לא נפתח ביוטיוב." : BLOCKED;
+      $("fullErrorLink").hidden = offline || tube;         // under a YouTube lesson there is a link of its own
+      $("fullErrorLink").href = P.fileUrl(t.parts[s.part][0]);
+    }
     const watch = videoOf(t);
     $("fullWatch").hidden = !watch || P.isVideoOnly();
     drawYouTube(t);
@@ -688,6 +697,7 @@
 
   /* ---- a lesson on YouTube plays in YouTube's own frame. The two talk by messages, as in YouTube's official player code. ---- */
   const TUBE = "https://www.youtube-nocookie.com";
+  const BLOCKED = "השיעור הזה נמצא רק ביוטיוב, ויוטיוב לא נפתח כאן. אולי הוא חסום בחיבור שלכם.";
   let frame = null, answers = false;
   const tell = message => frame?.contentWindow?.postMessage(JSON.stringify({ id: "fullVideo", channel: "widget", ...message }), TUBE);
   const order = (func, ...args) => tell({ event: "command", func, args });
@@ -710,8 +720,8 @@
       if (frame !== mine || answers) return;
       if (knocks++ < 16) { tell({ event: "listening" }); return setTimeout(knock, 500); }
       // Eight seconds without an answer: many of our visitors have a filtered connection
-      $("fullVideo").querySelector(".hint").innerHTML = '<b role="alert">השיעור הזה נמצא רק ביוטיוב, ויוטיוב לא נפתח כאן. אולי הוא חסום בחיבור שלכם.</b>';
-      if (P.state.autoplay) P.giveUp(P.position());
+      const hint = $("fullVideo").querySelector(".hint");
+      if (P.state.autoplay) { hint.remove(); P.giveUp(P.position()); } else hint.innerHTML = `<b role="alert">${BLOCKED}</b>`;      // told once: a lesson that was asked for says it with its way to try again
     };
     frame.addEventListener("load", knock, { once: true });
   }
@@ -729,7 +739,7 @@
     if (act === "pause") return order("pauseVideo");
     if (answers && P.state.status !== "error") { if (act === "seek") return order("seekTo", at, true); order("playVideo"); return openFull(); }
     dropFrame();                                           // no answer from the frame: a new one, at the right place
-    if (act === "play") { P.state.autoplay = true; openFull(); }
+    if (act === "play") { P.state.autoplay = true; if (P.state.status === "error") P.videoNews({ code: 3 }); openFull(); }
     drawPlayer();
   };
   // YouTube allows playing only while its picture is on the screen
@@ -764,7 +774,7 @@
     clearTimeout(letGo);
     letGo = setTimeout(() => { if (dragging) { dragging = false; drawTime(); } }, 200);
   });
-  function openFull() { if (!P.current()) return; layer(full); drawPlayer(); $("fullTitle").focus({ preventScroll: true }); }
+  function openFull() { if (!P.current()) return; if (toastBox.querySelector("[data-act=retry]")) hideToast(); layer(full); drawPlayer(); $("fullTitle").focus({ preventScroll: true }); }
 
   P.bus.addEventListener("change", drawPlayer);
   P.bus.addEventListener("track", () => { dragging = false; drawPlayer(); });
@@ -805,7 +815,7 @@
   async function lessonSheet(track) {
     chosen = track;
     const files = track.parts.length;
-    sheet(track.title, `<p class="hint">${esc(facts([track.sub, track.take, length(track.d)]))}</p><ul class="options">
+    sheet(track.name, `<p class="hint">${esc(facts([track.sub, track.line, length(track.d)]))}</p><ul class="options">
       ${option("keep", isSaved(track) ? "heart-full" : "heart", isSaved(track) ? "הסרה מהשמורים" : "שמירה")}
       ${option("share-track", "share", "שיתוף")}
       ${track.parts.map((p, i) => outside(P.fileUrl(p[0]), "download", (p[0][0] === "y" ? "פתיחה ביוטיוב" : "הורדה") + (files > 1 ? `, חלק ${i + 1} מתוך ${files}` : ""))).join("")}
@@ -840,7 +850,7 @@
   function queueSheet() {
     const { queue, index } = P.state, from = Math.max(0, index - 3), rows = queue.slice(from, from + 100);
     sheet("התור", `<ol class="rows queue">${rows.map((t, i) => `<li class="row${from + i === index ? " now" : ""}"><button type="button" class="row-main" data-act="jump" data-at="${from + i}"${from + i === index ? ' aria-current="true"' : ""}>
-      <span class="n"><i>${from + i + 1}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="row-text"><b>${esc(t.title)}</b><small>${esc(t.topic || t.sub)}</small></span><span class="time">${esc(length(t.d))}</span></button></li>`).join("")}</ol>
+      <span class="n"><i>${from + i + 1}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="row-text"><b>${esc(t.name)}</b><small>${esc(t.topic || t.sub)}</small></span><span class="time">${esc(length(t.d))}</span></button></li>`).join("")}</ol>
       ${from + 100 < queue.length ? `<p class="hint">ועוד ${V.num(queue.length - from - 100)} שיעורים אחריהם.</p>` : ""}
       <label class="switch"><input type="checkbox" id="autoNext"${P.state.autoNext ? " checked" : ""}><span>להמשיך לשיעור הבא מעצמו</span></label>`);
     $("autoNext").addEventListener("change", e => P.autoNext(e.target.checked));
@@ -1016,12 +1026,17 @@
   });
 
   function theme(value) {
-    if (value) P.save(KEYS.theme, value); else localStorage.removeItem(KEYS.theme);
+    if (value) P.save(KEYS.theme, value); else try { localStorage.removeItem(KEYS.theme); } catch { /* no storage: nothing was kept */ }
     window.otzarTheme();
   }
 
   /* ================= clicks ================= */
-  const trackOf = d => { const b = loaded.get("books/" + d.slug); return trackAt(d.slug, b, V.unitOf(b, d.unit), +d.set, +d.at); };
+  const trackOf = d => {
+    const b = loaded.get("books/" + d.slug), place = [d.slug, b, V.unitOf(b, d.unit), +d.set, +d.at];
+    if (!d.course) return trackAt(...place);
+    const [all, i] = queueOf(...place, d.course);          // on the page of a series: with its number there
+    return all[i];
+  };
   let cleared = [];
   const ACTS = {
     close: closeLayer, again: () => open(), full: openFull, toggle: () => { P.unlock(); if (!["playing", "loading"].includes(P.state.status)) choose(); P.toggle(); }, next: () => P.next(), previous: () => P.previous(), back15: () => P.skip(-15), forward30: () => P.skip(30),

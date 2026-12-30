@@ -124,14 +124,23 @@ function getQueryParams(req) {
   }
 }
 
-async function readBounded(body, maxBytes) {
+/* until: the moment to stop waiting for a slow source. What has arrived by then is returned, with .cut set. */
+async function readBounded(body, maxBytes, until = Infinity) {
   if (!body || typeof body.getReader !== "function") return Buffer.alloc(0);
   const reader = body.getReader();
+  let timer, cut = false;
+  const late = until === Infinity ? null : new Promise(done => { timer = setTimeout(done, Math.max(0, until - Date.now()), { late: true }); });
   const chunks = [];
   let total = 0;
   try {
     while (total < maxBytes) {
-      const { value, done } = await reader.read();
+      const next = reader.read(), { value, done, late: over } = await (late ? Promise.race([next, late]) : next);
+      if (over) {
+        cut = true;
+        next.catch(() => {});
+        reader.cancel().catch(() => {});
+        break;
+      }
       if (done || !value) break;
       const room = maxBytes - total;
       const slice = value.byteLength > room ? value.subarray(0, room) : value;
@@ -143,9 +152,17 @@ async function readBounded(body, maxBytes) {
       }
     }
   } finally {
+    clearTimeout(timer);
     reader.releaseLock();
   }
-  return Buffer.concat(chunks, total);
+  return Object.assign(Buffer.concat(chunks, total), { cut });
+}
+
+const START_LIMIT = 8000, READ_LIMIT = 5000;               // milliseconds: for the source to begin its answer, and for reading one piece of it
+/* The limit is only for the beginning of the answer: a slow source is still faster than the listening */
+async function begin(address, options) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), START_LIMIT);
+  try { return await fetchAllowed(address, { ...options, signal: stop.signal }); } finally { clearTimeout(timer); }
 }
 
 module.exports = async (req, res) => {
@@ -175,12 +192,11 @@ module.exports = async (req, res) => {
         "Range": `bytes=${start}-${end}`,
         "Accept-Encoding": "identity",
       },
-      signal: AbortSignal.timeout(8000),
     };
-    let upstream = await fetchAllowed(targetUrl, fetchOptions);
+    let upstream = await begin(targetUrl, fetchOptions);
     if ([502, 503, 504].includes(upstream.status)) {
       await upstream.body?.cancel().catch(() => {});
-      upstream = await fetchAllowed(targetUrl, { ...fetchOptions, signal: AbortSignal.timeout(8000) });
+      upstream = await begin(targetUrl, fetchOptions);
     }
 
     const rawCt = (upstream.headers.get("content-type") || "").toLowerCase();
@@ -200,7 +216,7 @@ module.exports = async (req, res) => {
       return;
     }
 
-    const contentRange = upstream.headers.get("content-range");
+    let contentRange = upstream.headers.get("content-range");
     if (start > 0 && (upstream.status !== 206 || !contentRange?.startsWith(`bytes ${start}-`))) {
       await upstream.body?.cancel().catch(() => {});
       sendJson(res, 502, { error: "Upstream did not honor the requested media range" });
@@ -211,12 +227,19 @@ module.exports = async (req, res) => {
     const limit = upstream.status === 206 ? MAX_CHUNK_BYTES : end - start + 1;
     // All of it without a length: we read one byte more than we may send. When there is one, the browser would take our piece for the whole recording.
     const unknown = req.method === "GET" && upstream.status === 200 && !contentLength;
-    const all = unknown && await readBounded(upstream.body, limit + 1);
-    if (all && all.length > limit) {
+    const until = Date.now() + READ_LIMIT, all = unknown && await readBounded(upstream.body, limit + 1, until);
+    if (all && (all.length > limit || all.cut)) {
       await upstream.body.cancel().catch(() => {});
       sendJson(res, 502, { error: "Upstream did not give the length of the recording" });
       return;
     }
+
+    const buf = req.method === "HEAD" ? null : all || await readBounded(upstream.body, limit, until);
+    if (buf && contentRange) {                             // fewer bytes than the source promised: say exactly which ones, and the browser asks for the rest
+      const [, from, to, size] = /^bytes (\d+)-(\d+)(\/.+)$/.exec(contentRange) || [];
+      if (from && buf.length && buf.length < to - from + 1) contentRange = `bytes ${from}-${+from + buf.length - 1}${size}`;
+    }
+    if (buf?.cut && (!buf.length || !contentRange && !contentLength)) throw new Error("stream: the source is too slow");
 
     res.setHeader("Content-Type", contentType);
     res.setHeader("Accept-Ranges", "bytes");
@@ -230,7 +253,6 @@ module.exports = async (req, res) => {
       return;
     }
 
-    const buf = all || await readBounded(upstream.body, limit);
     res.setHeader("Content-Length", String(buf.length));
     if (!contentRange && contentLength && Number(contentLength) > buf.length && upstream.status === 200) {
       res.setHeader("Content-Range", `bytes ${start}-${start + buf.length - 1}/${contentLength}`);

@@ -40,6 +40,18 @@ async function ask(url, sentOn = []) {
   try { await stream({ method: "GET", query: url.startsWith("dr:") ? { dr: url.slice(3) } : { url }, headers: { range: "bytes=0-9" } }, reply); } finally { global.fetch = originalFetch; console.warn = warn; }
   return { status: reply.statusCode, asked };
 }
+/* Several questions at the same time, each with its own source: told apart by the order in which they are asked */
+const sources = [];
+async function asked(range, source) {
+  const headers = new Map(), reply = { setHeader: (k, v) => headers.set(k, v), end: b => { reply.size = b?.length || 0; } };
+  sources.push(source);
+  const originalFetch = global.fetch;
+  global.fetch = async () => sources.shift()();
+  const answer = stream({ method: "GET", query: { dr: "0B3l-1BA_NvNOSjd0eTdpcmQ4MTg" }, headers: { range } }, reply);
+  global.fetch = originalFetch;                            // the handler has asked by now
+  await answer;
+  return { status: reply.statusCode, size: reply.size, headers };
+}
 /* Every address in data/books and data/more that a browser plays, by the host letters of js/player.js */
 function catalogue() {
   const root = join(__dirname, ".."), found = new Set(), player = readFileSync(join(root, "js", "player.js"), "utf8");
@@ -70,6 +82,24 @@ const mp3 = (size, status, range) => new Response(new Uint8Array(size), {
   const endless = size => new Response(new Uint8Array(size), { status: 200, headers: { "Content-Type": "audio/mpeg" } }), most = `bytes=0-${1.5 * 1024 * 1024 - 1}`;
   assert.equal((await verify(most, [endless(3000000)], 502)).get("Cache-Control"), "no-store");
   await verify(most, [endless(1000)], 200, 1000);
+
+  // A slow source: what arrived in five seconds is sent as a shorter piece, and nothing is lost or counted twice
+  const slow = (size, every, head) => { let sent = 0, timer; return new Response(new ReadableStream({
+    start: c => { timer = setInterval(() => { c.enqueue(new Uint8Array(size)); sent += size; }, every); }, cancel: () => clearInterval(timer) }), { status: 206, headers: { "Content-Type": "audio/mpeg", ...head } }); };
+  const began = Date.now(), [part, whole, silent, vague] = await Promise.all([
+    asked("bytes=1000-1572863", () => slow(34000, 200, { "Content-Range": "bytes 1000-1572863/90000000", "Content-Length": "1571864" })),
+    asked("bytes=0-1572863", () => new Response(slow(34000, 200).body, { status: 200, headers: { "Content-Type": "audio/mpeg", "Content-Length": "90000000" } })),
+    asked("bytes=0-1572863", () => slow(1000, 60000, { "Content-Range": "bytes 0-1572863/90000000" })),
+    asked("bytes=0-1572863", () => new Response(slow(34000, 200).body, { status: 200, headers: { "Content-Type": "audio/mpeg" } })),
+  ]);
+  assert.ok(Date.now() - began < 7000);
+  for (const [answer, from] of [[part, 1000], [whole, 0]]) {
+    assert.equal(answer.status, 206);
+    assert.ok(answer.size > 300000 && answer.size < 1500000, `a piece of ${answer.size}`);
+    assert.equal(answer.headers.get("Content-Range"), `bytes ${from}-${from + answer.size - 1}/90000000`);
+    assert.equal(answer.headers.get("Content-Length"), String(answer.size));
+  }
+  assert.deepEqual([silent.status, vague.status, silent.headers.get("Cache-Control")], [502, 502, "no-store"]);
 
   // A fault is never stored on the phone, and nothing but sound and video leaves the site's own address
   for (const status of [403, 404]) assert.equal((await verify("bytes=0-9", [new Response("no", { status })], status)).get("Cache-Control"), "no-store");

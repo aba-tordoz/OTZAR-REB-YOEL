@@ -24,8 +24,8 @@ function linkOf(t) {
   const f = find(t.id);
   return `s/${t.id}${f && f.unit.id !== t.unit ? `?in=${t.slug}/${t.unit}` : ""}`;
 }
-/* A lesson for search engines. Its address is the shared link, which opens the player. */
-const audio = t => ({ "@type": "AudioObject", name: V.fullTitle(t), url: `${SITE}/${linkOf(t)}`, duration: `PT${t.d}S`,
+/* A lesson for search engines. An unknown length is left out. Its address is the shared link, which opens the player. */
+const audio = t => ({ "@type": "AudioObject", name: V.fullTitle(t), url: `${SITE}/${linkOf(t)}`, ...(t.d > 0 ? { duration: `PT${t.d}S` } : {}),
   ...(t.langs ? { inLanguage: t.langs.split(",") } : {}), ...(t.slug === "nigunim" ? {} : { author: { "@type": "Person", name: "הרב יואל כהן" } }) });
 const trackAt = (slug, b, unit, set, i) => ({ ...V.track(V.shelfOf(boot(), slug), b, unit, set, i), langs: b.s[set][1] });
 

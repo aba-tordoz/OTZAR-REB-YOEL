@@ -434,6 +434,9 @@ TWO_CHAPTERS = """(async () => { const V = OtzarViews, b = await OtzarApp.book('
 
 def links():
     """Old addresses, shared links and link previews"""
+    own = {"ha_2584": "פרק ח", "vc_6200": "פרק ג", "oz_3204": "פרק מ״", "gd_0B0mZErZUkpIRN2JESWt1NDBZT2M": "פרק י ", "gd_0B0mZErZUkpIRc0VyNkxfaVhqU1k": "פרק ל״ב"}
+    seen = {i: urllib.request.urlopen(BASE + "s/" + i).read().decode().split("<title>")[1].split("</title>")[0] for i in own}
+    check("the link of a copy opens the chapter the copy is filed in", all(name in seen[i] for i, name in own.items()), seen)
     with site("phone") as (p, log):
         old = '?cat=ספרים&r=כ"ק אדמו"ר&b=ספר המאמרים מלוקט'
         for path, want in [("?shiur=ha_3205&t=30", "/topics/"), ("share?shiur=ha_3205", "/topics/"), ("s/ha_3205?t=60", "/topics/"), ("basi5727", "/maamarim/"), ("?go=tanya", "/tanya"), ("?view=catalog&q=tanya&lang=yi", "/search?q=tanya&lang=yi"),
@@ -501,6 +504,10 @@ def links():
     check("other pages arrive without the home page", 'class="home"' not in html and html.count("<h1") == 1)
     html = urllib.request.urlopen(BASE + "tanya").read().decode()
     check("search engines get the chapter list", html.count('href="/tanya/') > 50 and 'canonical" href="https://otzar-reb-yoel.vercel.app/tanya"' in html)
+    b = read("data/books/shaar-hayichud.js")
+    unit = next((u for u in b["u"] if u[4] and any(not any(p[1] for p in b["l"][l][1]) for l in b["s"][u[4][0]][2])), b["u"][0])[0]
+    html = urllib.request.urlopen(BASE + "shaar-hayichud/" + unit).read().decode()
+    check("a lesson of unknown length does not last zero seconds for search engines", '"AudioObject"' in html and '"PT0S"' not in html)
     for path, code in [("nothing-here", 404), ("data/none.js", 404), ("tanya/zzzz", 404), ("tanya/series/zzzz", 404), ("tanya/series", 200), ("constructor", 404), ("__proto__", 404), ("library/more", 404)]:
         try:
             got = urllib.request.urlopen(BASE + path).status
@@ -942,10 +949,35 @@ def player():
     with site("phone") as (p, log):
         go(p, "tanya")
         wrong = p.evaluate("""(() => { const b = OtzarApp.data('books/tanya'), id = l => b.l[l][1][0][2], bad = [];
-            for (const c of b.c.slice(0, 6)) c[3].forEach((s, k) => { const own = b.s[s][2].map(id), q = OtzarApp.queue('tanya', b, OtzarApp.V.readUnit(b, c[4][k]), s, 0, c[0]);
+            for (const c of b.c.slice(0, 6)) c[3].forEach((s, k) => { const own = b.s[s][2].map(id), q = OtzarApp.queue('tanya', b, OtzarApp.V.readUnit(b, c[4][k]), s, 0);
               const got = q[0].map(t => t.id); if (own.some((x, i) => got[q[1] + i] !== x) || new Set(q[0].map(t => t.id + t.parts.length)).size !== got.length) bad.push([c[1], b.u[c[4][k]][1]]); });
             return bad; })()""")
         check("a chapter of a series plays complete and in order, and no lesson twice", wrong == [], wrong[:3])
+        wrong = p.evaluate("""(() => { const b = OtzarApp.data('books/tanya'), bad = [];
+            for (const c of b.c) c[3].forEach((s, k) => { const u = OtzarApp.V.readUnit(b, c[4][k]), whole = new Set(c[3].flatMap(x => b.s[x][2])).size, [own, at] = OtzarApp.queue('tanya', b, u, s, 0), [all, i] = OtzarApp.queue('tanya', b, u, s, 0, c[0]);
+              const last = own.findLastIndex(t => t.unit === u.id && t.set === s), after = own.slice(last + 1).map(t => t.n);
+              if (all.length !== whole || all.some((t, x) => t.n !== x + 1 || !t.line.includes(`שיעור ${x + 1} מתוך ${whole} בסדרה`)) || all[i].lesson !== b.s[s][2][0]) bad.push(['series', c[1], u.title]);
+              if (b.c.find(x => x[3].includes(s)) === c && (after.some((n, x) => n !== last + 2 + x) || own.slice(at, last + 1).some(t => t.n || t.name !== t.title))) bad.push(['chapter', c[1], u.title, after.slice(0, 5)]); });
+            return bad; })()""")
+        check("in a series the lessons are numbered by the series, and no number is missing after the chapter that was opened", wrong == [], wrong[:3])
+        go(p, "tanya/series/13oxbuy", 400)
+        rows = p.evaluate("[...document.querySelectorAll('main [data-track]')].map(r => [r.dataset.track, r.querySelector('b').textContent])")
+        check("the page of a series lists every lesson once", len(rows) == len({x[0] for x in rows}) and [x[1] for x in rows] == [f"שיעור {i + 1}" for i in range(len(rows))] and f"{len(rows)} שיעורים" in p.inner_text(".unit-head"), (len(rows), rows[:3]))
+        check("and says where a lesson goes on, and which lesson a chapter shares", "ממשיך לפרק ד" in p.inner_text("main") and re.search(r"פרק ד\s+נלמד גם בשיעור \d+", p.inner_text("main")))
+        p.locator("main [data-track] .row-main").nth(7).click()
+        playing(p)
+        says = [p.evaluate(f"document.querySelector('{x}').textContent") for x in ("#fullTitle", "#fullTopic", ".mini-open small", "#fullNext")]
+        check("one row lights up, and the player says its number in the series", p.locator("main .now").count() == 1 and says[0] == "פרק ג" and says[1].startswith(f"שיעור 8 מתוך {len(rows)} בסדרה · אידיש") and says[2].startswith("שיעור 8 מתוך") and "שיעור 9 בסדרה" in says[3], says)
+        p.locator("main .hint [data-play-set]", has_text="שיעור 5").first.click()
+        check("the number of a shared lesson plays it", until(p, "document.querySelector('main .now b')?.textContent === 'שיעור 5' && OtzarPlayer.state.status === 'playing'"), p.evaluate(STATE))
+        p.reload()
+        p.wait_for_timeout(700)
+        check("and after a refresh it keeps its number", p.evaluate("OtzarPlayer.current()?.n") == 5, p.evaluate(STATE))
+        long = p.evaluate("""async () => { const out = []; for (const s of OtzarApp.BOOT.shelves) { const b = await OtzarApp.book(s[0]), V = OtzarApp.V, shelf = V.shelfOf(OtzarApp.BOOT, s[0]);
+            for (let i = 0; i < b.u.length; i++) { const u = V.readUnit(b, i); for (const x of [...u.sets, ...u.wide]) { const t = V.track(shelf, b, u, x, 0); if (/מפרק|מסימן|\\d+ (?:פרקים|סימנים)/.test(t.line)) out.push([t.title, t.line]); } } } return out; }""")
+        check("the line under the title is not a range of chapters", long == [], long[:3])
+        p.evaluate("OtzarPlayer.stop()")
+        go(p, "tanya", 300)
         first = p.locator(".chapter").first
         first.click()
         p.wait_for_timeout(300)
@@ -1026,6 +1058,7 @@ def taps():
     """Listening on an iPhone's rules: the first tap plays, messages are seen, two tabs do not harm each other"""
     with site("phone") as (p, log):
         p.add_init_script(TAP_ONLY)
+        p.add_init_script("window.lock = {}; { const real = MediaSession.prototype.setActionHandler; MediaSession.prototype.setActionHandler = function (name, act) { lock[name] = act; return real.call(this, name, act); }; }")
         go(p, "s/ha_3592?t=120", 700)
         p.click("#full [data-act=toggle]")
         check("a shared link plays at the first tap on the big button", playing(p) and p.evaluate(STATE)["t"] >= 120, p.evaluate(STATE))
@@ -1045,6 +1078,19 @@ def taps():
         check("the timer sheet shows what was chosen and what is left", p.get_attribute("[data-act=sleep][data-value='30']", "aria-pressed") == "true" and "30 דקות" in p.inner_text("#sheet .hint"), p.inner_text("#sheet"))
         p.click("[data-act=sleep][data-value='0']")
         p.wait_for_timeout(300)
+        p.go_back()
+        does = p.evaluate("""async () => { const P = OtzarPlayer, at = () => [P.state.status, P.state.index], out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+            if (P.state.status !== 'playing') P.toggle();
+            await wait(500);
+            for (const name of ['play', 'pause', 'play']) { lock[name]({}); await wait(400); lock[name]({}); await wait(400); out[name + (name in out ? 2 : '')] = at()[0]; }
+            return out; }""")
+        check("play and pause of the lock screen may come twice", does == {"play": "playing", "pause": "paused", "play2": "playing"}, does)
+        p.evaluate("(() => { Storage.prototype.realSet = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; })()")
+        p.click(".mini-open")
+        was = p.get_attribute("#fullSave", "aria-pressed")
+        p.click("#fullSave")
+        check("a phone that refuses to store is not told that the lesson was saved", until(p, "toast.classList.contains('on') && toast.textContent.includes('לא מאפשר')", 3) and p.get_attribute("#fullSave", "aria-pressed") == was, p.inner_text("#toast"))
+        p.evaluate("(() => { Storage.prototype.setItem = Storage.prototype.realSet; })()")
         p.go_back()
         go(p, "tanya", 500)
         units = p.evaluate("(() => { const b = OtzarApp.data('books/tanya'); return b.u.filter(u => u[4].length > 1 && b.s[u[4][0]][2].length > 3).map(u => [u[0], u[4][0], u[4][1]]) })()")
@@ -1217,6 +1263,38 @@ def faults():
         until(p, "OtzarPlayer.state.status === 'error'", 15)
         p.wait_for_timeout(2500)
         check("when it is the connection and not the file, the place in the list is kept", p.evaluate(STATE)["i"] == one + 1 and p.locator("#toast [data-act=retry]").count() == 1, p.evaluate(STATE))
+        health["status"], dead["files"] = 200, []
+        go(p, "derech-mitzvosecha", 400)                   # the sleep timer against a file that is missing and a connection that comes back
+        p.locator(".row .disc").first.click()
+        two = p.evaluate("(() => { const b = OtzarApp.data('books/derech-mitzvosecha'); for (const u of b.u) for (const s of u[4]) { const at = b.s[s][2].findIndex(l => b.l[l][1].length > 1); if (at >= 0) return [u[0], s, at]; } })()")
+        p.evaluate("([u, s, at]) => { const b = OtzarApp.data('books/derech-mitzvosecha'); OtzarPlayer.play(...OtzarApp.queue('derech-mitzvosecha', b, OtzarApp.V.unitOf(b, u), s, at), { at: 0 }); }", two)
+        playing(p)
+        at = p.evaluate(STATE)["i"]
+        dead["files"] = [p.evaluate("OtzarPlayer.fileUrl(OtzarPlayer.current().parts[1][0])")]
+        p.evaluate("(OtzarPlayer.sleep(-1), OtzarPlayer.seek(OtzarPlayer.current().parts[0][1] - 2))")
+        until(p, "OtzarPlayer.state.status === 'error'", 15)
+        p.wait_for_timeout(2600)
+        check("until the end of the lesson: a missing second side does not start the next lesson", p.evaluate(STATE)["i"] == at and p.evaluate(STATE)["s"] == "error", p.evaluate(STATE))
+        check("the message stands once", until(p, "document.querySelector('#toast.on [data-act=retry]')", 3))
+        p.click(".mini-open")
+        p.wait_for_timeout(300)
+        check("in the full player only in its own box", p.is_visible("#fullError") and "ההקלטה לא נטענה" in p.inner_text("#fullError") and not p.locator("#toast.on [data-act=retry]").count(), p.inner_text("#toast"))
+        p.go_back()
+        dead["files"] = []
+        p.evaluate("(OtzarPlayer.sleep(15), OtzarPlayer.state.sleepAt = Date.now() - 1)")
+        for _ in range(2):
+            p.evaluate("dispatchEvent(new Event('online'))")
+            p.wait_for_timeout(800)
+        check("a connection that returns after the sleep timer ran out starts nothing", p.evaluate(STATE)["s"] == "error" and p.evaluate("OtzarPlayer.audio.paused"), p.evaluate(STATE))
+        p.click("#player [data-act=toggle]")
+        check("and a tap does", playing(p), p.evaluate(STATE))
+        p.evaluate("OtzarApp.go('library')")
+        p.wait_for_timeout(300)
+        p.context.set_offline(True)
+        p.click("main a[data-go='melukat']")
+        failed = until(p, "document.querySelector('main [data-act=again]')", 5)
+        p.context.set_offline(False)
+        check("a page that failed without a connection opens by itself when it returns", failed and until(p, "document.querySelector('main .shelf-head')", 5), p.inner_text("main")[:80])
     with site("phone") as (p, log):                       # a book that arrives late
         p.add_init_script(TAP_ONLY)
         held = []
@@ -1294,7 +1372,10 @@ def video():
         p.route("https://www.youtube-nocookie.com/**", lambda route: route.fulfill(status=200, content_type="text/html", body="<html></html>"))
         go(p, "s/yt_3pu_0mzhIPw", 700)
         p.locator("#full [data-act=toggle]").first.tap()
-        check("where YouTube is blocked the player says so", until(p, "document.querySelector('#fullVideo [role=alert]')?.textContent.includes('חסום') && OtzarPlayer.state.status === 'error'", 14), p.evaluate(STATE))
+        check("where YouTube is blocked the player says so", until(p, "document.getElementById('fullErrorText').textContent.includes('חסום') && OtzarPlayer.state.status === 'error'", 14), p.evaluate(STATE))
+        check("once, with one way to try again", p.locator("#full [role=alert]:visible").count() == 1 and p.locator("#full .player-error :is(a, button):visible").count() == 1 and not p.locator("#fullVideo .hint").count() and not p.locator("#toast.on").count(), p.inner_text("#full"))
+        p.click("#fullError [data-act=retry]")
+        check("which shows that it is trying", until(p, "OtzarPlayer.state.status === 'loading' && document.getElementById('fullError').hidden", 2), p.evaluate(STATE))
 
 
 AUDIT = r"""() => {
@@ -1347,6 +1428,9 @@ def large_text():
             p.click(".mini-open")
             p.wait_for_timeout(200)
             bad += [f"player: {x}" for x in p.evaluate(LARGE)]
+            p.click("#fullNext")
+            p.wait_for_timeout(200)
+            bad += [f"queue: {x}" for x in p.evaluate(LARGE)] + p.evaluate("[...document.querySelectorAll('#sheet .row')].filter(r => r.offsetHeight > 330).map(r => 'queue: a row ' + r.offsetHeight + ' high').slice(0, 2)")
             check(f"double text size, {p.evaluate('innerWidth')} wide", not bad, bad[:6])
 
 

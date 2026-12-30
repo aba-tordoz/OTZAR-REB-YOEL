@@ -66,7 +66,7 @@ function composeShelf(shelf, vols, clusters, content) {
     for (const u of vol.units) {
       const from = u.from || vol.raw, own = ownName(names, vol, u);
       const label = tapes.includes(u) ? undatedName(vol, tapes.indexOf(u) + 1, tapes.length) : numberedName(shelf, own.to || u.label);
-      const base = { id: shortId(`${shelf.slug}|${from}|${u.label}`), raw: u.label, title: full(shelf, nice(label)), note: full(shelf, nice(own.note || u.note || (!tapes.includes(u) ? "" : /^תש/.test(vol.raw) ? "התאריך לא ידוע" : "השנה והתאריך לא ידועים"))), number: u.number, extra: u.extra };
+      const base = { tracks: u.tracks, id: shortId(`${shelf.slug}|${from}|${u.label}`), raw: u.label, title: full(shelf, nice(label)), note: full(shelf, nice(own.note || u.note || (!tapes.includes(u) ? "" : /^תש/.test(vol.raw) ? "התאריך לא ידוע" : "השנה והתאריך לא ידועים"))), number: u.number, extra: u.extra };
       if (!u.tracks.length && !u.range.length) { units.push({ ...base, sets: [], wide: [] }); continue; }
       const sets = (shelf.voices === "songs" || shelf.slug === "bemishnas")
         ? [oneSet(u.tracks, clusters, content)] : S.unitSets(u.tracks, clusters);

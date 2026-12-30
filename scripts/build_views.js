@@ -98,7 +98,7 @@ function build() {
     if (shelf.slug === "moadim") for (const vol of vols) for (const u of vol.units) u.note ||= dayNote(vol.name, u.title);
     const book = { a: ABOUT[shelf.slug], v: [], u: [], s: [], l: [], c: [], e: [] };
     const more = {};
-    const lessonAt = new Map(), setAt = new Map(), courses = new Map(), found = new Set();
+    const lessonAt = new Map(), setAt = new Map(), courses = new Map(), found = new Set(), filed = new Map();
     let seconds = 0;
 
     const putLesson = lesson => {
@@ -145,6 +145,7 @@ function build() {
       vol.units.forEach((u, position) => {
         if (!u.sets.length && !u.wide.length) { empties.push([position, u.title, u.note, u.number || ""]); report.empty++; return; }
         const index = book.u.length;
+        for (const x of u.tracks || []) filed.set(x.id, (filed.get(x.id) || new Set()).add(index));
         book.u.push(null);
         const sets = u.sets.map(s => putSet(s, index));
         const wide = u.wide.map(s => putSet(s, index));
@@ -160,10 +161,18 @@ function build() {
     });
 
     // a copy that was folded into a fuller recording still answers to its old link
+    const homes = new Map();                                 // lesson -> the folders it stands in
+    book.u.forEach((u, i) => [...u[4], ...u[5]].forEach(s => book.s[s][2].forEach(l => homes.set(l, [...homes.get(l) || [], i]))));
     for (const it of items) {
       if (where.has(it.id) || it.cat !== (shelf.cat || "ספרים")) continue;
-      const list = [...clusters.twins.get(it) || [], ...clusters.members.get(clusters.of(it)) || []].filter(x => where.get(x.id)?.[0] === shelf.slug);
-      const twin = list.filter(x => close(it, x)).sort((a, b) => apart(a, it) - apart(b, it))[0] || list[0];      // its cluster may also hold a piece of it
+      const group = clusters.members.get(clusters.of(it)) || [];
+      const best = list => {                                 // of these one in the folder it was filed in, and then the nearest in length: a group may also hold a piece of the recording
+        const all = list.filter(x => where.get(x.id)?.[0] === shelf.slug), own = all.filter(x => homes.get(where.get(x.id)[1])?.some(u => filed.get(it.id)?.has(u)));
+        const here = own.length ? own : all;
+        return here.filter(x => close(it, x)).sort((a, b) => apart(a, it) - apart(b, it))[0] || here[0];
+      };
+      // proven to be the same file, then what the sources call a copy of it, and only then the wider group
+      const twin = best(clusters.twins.get(it) || []) || best(group.filter(x => clusters.first(x) === clusters.first(it))) || best(group);
       if (twin) where.set(it.id, where.get(twin.id));
     }
 
