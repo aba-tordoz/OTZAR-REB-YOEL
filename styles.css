@@ -182,6 +182,7 @@ summary h2, summary h3 { flex: 1; font: 700 1.15rem/1.3 var(--serif); } summary 
 .search-box { position: relative; display: flex; align-items: center; margin-top: .3rem; max-width: 40rem; }
 .search-box .i { position: absolute; inset-inline-start: 1rem; color: var(--mute); pointer-events: none; }
 .search-box input { width: 100%; min-height: 3.4rem; padding: 0 3.1rem; border: 2px solid var(--green); border-radius: 2rem; background: var(--card); font-size: 1.1rem; -webkit-appearance: none; appearance: none; }
+input::placeholder, textarea::placeholder { color: var(--mute); opacity: 1; }
 .search-box input::-webkit-search-cancel-button { display: none; } .search-box .round { position: absolute; inset-inline-end: .4rem; } .search-box .round .i { position: static; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
 .chip { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.1rem; border: 1px solid var(--edge); border-radius: 2rem; background: var(--card); color: var(--ink); text-decoration: none; }
