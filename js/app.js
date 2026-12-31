@@ -189,6 +189,7 @@
     else settle(saved);                                    // it may already be there as a copy
   }
   let language = P.read(KEYS.lang, "");
+  const tongue = () => (route.unit && V.LANG[route.query?.get("lang")] ? route.query.get("lang") : language);      // whoever searched for lessons in Hebrew gets them in the chapter too
 
   /* ================= addresses ================= */
   const TABS = { "": "home", library: "library", search: "search", my: "my", more: "more" };
@@ -253,10 +254,10 @@
       const { path, query } = readAddress(), from = replace ? history.state?.from : path + (`${query}` && `?${query}`);
       if (!replace) history.replaceState({ ...history.state, y: scrollY }, "");
       history[replace ? "replaceState" : "pushState"]({ n: (history.state?.n || 0) + (replace ? 0 : 1), from }, "", addressOf(to));
-      open();
+      shown = open();
     });
   }
-  let turn = 0;
+  let turn = 0, shown = null;                              // shown: the page that go() is opening
   async function open(restore) {
     if (renew()) return;
     const mine = ++turn;
@@ -350,7 +351,7 @@
     const { slug, unit, series } = route, m = V.meta(BOOT, slug, b, unit, series);
     let html;
     const u = unit && V.unitOf(b, unit), now = u && heldIn(slug, b, u), stopped = u && !now ? placeIn(slug, b, u) : null;
-    if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: language, back: backOf(b), ...options, open: options.open ?? (now ? now.set : stopped?.begun ? stopped.set : undefined) });
+    if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: tongue(), back: backOf(b), ...options, open: options.open ?? (now ? now.set : stopped?.begun ? stopped.set : undefined) });
     else if (series && series !== true) html = V.coursePage(BOOT, slug, b, series);
     else html = V.shelfPage(BOOT, slug, b, { ...options, lang: language, courses: series === true, week: weekHtml(new Date(), slug) });
     if (!html) {
@@ -371,6 +372,22 @@
   /* ================= layers: the full player and the sheets. The phone's Back button closes them. ================= */
   const layers = [];
   let afterLayers = null;
+  /* A computer or a wide tablet, the same line as in styles.css: menus open at the button, not from the bottom of the screen */
+  const WIDE = matchMedia("(min-width: 900px) and (min-height: 461px)"), TOUCH = matchMedia("(pointer: coarse)");
+  let press = null;                                        // where the last button stood, or the mouse at a right click
+  const pressed = (r, keys) => { press = { left: r.left, right: r.right, top: r.top, bottom: r.bottom, keys, scroll: scrollY }; };
+  /* Hebrew: from the right edge of the button to the left, or the other way where there is no room. Below it, or else above it. */
+  function place() {
+    const box = $("sheet"), edge = 8, w = box.offsetWidth, h = box.offsetHeight, fits = (v, max) => Math.max(edge, Math.min(v, max - edge));
+    const below = press.bottom + 6, above = press.top - 6 - h, right = press.right - w, side = below + h > innerHeight - edge && above < edge;
+    let x = right >= edge ? right : press.left;
+    if (side) x = press.right + 6 + w < innerWidth - edge ? press.right + 6 : press.left - 6 - w;      // no room above or below: beside it
+    box.style.left = fits(x, innerWidth - w) + "px";
+    box.style.top = fits(below + h <= innerHeight - edge ? below : side ? press.top : above, innerHeight - h) + "px";
+  }
+  const atButton = () => $("sheet").open && $("sheet").classList.contains("menu");
+  addEventListener("scroll", () => { if (atButton() && Math.abs(scrollY - press.scroll) > 8) closeLayer(); }, { passive: true });
+  addEventListener("resize", () => { if (atButton()) closeLayer(); });
   function layer(el) {
     if (el.open) return;
     const back = document.activeElement;
@@ -441,11 +458,17 @@
     el.addEventListener("cancel", e => { e.preventDefault(); closeLayer(); });
     el.addEventListener("click", e => { if (e.target === el) closeLayer(); });
   }
-  function sheet(title, html) {
+  /* kind: "menu" or "panel" opens at the button on a wide screen; without it the middle of the screen */
+  function sheet(title, html, kind = "") {
+    const near = kind && kind !== "cinema" && WIDE.matches && press;
+    $("sheet").className = near ? `menu ${kind}` : kind === "cinema" ? kind : "";
+    $("sheet").removeAttribute("style");
     $("sheet").innerHTML = `<div class="sheet-in"><header><h2 id="sheetTitle" tabindex="-1">${esc(title)}</h2><button type="button" class="round" data-act="close" aria-label="סגירה">${icon("close")}</button></header>${html}</div>`;
     placeToast();
     layer($("sheet"));
-    $("sheet").querySelector("h2").focus({ preventScroll: true });
+    if (near) place();
+    const first = near && press.keys && ($("sheet").querySelector("[aria-pressed=true], [aria-current]") || $("sheet").querySelector(".option"));
+    (first || $("sheet").querySelector("h2")).focus({ preventScroll: true });
   }
 
   const toastBox = $("toast");
@@ -488,7 +511,7 @@
         all.push(trackAt(slug, b, units[k], s, i, { id: c[0], n: n.get(l), of: list.length, opened: k === here }));
       }));
     }
-    else if (shelf.voices === "topics") V.orderSets(b, unit.sets, language).forEach(s => add(unit, s));
+    else if (shelf.voices === "topics") V.orderSets(b, unit.sets, tongue()).forEach(s => add(unit, s));
     else add(unit, set);
     return [all, index];
   }
@@ -503,7 +526,7 @@
   const inFold = d => { const now = P.current(); return !!now && now.slug === d.slug && !!loaded.get("books/" + d.slug)?.s[d.playSet]?.[2].includes(now.lesson); };
   /* Where the big button starts: the recording heard last, at the lesson where the visitor stopped. Otherwise the first one. */
   function placeIn(slug, b, unit) {
-    const sets = V.wholeOnes(b, unit.sets.length ? V.orderSets(b, unit.sets, language) : unit.wide);          // never a scrap while there is a whole lesson
+    const sets = V.wholeOnes(b, unit.sets.length ? V.orderSets(b, unit.sets, tongue()) : unit.wide);          // never a scrap while there is a whole lesson
     if (!sets.length) return {};
     const lists = sets.map(set => b.s[set][2].map((l, at) => ({ set, at, l })));
     const all = V.shelfOf(BOOT, slug).voices === "topics" ? [lists.flat()] : lists;
@@ -631,6 +654,7 @@
 
   /* ================= the player's screens ================= */
   const full = $("full"), mini = $("player");
+  const all = q => document.querySelectorAll(q);
   function drawPlayer() {
     const t = P.current(), s = P.state;
     mini.hidden = !t;
@@ -649,7 +673,7 @@
     }
     for (const el of document.querySelectorAll("[data-now=title]")) el.textContent = t.name;
     for (const el of document.querySelectorAll("[data-now=sub]")) el.textContent = stuck ? trouble() : t.small;
-    mini.querySelector(".mini-open").setAttribute("aria-label", `פתיחת הנגן: ${t.name}, ${stuck ? trouble() : t.small}`);
+    mini.querySelector(".mini-open").setAttribute("aria-label", `${showsPlace() ? "למקום של השיעור באתר" : "פתיחת הנגן"}: ${t.name}, ${stuck ? trouble() : t.small}`);
     if (mini.dataset.slug !== t.slug) {
       mini.dataset.slug = t.slug;
       for (const el of document.querySelectorAll("[data-now=cover]")) el.innerHTML = V.cover(shelf);
@@ -659,16 +683,23 @@
     $("fullTopic").innerHTML = V.line(facts([t.about === t.from ? "" : t.about, t.topic, t.line]).split(" · "));          // escapes the text; no dot is left hanging at the end of a line
     from.href = addressOf(`${t.slug}/${t.unit}`);
     from.dataset.go = `${t.slug}/${t.unit}`;
-    const heart = $("fullSave"), on = isSaved(t);
-    heart.setAttribute("aria-pressed", on);
-    heart.setAttribute("aria-label", on ? "הסרה מהשמורים" : "שמירת השיעור");
-    heart.querySelector("use").setAttribute("href", on ? "#i-heart-full" : "#i-heart");
-    $("fullSpeed").querySelector("b").textContent = `${s.speed}×`;
-    const sleepOn = s.sleepEnd || s.sleepAt;
-    $("fullSleep").classList.toggle("on", !!sleepOn);
-    $("fullClear").hidden = !P.canClear;
-    $("fullClear").classList.toggle("on", s.boost);
-    $("fullClear").setAttribute("aria-pressed", s.boost);
+    const on = isSaved(t);
+    for (const heart of all("[data-act=save]")) {
+      heart.setAttribute("aria-pressed", on);
+      heart.setAttribute("aria-label", on ? "הסרה מהשמורים" : "שמירת השיעור");
+      heart.querySelector("use").setAttribute("href", on ? "#i-heart-full" : "#i-heart");
+    }
+    for (const b of all("[data-act=speed-menu]")) { b.querySelector("b").textContent = `${s.speed}×`; b.classList.toggle("on", s.speed !== 1); }
+    for (const b of all("[data-act=sleep-menu]")) b.classList.toggle("on", !!(s.sleepEnd || s.sleepAt));
+    for (const b of all("[data-act=clear-sound]")) { b.hidden = !P.canClear; b.classList.toggle("on", s.boost); b.setAttribute("aria-pressed", s.boost); }
+    const v = P.audio.volume, mute = mini.querySelector("[data-act=mute]");
+    mute.parentNode.hidden = !P.canVolume;
+    mute.setAttribute("aria-pressed", !v);
+    mute.setAttribute("aria-label", v ? "השתקה" : "ביטול ההשתקה");
+    mute.querySelector("use").setAttribute("href", v ? "#i-volume" : "#i-mute");
+    $("volume").value = v;
+    $("volume").style.setProperty("--done", v);
+    mini.classList.toggle("tube", P.isVideoOnly());
     $("fullPrev").disabled = false;
     for (const b of document.querySelectorAll("[data-act=next]")) b.disabled = !P.hasNext();
     const up = s.queue[s.index + 1], after = up ? null : unitAfter(t), box = $("fullNext");
@@ -683,7 +714,7 @@
       $("fullErrorLink").href = P.fileUrl(t.parts[s.part][0]);
     }
     const watch = videoOf(t);
-    $("fullWatch").hidden = !watch || P.isVideoOnly();
+    for (const b of all("[data-act=watch]")) b.hidden = !watch || P.isVideoOnly();
     drawYouTube(t);
     drawTime();
     mark();
@@ -765,30 +796,49 @@
   });
 
   let dragging = false, letGo = 0;
-  const seekBar = $("fullSeek");
+  const seekBars = all(".seek input"), times = (which, text) => { for (const el of all(`[data-time=${which}]`)) el.textContent = text; };
   function drawTime() {
     if (!P.current()) return;
     const t = P.time(), d = P.total(), part = d ? Math.min(1, t / d) : 0;
     mini.style.setProperty("--done", part);
     if (dragging) return;
-    seekBar.max = Math.max(1, Math.round(d));
-    seekBar.value = Math.round(t);
-    seekBar.style.setProperty("--done", part);
-    seekBar.setAttribute("aria-valuetext", `${clock(t)} מתוך ${clock(d)}`);
-    $("fullTime").textContent = clock(t);
-    $("fullLeft").textContent = d ? "-" + clock(Math.max(0, d - t)) : "";
+    for (const bar of seekBars) {
+      bar.max = Math.max(1, Math.round(d));
+      bar.value = Math.round(t);
+      bar.style.setProperty("--done", part);
+      bar.setAttribute("aria-valuetext", `${clock(t)} מתוך ${clock(d)}`);
+    }
+    times("now", clock(t));
+    times("left", d ? "-" + clock(Math.max(0, d - t)) : "");
     const s = P.state, left = s.sleepAt ? Math.max(1, Math.ceil((s.sleepAt - Date.now()) / 60000)) : 0;
-    $("fullSleep").querySelector("b").textContent = left ? `${left} דק׳` : s.sleepEnd ? "סוף השיעור" : "טיימר";
+    for (const b of all("[data-act=sleep-menu] b")) b.textContent = left ? `${left} דק׳` : s.sleepEnd ? "סוף השיעור" : "טיימר";
     const row = page.querySelector(".row.now");
     if (row) row.style.setProperty("--done", part);
   }
-  seekBar.addEventListener("input", () => { clearTimeout(letGo); dragging = true; $("fullTime").textContent = clock(seekBar.value); seekBar.style.setProperty("--done", seekBar.value / seekBar.max); seekBar.setAttribute("aria-valuetext", clock(seekBar.value)); });
+  for (const seekBar of seekBars) {
+  seekBar.addEventListener("input", () => { clearTimeout(letGo); dragging = true; times("now", clock(seekBar.value)); seekBar.style.setProperty("--done", seekBar.value / seekBar.max); seekBar.setAttribute("aria-valuetext", clock(seekBar.value)); });
   seekBar.addEventListener("change", () => { dragging = false; P.seek(+seekBar.value); });
   // "change" does not come when the finger returned to where it began, or when the phone took the touch away
   for (const name of ["pointerup", "pointercancel", "touchend", "touchcancel", "blur"]) seekBar.addEventListener(name, () => {
     clearTimeout(letGo);
     letGo = setTimeout(() => { if (dragging) { dragging = false; drawTime(); } }, 200);
   });
+  // The mouse on the line says which minute is there
+  seekBar.addEventListener("pointermove", e => {
+    const r = seekBar.getBoundingClientRect();
+    if (e.pointerType === "mouse") seekBar.title = clock(Math.max(0, Math.min(1, (e.clientX - r.left - 10) / (r.width - 20))) * seekBar.max);
+  });
+  }
+  $("volume").addEventListener("input", e => P.volume(+e.target.value));
+  /* Where all the tools are in the bar (a wide screen), its name leads to the lesson's own place on the site. A picture or a fault needs the large player. */
+  const showsPlace = () => mini.querySelector("[data-act=queue]").offsetWidth > 0 && !P.isVideoOnly() && P.state.status !== "error";
+  async function toPlace() {
+    const t = P.current(), path = `${t.slug}/${t.unit}`;
+    if (route.slug !== t.slug || route.unit !== t.unit) { go(path); await shown; }
+    const row = [...page.querySelectorAll(".now")].find(x => x.checkVisibility?.() ?? true);
+    row?.scrollIntoView({ block: "center" });
+    row?.querySelector(".row-main")?.focus({ preventScroll: true });
+  }
   function openFull() { if (!P.current()) return; if (toastBox.querySelector("[data-act=retry]")) hideToast(); layer(full); drawPlayer(); $("fullTitle").focus({ preventScroll: true }); }
 
   P.bus.addEventListener("change", drawPlayer);
@@ -830,12 +880,12 @@
   async function lessonSheet(track) {
     chosen = track;
     const files = track.parts.length;
-    sheet(track.name, `<p class="hint">${esc(facts([track.sub, track.line, length(track.d)]))}</p><ul class="options">
+    sheet(track.name, `<p class="hint">${V.line(facts([track.sub, track.line, length(track.d)]).split(" · "))}</p><ul class="options">
       ${option("keep", isSaved(track) ? "heart-full" : "heart", isSaved(track) ? "הסרה מהשמורים" : "שמירה")}
-      ${option("share-track", "share", "שיתוף")}
+      ${option("share-track", "share", sharing())}
       ${track.parts.map((p, i) => outside(P.fileUrl(p[0]), "download", (p[0][0] === "y" ? "פתיחה ביוטיוב" : "הורדה") + (files > 1 ? `, חלק ${i + 1} מתוך ${files}` : ""))).join("")}
       ${option("details", "info", "פרטי ההקלטה והמקור")}
-      ${option("report", "flag", "דיווח על טעות")}</ul>`);
+      ${option("report", "flag", "דיווח על טעות")}</ul>`, "menu");
   }
   async function detailsSheet(track) {
     const more = await load("more/" + track.slug).catch(() => null);
@@ -855,6 +905,7 @@
     const box = $("sheet").querySelector(".sheet-in"), header = box.querySelector("header");
     box.replaceChildren(header);
     header.insertAdjacentHTML("afterend", html);
+    if (atButton()) { $("sheet").classList.add("panel"); place(); }
     header.querySelector("h2").focus({ preventScroll: true });
   }
   const SOURCES = {
@@ -867,19 +918,19 @@
     sheet("התור", `<ol class="rows queue">${rows.map((t, i) => `<li class="row${from + i === index ? " now" : ""}"><button type="button" class="row-main" data-act="jump" data-at="${from + i}"${from + i === index ? ' aria-current="true"' : ""}>
       <span class="n"><i>${t.n || from + i + 1}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="row-text"><b>${esc(t.name)}</b><small>${esc(t.topic || (t.n ? t.small : t.sub))}</small></span><span class="time">${esc(length(t.d))}</span></button></li>`).join("")}</ol>
       ${from + 100 < queue.length ? `<p class="hint">ועוד ${V.num(queue.length - from - 100)} שיעורים אחריהם.</p>` : ""}
-      <label class="switch"><input type="checkbox" id="autoNext"${P.state.autoNext ? " checked" : ""}><span>להמשיך לשיעור הבא מעצמו</span></label>`);
+      <label class="switch"><input type="checkbox" id="autoNext"${P.state.autoNext ? " checked" : ""}><span>להמשיך לשיעור הבא מעצמו</span></label>`, "panel");
     $("autoNext").addEventListener("change", e => P.autoNext(e.target.checked));
     $("sheet").querySelector(".now")?.scrollIntoView({ block: "nearest" });
   }
   const pick = (act, value, text, on) => `<li><button type="button" class="option pick" data-act="${act}" data-value="${value}" aria-pressed="${on}"><span>${text}</span>${on ? icon("check") : ""}</button></li>`;
-  const speedSheet = () => sheet("מהירות", `<ul class="options">${P.SPEEDS.map(v => pick("speed", v, v === 1 ? "רגילה" : `<bdi dir="ltr">${v}×</bdi>`, P.state.speed === v)).join("")}</ul>`);
+  const speedSheet = () => sheet("מהירות", `<ul class="options">${P.SPEEDS.map(v => pick("speed", v, v === 1 ? "רגילה" : `<bdi dir="ltr">${v}×</bdi>`, P.state.speed === v)).join("")}</ul>`, "menu");
   function sleepSheet() {
     const s = P.state;
     if (s.sleepAt && Date.now() >= s.sleepAt) P.sleep(0);  // ran out while the sound was already off
     const left = s.sleepAt ? Math.ceil((s.sleepAt - Date.now()) / 60000) : 0;
     const text = left ? `ההשמעה תיעצר בעוד ${left === 1 ? "דקה" : `${left} דקות`}.` : s.sleepEnd ? "ההשמעה תיעצר בסוף השיעור." : "ההשמעה תיעצר מעצמה.";
     sheet("טיימר שינה", `<p class="hint">${text}</p><ul class="options">${[[0, s.sleepMinutes ? "ביטול הטיימר" : "כבוי"], [15, "בעוד 15 דקות"], [30, "בעוד חצי שעה"], [45, "בעוד 45 דקות"], [60, "בעוד שעה"], [-1, "בסוף השיעור"]]
-      .map(([v, name]) => pick("sleep", v, name, v === s.sleepMinutes)).join("")}</ul>`);
+      .map(([v, name]) => pick("sleep", v, name, v === s.sleepMinutes)).join("")}</ul>`, "menu");
   }
 
   const openVideo = () => $("sheet").querySelector("video");
@@ -889,7 +940,7 @@
     P.pause();
     if (address[0] === "y") return window.open(P.fileUrl(address), "_blank", "noopener");
     const at = P.position();
-    sheet(t.title, `<video class="video" controls autoplay playsinline src="${esc(P.playUrl(address, false))}"></video><p class="player-error" role="alert"></p>`);
+    sheet(t.title, `<video class="video" controls autoplay playsinline src="${esc(P.playUrl(address, false))}"></video><p class="player-error" role="alert"></p>`, "cinema");
     const video = openVideo(), same = () => P.current() === t && P.state.part === part;
     let seen = false;
     video.defaultPlaybackRate = video.playbackRate = P.state.speed;
@@ -906,12 +957,14 @@
   async function share(title, path, from = "") {            // from: "12:00" when the link opens in the middle of the lesson
     const base = location.protocol === "file:" || /github\.io$/.test(location.hostname) ? SITE + "/" : new URL("/", location.href).href;
     const data = { title: `${title} | ${NAME}`, text: title + (from && ` (מ־${from})`), url: base + path };
-    if (navigator.share) { try { await navigator.share(data); } catch { /* closed by the visitor */ } return; }
+    if (navigator.share && TOUCH.matches) { try { await navigator.share(data); } catch { /* closed by the visitor */ } return; }
     try { await navigator.clipboard.writeText(data.url); toast(from ? `הקישור הועתק. ההשמעה תתחיל מ־${from}.` : "הקישור הועתק"); } catch {
       const show = () => { sheet("הקישור לשיעור", `<p><input class="field" readonly dir="ltr" value="${esc(data.url)}"></p>`); $("sheet").querySelector("input").select(); };
       if ($("sheet").open) $("sheet").addEventListener("close", show, { once: true }); else show();      // the sheet with the button is just closing
     }
   }
+  /* A phone opens its own list of apps. On a computer that is a window of Windows in the middle of the screen, so there the link is copied. */
+  const sharing = () => navigator.share && TOUCH.matches ? "שיתוף" : "העתקת הקישור";
   /* The link names the chapter too, so that whoever opens it sees the same name: a lesson may stand in several */
   const lessonPath = (t, id = t.id) => `s/${id}?in=${t.slug}/${t.unit}`;
   const shareTrack = t => share(V.fullTitle(t), lessonPath(t));
@@ -921,7 +974,7 @@
     if (P.time() <= 30) return shareTrack(t);
     chosen = t;
     sheet("שיתוף", `<p class="hint">מאיפה תתחיל ההשמעה למי שיפתח את הקישור?</p><ul class="options">
-      ${option("share-track", "share", "מההתחלה")}${option("share-here", "share", `מהמקום שבו אתם עכשיו, ${from}`, ` data-path="${esc(lessonPath(t, id))}&amp;t=${at}" data-from="${from}"`)}</ul>`);
+      ${option("share-track", "share", "מההתחלה")}${option("share-here", "share", `מהמקום שבו אתם עכשיו, ${from}`, ` data-path="${esc(lessonPath(t, id))}&amp;t=${at}" data-from="${from}"`)}</ul>`, "menu");
   }
 
   /* ================= home: continue listening, this week ================= */
@@ -1054,7 +1107,7 @@
   };
   let cleared = [];
   const ACTS = {
-    close: closeLayer, again: () => open(), full: openFull, toggle: () => { P.unlock(); if (!["playing", "loading"].includes(P.state.status)) choose(); P.toggle(); }, next: () => P.next(), previous: () => P.previous(), back15: () => P.skip(-15), forward30: () => P.skip(30),
+    close: closeLayer, again: () => open(), full: () => showsPlace() ? toPlace() : openFull(), mute: () => P.volume(P.audio.volume ? 0 : 1), toggle: () => { P.unlock(); if (!["playing", "loading"].includes(P.state.status)) choose(); P.toggle(); }, next: () => P.next(), previous: () => P.previous(), back15: () => P.skip(-15), forward30: () => P.skip(30),
     stop: () => leaveLayers(() => {                        // the button disappears with the player: the keyboard goes back to the lesson
       const id = P.current()?.id, row = [...page.querySelectorAll("[data-track]")].find(x => x.dataset.track === id);
       P.stop();
@@ -1080,7 +1133,7 @@
     "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": shareNow, "share-here": d => { const t = chosen; closeLayer(); share(V.fullTitle(t), d.path, d.from); },
     "share-unit": d => share(V.meta(BOOT, d.slug, loaded.get("books/" + d.slug), d.unit).title, `${d.slug}/${d.unit}`),
     gaps: () => { const on = route.query.get("all") !== "1", y = scrollY; history.replaceState(history.state, "", addressOf(route.slug + (on ? "?all=1" : ""))); route.query = new URLSearchParams(on ? "all=1" : ""); render({ y, focus: "[data-act=gaps]" }); },
-    lang: d => { language = d.value; P.save(KEYS.lang, language); render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים, היכן שיש` : "כל השפות יחד"); },
+    lang: d => { language = d.value; P.save(KEYS.lang, language); if (route.unit && route.query.has("lang")) { route.query = new URLSearchParams(); history.replaceState(history.state, "", addressOf(`${route.slug}/${route.unit}`)); } render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים, היכן שיש` : "כל השפות יחד"); },
     theme: d => { theme(d.value); render({ y: scrollY, focus: `[data-act=theme][data-value="${d.value}"]` }); },
   };
   document.addEventListener("click", e => {
@@ -1093,7 +1146,7 @@
       return "back" in d ? history.back() : go(d.go);
     }
     if (el.closest("#toast")) hideToast();
-    if (d.act) return ACTS[d.act]?.(d, el);
+    if (d.act) { if (!layers.length || !el.closest("#sheet")) { const r = el.getBoundingClientRect(); pressed(mini.contains(el) ? { left: r.left, right: r.right, top: mini.getBoundingClientRect().top, bottom: r.bottom } : r, !e.detail); } return ACTS[d.act]?.(d, el); }
     if (d.playId && P.current()?.id === d.playId) { P.unlock(); choose(); return playSame(); }
     if (d.playId) return start(el, () => findId(d.playId, d.slug, d.unit), f => playFound(d.playId, f));
     const slug = d.slug || d.playShelf, ready = loaded.get("books/" + slug);
@@ -1108,8 +1161,35 @@
     if (ready) { P.unlock(); choose(); play(ready); } else start(el, () => book(slug), play);
   });
 
+  /* The right button of the mouse opens the menu of the lesson where it was pressed. With Shift, on marked text and on links: the browser's own menu. */
+  document.addEventListener("contextmenu", e => {
+    if (atButton() && !e.target.closest(".sheet-in")) {
+      const at = { bubbles: true, cancelable: true, button: 2, clientX: e.clientX, clientY: e.clientY };
+      e.preventDefault();
+      return leaveLayers(() => document.elementFromPoint(at.clientX, at.clientY)?.dispatchEvent(new MouseEvent("contextmenu", at)));
+    }
+    if (!WIDE.matches || layers.length || e.shiftKey || String(getSelection()) || e.target.closest("a, input")) return;
+    const bar = e.target.closest("#player"), dots = bar ? bar.querySelector("[data-act=lesson-now]") : e.target.closest("[data-track]")?.querySelector(".dots");
+    if (!dots) return;
+    e.preventDefault();
+    pressed(e.button === 2 ? new DOMRect(e.clientX, e.clientY, 0, 0) : dots.getBoundingClientRect(), e.button !== 2);
+    ACTS[dots.dataset.act](dots.dataset, dots);
+  });
+  /* A button without words says what it does when the mouse rests on it */
+  const KEYBOARD = { toggle: "רווח", back15: "חץ שמאלה", forward30: "חץ ימינה" };
+  document.addEventListener("pointerover", e => {
+    const b = e.pointerType === "mouse" && e.target.closest("button[aria-label]"), key = b && KEYBOARD[b.dataset.act];
+    if (b && !b.innerText.trim()) b.title = b.getAttribute("aria-label") + (key ? ` (${key})` : "");
+  });
+  $("sheet").addEventListener("keydown", e => {            // the arrows walk through the menu
+    const rows = [...$("sheet").querySelectorAll(".option, .queue .row-main")], at = rows.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? rows.length - 1 : at - 1, Home: 0, End: rows.length - 1 }[e.key];
+    if (to === undefined || !rows.length || e.target.closest("input, video")) return;
+    e.preventDefault();
+    rows[(to + rows.length) % rows.length].focus();
+  });
   document.addEventListener("keydown", e => {
-    const slider = e.target.id === "fullSeek" && [" ", "ArrowRight", "ArrowLeft"].includes(e.key);      // on the time line the keys do the same as beside it
+    const slider = e.target.closest(".seek input") && [" ", "ArrowRight", "ArrowLeft"].includes(e.key);      // on the time line the keys do the same as beside it
     if (e.ctrlKey || e.metaKey || e.altKey || (!slider && e.target.closest("input, textarea, select, [contenteditable]"))) return;
     if (slider && e.key !== " ") e.preventDefault();
     if (e.key === "/") { e.preventDefault(); return go("search"); }

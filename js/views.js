@@ -291,6 +291,7 @@
       const body = chapters ? chapterGrid(shelf, book, list) : `<ul class="rows">${rows.map(r => r.html).join("")}</ul>`;
       if (!name || book.v.length === 1) return body;
       const total = `<small>${shelf.voices === "parts" && MIXED.test(name) ? count(new Set(list.flatMap(i => [...book.u[i][4], ...book.u[i][5]])).size, "הקלטה אחת", "הקלטות")
+        : opts.all && missing.length ? `${list.length ? `${count(list.length, ...(NOUNS[shelf.slug] || ["נושא אחד", "נושאים"]))}, ועוד ${num(missing.length)}` : count(missing.length, ...(NOUNS[shelf.slug] || ["נושא אחד", "נושאים"]))} בלי הקלטה`
         : count(list.length, ...(NOUNS[shelf.slug] || ["נושא אחד", "נושאים"]))}</small>`;
       return many ? `<details class="vol" data-vol="${v}"${opts.open === v ? " open" : ""}><summary><h2>${esc(name)}</h2>${total}${icon("down")}</summary>${body}</details>`
         : `<section class="vol"><h2>${esc(name)}</h2>${body}</section>`;
@@ -430,7 +431,7 @@
     const add = (x, why) => { if (x && chosen.length < 3 && !chosen.some(([y]) => y === x)) chosen.push([x, why]); };
     if (!chosen[0][1]) {
       const minutes = book.s[first.s][2].map(l => Math.ceil(book.l[l][1].reduce((n, p) => n + p[1], 0) / 60)), most = Math.max(...minutes);
-      chosen[0][1] = first === longest && first.d > least ? (shelf.voices === "lessons" && minutes.length > 1 && !/לימוד מהיר/.test(book.s[first.s][0]) ? "הארוכה והמפורטת ביותר" : "הארוכה ביותר") : first.d === least && brisk(first) ? "הקצרה ביותר"
+      chosen[0][1] = first === longest && first.d > least ? (shelf.voices === "lessons" && minutes.length > 1 && !/לימוד מהיר/.test(book.s[first.s][0]) ? "הארוכה והמפורטת ביותר" : /לימוד מהיר/.test(book.s[first.s][0]) ? "" : "הארוכה ביותר") : first.d === least && brisk(first) ? "הקצרה ביותר"
         : minutes.length > 4 && Math.min(...minutes) && most <= 20 ? `בשיעורים קצרים, עד ${most} דק׳ כל אחד` : "";
     }
     if (both && first.langs.length) {
@@ -438,17 +439,17 @@
       add(all.find(x => x.langs.includes(other) && !x.langs.some(l => first.langs.includes(l))), `ב${LANG[other]}`);
     }
     if (shortest.d <= first.d * 0.9 && brisk(shortest) && !partial(book, shortest.s)) add(shortest, brief);
-    add(longest, "הארוכה ביותר");
+    add(longest, longest && /לימוד מהיר/.test(book.s[longest.s][0]) ? "" : "הארוכה ביותר");
     for (const x of all) if (x.course) add(x, series(x.course));
     for (const x of all) if (all.length <= 3) add(x, "");
     return chosen.map(([x, why]) => [x.s, why]);
   }
   /* Under "don't know what to choose": when the first recording is long, one lesson for somebody who only wants a taste */
-  function taste(shelf, book, u, order, lang) {
+  function taste(shelf, book, u, order, lang, offered) {
     if (shelf.voices !== "lessons" || seconds(book, order[0]) <= 75 * 60) return "";
     const [best] = order.filter(s => book.s[s][2].length === 1 && !partial(book, s) && fits(book.s[s][1], lang) >= (lang ? 1 : 0) && !/סיכום|חלקית/.test(book.s[s][0]))
       .map(s => [s, seconds(book, s)]).filter(([, d]) => d >= 20 * 60 && d <= 40 * 60).sort((a, b) => a[1] - b[1]);
-    if (!best) return "";
+    if (!best || offered.some(([s]) => s === best[0])) return "";      // it stands below with its own row
     const spoken = langs(book.s[best[0]][1]);
     return `<p class="hint">רוצים רק לטעום? <button type="button" class="link" data-play-set="${best[0]}" data-at="0" data-slug="${shelf.slug}" data-unit="${u.id}">השמעה של שיעור אחד${spoken ? ` ב${spoken}` : ""}, ${length(best[1])}</button></p>`;
   }
@@ -477,9 +478,9 @@
       body = single ? `<section class="take" aria-labelledby="t0"><h2 id="t0" class="sr">${shelf.voices === "parts" ? "ההקלטה" : "השיעור"}</h2>${lessonRows(shelf, book, u, main, "", [PLAIN.test(name) ? "" : name, name.includes(langs(langList)) && !PLAIN.test(name) ? "" : langs(langList), topic].filter(Boolean))}</section>`
         : `<section class="take" aria-labelledby="t0">${name || topic || langList ? takeHead(shelf, book, u, main) : '<h2 id="t0" class="sr">שיעורים</h2>'}${lessonRows(shelf, book, u, main)}</section>`;
     } else if (order.length) {
-      const first = picks(shelf, book, order), rest = order.filter(s => !first.some(([x]) => x === s));
-      body = `<section class="takes" aria-labelledby="t0"><h2 id="t0">${count(order.length, "", shelf.voices === "parts" && !/לא ידוע|לא זוה/.test(`${u.title} ${u.note}`) ? "הקלטות של אותו אירוע" : "הקלטות לבחירה")}</h2>
-        <p class="hint">לא יודעים במה לבחור? מתחילים מהראשונה.</p>${taste(shelf, book, u, order, opts.lang)}${askLanguage(book, order, opts.lang)}
+      const apart = shelf.voices === "parts" && nights(book, order), first = apart ? order.map(s => [s, ""]) : picks(shelf, book, order), rest = order.filter(s => !first.some(([x]) => x === s));
+      body = `<section class="takes" aria-labelledby="t0"><h2 id="t0">${count(order.length, "", apart ? "הקלטות מימי החג" : shelf.voices === "parts" && !/לא ידוע|לא זוה/.test(`${u.title} ${u.note}`) ? "הקלטות של אותו אירוע" : "הקלטות לבחירה")}</h2>
+        <p class="hint">${apart ? "לפי סדר הימים." : "לא יודעים במה לבחור? מתחילים מהראשונה."}</p>${taste(shelf, book, u, order, opts.lang, first)}${askLanguage(book, order, opts.lang)}
         ${first.map(([s, why]) => takeFold(shelf, book, u, s, opts.open === s, why)).join("")}
         ${rest.length ? `<details class="vol more-takes"${rest.includes(opts.open) ? " open" : ""}><summary><h3>${count(rest.length, "עוד הקלטה אחת", "הקלטות").replace(/^(?=\d)/, "עוד ")}</h3>${icon("down")}</summary>${rest.map(s => takeFold(shelf, book, u, s, opts.open === s)).join("")}</details>` : ""}</section>`;
     }
@@ -548,7 +549,16 @@
     return `<nav class="nears" aria-label="הקודם והבא">${one(prev, "הקודם")}${one(next, "הבא")}</nav>`;
   }
 
-  const orderSets = (book, sets, lang) => [...sets].sort((a, b) => scrap(book, sets, a) - scrap(book, sets, b) || (lang ? fits(book.s[b][1], lang) - fits(book.s[a][1], lang) : 0) || tubeOnly(book, a) - tubeOnly(book, b));
+  /* Two nights of a holiday are not two recordings of one evening */
+  const wordsOf = (book, s) => (book.s[s][2].length === 1 ? book.l[book.s[s][2][0]][0] : ""), nightOf = (book, s) => { const m = /(ליל|יום) ([א-ת])׳ ד|שבת חול המועד/.exec(wordsOf(book, s)); return !m ? 0 : m[2] ? (m[2].charCodeAt(0) - 1487) * 2 + (m[1] === "יום") : 50; };
+  const nights = (book, sets) => new Set(sets.map(s => nightOf(book, s)).filter(Boolean)).size > 1;
+  function orderSets(book, sets, lang) {
+    const list = sorted(book, sets, lang), begins = list.findIndex(s => /^תחילת/.test(wordsOf(book, s))), ends = list.findIndex(s => /^סוף/.test(wordsOf(book, s)));
+    if (nights(book, list)) return list.sort((a, b) => scrap(book, sets, a) - scrap(book, sets, b) || (nightOf(book, a) || 99) - (nightOf(book, b) || 99));
+    if (ends >= 0 && begins > ends) list.splice(ends, 0, ...list.splice(begins, 1));      // the beginning before the end
+    return list;
+  }
+  const sorted = (book, sets, lang) => [...sets].sort((a, b) => scrap(book, sets, a) - scrap(book, sets, b) || (lang ? fits(book.s[b][1], lang) - fits(book.s[a][1], lang) : 0) || tubeOnly(book, a) - tubeOnly(book, b));
 
   /* The melodies that have a name, and after them the others, closed (extra): songPage in scripts/views/compose.js */
   function songs(boot, shelf, book) {

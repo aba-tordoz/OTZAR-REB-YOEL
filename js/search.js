@@ -348,7 +348,7 @@
       const all = [...scores, ...index.lessons.map(e => [e, terms.map(t => inName(t, e))])];
       const spread = terms.map((_, i) => all.filter(x => x[1][i]).length), rare = spread.indexOf(Math.min(...spread.filter(Boolean)));
       near = true;
-      if (asked.shelf) shelves.push(asked.shelf);
+      if (asked.shelf && (!lang || index.by[lang].has(asked.shelf))) shelves.push(asked.shelf);
       if (spread[rare] <= 40) found = best(all.filter(([e, p]) => p[rare] && fitsLang(e)).map(([e, p]) => [e, p.filter(Boolean).length * 20 + opens(e) + total(p)])).slice(0, 5);
     }
     const absent = asked.volume && !wide && terms.length && !found.length ? asked.volume : null;      // the volume has nothing with these words: said above it
@@ -402,7 +402,7 @@
     if (e.kind === "unit") {
       const [, , id, title, note, vol] = e.u, book = e.week || vol.startsWith(e.shelf.name) ? "" : show(e.shelf.name);
       const more = show(note), printed = slug === "melukat" && !more.includes("<mark>");      // when it was printed: a second year that only confuses here
-      return `<li class="row">${V.link(`${slug}/${id}`, "row-main", text((e.week ? "פרשת השבוע: " : "") + show(title || e.shelf.name), [book, vol !== title ? show(vol) : "", printed ? "" : more, amount(e)]))}
+      return `<li class="row">${V.link(`${slug}/${id}${lang ? `?lang=${lang}` : ""}`, "row-main", text((e.week ? "פרשת השבוע: " : "") + show(title || e.shelf.name), [book, vol !== title ? show(vol) : "", printed ? "" : more, amount(e)]))}
         <button type="button" class="disc" data-play-unit="${id}"${e.u[13]?.[lang] ? ` data-play-set="${e.u[13][lang]}" data-at="0" data-unit="${id}"` : ""} data-slug="${slug}" aria-label="השמעה: ${esc(title)}">${icon("play")}</button></li>`;
     }
     const u = e.unit.u, said = original ? wording(e, terms) : "";

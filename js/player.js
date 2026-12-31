@@ -40,6 +40,10 @@
   clear.crossOrigin = "anonymous";
   clear.preload = "none";
   let audio = plain;
+  plain.volume = .5;
+  const canVolume = plain.volume === .5;                   // an iPhone or iPad leaves it to its own buttons
+  plain.volume = 1;
+  function volume(v) { plain.volume = clear.volume = Math.max(0, Math.min(1, v)); emit("change"); }
   const quiet = () => audio.src === SILENCE;
   const bus = new EventTarget();
   const emit = name => bus.dispatchEvent(new Event(name));
@@ -452,7 +456,7 @@
   window.addEventListener("online", () => { if (state.status === "error" && !timeUp() && Date.now() - failedAt < 180000) { const was = auto; toggle(); auto = was; } });
 
   const api = window.OtzarPlayer = {
-    state, bus, SPEEDS, play, toggle, pause, stop, seek, skip, next, previous, hasNext, speed, sleep, boost, autoNext, unlock,
+    state, bus, SPEEDS, play, toggle, pause, stop, seek, skip, next, previous, hasNext, speed, sleep, boost, autoNext, unlock, volume, canVolume,
     current, time, position, total, isVideoOnly, resumeAt, share, fileUrl, playUrl, read, save, videoNews, giveUp, watched, timeUp,
     get audio() { return audio; }, get auto() { return auto; }, canClear: !!Context, progressOf: id => progress[id],
     copies: null, artwork: null, video: null,              // set by js/app.js

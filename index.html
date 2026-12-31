@@ -21,7 +21,7 @@
   <script src="js/early.js?v=c39aa79d"></script>
   <link rel="preload" href="assets/fonts/heebo-hebrew.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/frank-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=1fce6aee">
+  <link rel="stylesheet" href="styles.css?v=c90928ed">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/ashrei-favicon.png">
   <link rel="apple-touch-icon" href="assets/ashrei-apple-touch.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -29,11 +29,11 @@
   {"@context":"https://schema.org","@type":"WebSite","name":"אוצר שיעורי ר׳ יואל","url":"https://otzar-reb-yoel.vercel.app/","inLanguage":["he","yi"],"about":{"@type":"Person","name":"הרב יואל כהן","alternateName":"Rabbi Yoel Kahn"},"potentialAction":{"@type":"SearchAction","target":"https://otzar-reb-yoel.vercel.app/search?q={search_term_string}","query-input":"required name=search_term_string"}}
   </script>
   <script defer src="config.js?v=fdf49fa4"></script>
-  <script defer src="data/boot.js?v=8f5282a6"></script>
+  <script defer src="data/boot.js?v=4705b175"></script>
   <script defer src="js/text.js?v=1176b789"></script>
-  <script defer src="js/views.js?v=4ed4ca1a"></script>
-  <script defer src="js/player.js?v=50ff86e0"></script>
-  <script defer src="js/app.js?v=2004c5c3"></script>
+  <script defer src="js/views.js?v=140cd060"></script>
+  <script defer src="js/player.js?v=ff6c7024"></script>
+  <script defer src="js/app.js?v=56efc6c4"></script>
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
@@ -74,7 +74,7 @@
     <symbol id="i-retry" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M19 12a7 7 0 1 1-2.2-5.1L19 9M19 4.5V9h-4.5"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></symbol>
-    <symbol id="i-queue" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 6.5h16M4 12h16M10 17.5h10M4 15.5v4l3.2-2Z"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.7 7.7 0 0 1 0 11"/></symbol><symbol id="i-mute" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/></symbol><symbol id="i-queue" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 6.5h16M4 12h16M10 17.5h10M4 15.5v4l3.2-2Z"/></symbol>
     <symbol id="i-filter" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M4 7h16M7 12h10M10 17h4"/></symbol>
     <symbol id="i-video" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 7a1 1 0 0 1 1-1h9.5a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7Zm11.5 3.5L20 8v8l-4.5-2.5"/></symbol>
   </svg>
@@ -119,14 +119,26 @@
   <noscript><p class="noscript">כדי לשמוע את השיעורים צריך להפעיל JavaScript בדפדפן.</p></noscript>
 
   <section id="player" aria-label="נגן" hidden>
-    <button type="button" class="mini-open" data-act="full" aria-label="פתיחת הנגן">
+    <div class="bar-now"><button type="button" class="mini-open" data-act="full" aria-label="פתיחת הנגן">
       <span data-now="cover"></span><span class="row-text"><b data-now="title"></b><small data-now="sub"></small></span>
     </button>
-    <div class="transport" dir="ltr">
+    <button type="button" class="round desk" data-act="save" aria-label="שמירת השיעור" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-heart"/></svg></button></div>
+    <div class="bar-mid"><div class="transport" dir="ltr">
+    <button type="button" class="round desk" data-act="previous" aria-label="השיעור הקודם"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg></button>
     <button type="button" class="round wide-only" data-act="back15" aria-label="15 שניות אחורה"><svg class="i" aria-hidden="true"><use href="#i-back15"/></svg></button>
     <button type="button" class="disc main" data-act="toggle" aria-label="השמעה"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg></button>
     <button type="button" class="round wide-only" data-act="forward30" aria-label="30 שניות קדימה"><svg class="i" aria-hidden="true"><use href="#i-fwd30"/></svg></button>
     <button type="button" class="round" data-act="next" aria-label="השיעור הבא"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button>
+    </div>
+    <div class="seek desk" dir="ltr"><span data-time="now">0:00</span><input type="range" min="0" max="1" step="1" value="0" aria-label="מיקום בשיעור"><span data-time="left"></span></div></div>
+    <div class="bar-tools desk">
+      <button type="button" class="round" data-act="watch" aria-label="צפייה בווידאו" hidden><svg class="i" aria-hidden="true"><use href="#i-video"/></svg></button>
+      <button type="button" class="round" data-act="speed-menu" aria-label="מהירות"><b dir="ltr">1×</b></button>
+      <button type="button" class="round" data-act="sleep-menu" aria-label="טיימר שינה"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg><b></b></button>
+      <button type="button" class="round" data-act="clear-sound" aria-label="קול צלול" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-wave"/></svg></button>
+      <button type="button" class="round" data-act="queue" aria-label="התור"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg></button>
+      <span class="volume" dir="ltr"><button type="button" class="round" data-act="mute" aria-label="השתקה" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-volume"/></svg></button><input type="range" id="volume" min="0" max="1" step=".05" value="1" aria-label="עוצמת הקול"></span>
+      <button type="button" class="round" data-act="lesson-now" aria-label="אפשרויות נוספות"><svg class="i" aria-hidden="true"><use href="#i-dots"/></svg></button>
     </div>
     <button type="button" class="round wide-only" data-act="stop" aria-label="סגירת הנגן"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
   </section>
@@ -141,7 +153,7 @@
       <div class="full-name"><div><h2 id="fullTitle" data-now="title" tabindex="-1"></h2><p id="fullTopic"></p></div>
         <button type="button" class="round" id="fullSave" data-act="save" aria-label="שמירת השיעור" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-heart"/></svg></button></div>
       <p id="fullError" class="player-error" role="alert" hidden><span id="fullErrorText"></span> <button type="button" class="link" data-act="retry">לנסות שוב</button> <a id="fullErrorLink" href="#" target="_blank" rel="noopener">לפתוח באתר המקור</a></p>
-      <div class="seek" dir="ltr"><input type="range" id="fullSeek" min="0" max="1" step="1" value="0" aria-label="מיקום בשיעור"><span id="fullTime">0:00</span><span id="fullLeft"></span></div>
+      <div class="seek" dir="ltr"><input type="range" id="fullSeek" min="0" max="1" step="1" value="0" aria-label="מיקום בשיעור"><span data-time="now">0:00</span><span data-time="left"></span></div>
       <div class="controls" dir="ltr">
         <button type="button" class="round" id="fullPrev" data-act="previous" aria-label="השיעור הקודם"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg></button>
         <button type="button" class="round big" data-act="back15" aria-label="15 שניות אחורה"><svg class="i" aria-hidden="true"><use href="#i-back15"/></svg></button>

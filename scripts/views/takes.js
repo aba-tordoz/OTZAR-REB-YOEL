@@ -188,7 +188,8 @@ function span(course, units, vols, noun) {
   const names = [...new Set(at.map(i => vols.get(units[i])).filter(Boolean))];
   if (names.length === 1) return { text: at.length < units.filter(u => vols.get(u) === names[0]).length ? `${at.length} ${noun} מ${names[0]}` : names[0], whole: false };
   const known = names.length ? names : at.map(i => units[i].title).filter(t => !/לא זוה|לא ידוע/.test(t));
-  const range = known.length > 1 ? `${known[0]} עד ${known[known.length - 1].replace(/^(?:מלוקט|ספר המאמרים) /, "")}` : known[0] || "";
+  const openings = !names.length && known.length > 1 && !known.some(t => /״/.test(t.replace(/ \([^)]*\)$/, ""))) && [known[0], known[known.length - 1]].map(t => /^(.*?)( \([^)]*\))?$/.exec(t));
+  const range = openings ? `מ״${openings[0][1]}״${openings[0][2] === openings[1][2] ? "" : openings[0][2] || ""} עד ״${openings[1][1]}״${openings[1][2] || ""}` : known.length > 1 ? `${known[0]} עד ${known[known.length - 1].replace(/^(?:מלוקט|ספר המאמרים) /, "")}` : known[0] || "";
   return { text: at.length < at[at.length - 1] - at[0] + 1 ? `${at.length} ${noun}, ${range}` : range, whole: false, titles: !names.length };
 }
 

@@ -93,8 +93,9 @@ Every track item uses a compact JSON schema (empty keys stripped):
 2. **Names on screen are composed from facts** (chapter, place, year, language), never copied from file names. When nothing is known, the lesson is simply "שיעור 3".
 3. **Small downloads.** Home loads only `boot.js`; a book loads when it is opened; search loads `find.js` on first use.
 4. **Addresses:** `/tanya`, `/tanya/<unit>`, `/tanya/series/<id>`, `/search?q=`, `/s/<recording id>?in=<shelf>/<unit>&t=<seconds>` (`in`: the chapter it was shared from, because one recording may stand in several under different names; without it the first one opens). Addresses of the old site (`?shiur=`, `?cat=…`, `?view=…`, `/share`, `/basi5727`) keep working. On `file://` and without a connection the same addresses follow `#/`.
-5. **Playing never depends on the page.** Back changes the page, not the sound. A lesson that fails tries its other copies before showing an error.
-6. **What visitors saved before the redesign is kept:** the `reb_yoel_*` keys in local storage have the same names and formats.
+5. **A computer is not a wide phone** (the owner's request, Dec 2026). From 900px wide the menus (`sheet(…, "menu")` or `"panel"` in `js/app.js`) open at the button that was pressed, or at the mouse on a right click, over a bright page; only a video takes the middle of the screen. The bar at the bottom is the whole player, and its name leads to the lesson's place on the site. The play sign of a row stands beside its name. Phones keep sheets from the bottom and the large player. The `desktop` part of the checks guards this.
+6. **Playing never depends on the page.** Back changes the page, not the sound. A lesson that fails tries its other copies before showing an error.
+7. **What visitors saved before the redesign is kept:** the `reb_yoel_*` keys in local storage have the same names and formats.
 
 ### Correcting a recording
 - **Wrong place, year, place name or language, with proof:** add a line to a file in `scripts/content/edits/` (format at the top of `scripts/views/edits.js`). The `why` must say what the proof is.

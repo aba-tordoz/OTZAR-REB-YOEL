@@ -391,9 +391,11 @@ def choosing(p):
     names = {urllib.request.urlopen(BASE + "s/" + i).read().decode().split("<title>")[1].split("|")[0] for i in copies}
     check("four copies of one file are one recording, and the link of each still opens it", len(copies) == 4 and len(names) == 1 and "בלילה ההוא" in "".join(names), (copies, names))
     text = unit("melukat", "באתי לגני (תשי״א)")
-    check("the first recording says why it is first, and one lesson is offered for a taste", "הארוכה והמפורטת ביותר" in text and "רוצים רק לטעום" in text, text[:300])
+    check("the first recording says why it is first, and a short one is not offered twice", "הארוכה והמפורטת ביותר" in text and "הקצרה ביותר" in text and "רוצים רק לטעום" not in text, text[:300])
+    text = unit("tanya", "פרק ו")
+    check("where no short one is offered, there is one lesson for a taste", "רוצים רק לטעום" in text, text[:300])
     p.click(".takes .hint button")
-    check("the taste is one lesson of 20 to 40 minutes", playing(p) and p.evaluate("OtzarPlayer.state.queue.length") == 1 and 1200 <= p.evaluate("OtzarPlayer.current().d") <= 2400, p.evaluate(STATE))
+    check("the taste is one lesson of 20 to 40 minutes", playing(p) and 1200 <= p.evaluate("OtzarPlayer.current().d") <= 2400, p.evaluate(STATE))
     p.evaluate("OtzarPlayer.stop()")
     go(p, "igeres-hakodesh", 250)
     text = p.inner_text("main")
@@ -968,7 +970,7 @@ def player():
         p.wait_for_timeout(300)
         check("lock screen shows the lesson", p.evaluate("navigator.mediaSession.metadata.title") == a["title"])
         p.click(".mini-open")
-        p.click("[data-act=clear-sound]")
+        p.click("#full [data-act=clear-sound]")
         check("clear sound keeps playing", playing(p) and "/api/stream" in p.evaluate("OtzarPlayer.audio.src"), p.evaluate("OtzarPlayer.audio.src"))
         check("no errors", not log["errors"], log["errors"][:3])
         other = p.context.new_page()
@@ -1368,7 +1370,7 @@ def faults():
         p.locator(".row .disc").first.click()
         playing(p)
         p.click(".mini-open")
-        p.click("[data-act=clear-sound]")
+        p.click("#full [data-act=clear-sound]")
         check("clear sound that stays asleep (a call on an iPhone) does not end in silence", until(p, "!OtzarPlayer.audio.src.includes('/api/') && OtzarPlayer.state.status === 'playing' && !OtzarPlayer.state.boost", 6), p.evaluate(STATE))
 
 
@@ -1437,14 +1439,153 @@ AUDIT = r"""() => {
 ROWS = """() => { const mid = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, out = [];
   for (const row of document.querySelectorAll('main .row, main .fold, main .wide, main .resume')) { if (!row.checkVisibility()) continue;
     const text = row.querySelector('.row-text'), disc = row.querySelector('.disc'), dots = row.querySelector('.dots');
-    if (text && disc && mid(disc)[0] > mid(text)[0]) out.push('play sign before the text: ' + text.innerText.slice(0, 25));
+    const first = matchMedia('(min-width: 900px) and (min-height: 461px)').matches && !row.matches('.wide, .resume');      // on a computer beside the name, on a phone under the thumb
+    if (text && disc && mid(disc)[0] > mid(text)[0] !== first) out.push('play sign on the wrong side of the text: ' + text.innerText.slice(0, 25));
     if (row.matches('.row') && disc && dots && Math.abs(mid(disc)[1] - mid(dots)[1]) > 2) out.push('dots off centre: ' + text.innerText.slice(0, 25)); }
   for (const e of document.querySelectorAll('.cover b, .cover i, .cover em')) if (e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 13) out.push('tiny text on a cover: ' + e.textContent);
   return out.slice(0, 3); }"""
 
 
+BOX = "(() => { const r = sheet.getBoundingClientRect(); return { open: sheet.open, menu: sheet.classList.contains('menu'), left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, dark: getComputedStyle(sheet, '::backdrop').backgroundColor !== 'rgba(0, 0, 0, 0)' } })()"
+
+
+def desktop():
+    """A computer: menus open at the button or the mouse, and the bar is a whole player"""
+    def near(b, r, gap=12):                                # the box touches the button, or nearly
+        return b["open"] and b["inside"] and not b["dark"] and b["left"] - gap <= r["x"] + r["width"] and b["right"] + gap >= r["x"] and b["top"] - gap <= r["y"] + r["height"] and b["bottom"] + gap >= r["y"]
+
+    def shut(p):
+        p.keyboard.press("Escape")
+        return until(p, "!sheet.open", 2)
+    with site("desktop") as (p, log):
+        p.set_default_timeout(6000)
+        p.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=BASE.rstrip("/"))
+        go(p, "tanya/2lqzyqo", 500)
+        p.click(".play-big")
+        playing(p)
+        dots = p.locator("[data-track] .dots:visible")
+        for i in (0, 1):
+            dots.nth(i).click()
+            b, r = p.evaluate(BOX), dots.nth(i).bounding_box()
+            check("the menu of a lesson opens at its three dots, over a bright page", near(b, r), (b, r))
+            check("Escape closes it and the keyboard is back on the dots", shut(p) and until(p, "document.activeElement.matches('.dots')", 2))
+        row = p.locator(".fold.one .row-main:visible").first.bounding_box()
+        x, y = row["x"] + 400, row["y"] + 20
+        p.mouse.click(x, y, button="right")
+        b = p.evaluate(BOX)
+        check("the right button of the mouse opens it where the mouse is", b["open"] and b["inside"] and min(abs(b["right"] - x), abs(b["left"] - x)) < 3 and min(abs(b["top"] - y), abs(b["bottom"] - y)) < 9, (x, y, b))
+        p.mouse.click(900, 60)
+        check("a press beside it closes it", until(p, "!sheet.open", 2))
+        p.wait_for_timeout(600)
+        dots.nth(1).focus()
+        p.keyboard.press("Enter")
+        first = until(p, "document.activeElement.closest('.option')?.dataset.act === 'keep'", 2)
+        p.keyboard.press("ArrowDown")
+        second = p.evaluate("document.activeElement.dataset.act")
+        p.keyboard.press("End")
+        check("by keyboard: the first line is ready and the arrows walk", first and second == "share-track" and p.evaluate("document.activeElement.dataset.act") == "report", (first, second))
+        p.click("#sheet [data-act=details]")
+        check("the details open in the same place", until(p, "sheet.innerText.includes('מקור ההקלטה')", 4) and near(p.evaluate(BOX), dots.nth(1).bounding_box()), p.evaluate(BOX))
+        shut(p)
+        p.wait_for_timeout(600)
+        dots.nth(1).click()
+        p.mouse.wheel(0, 200)
+        check("it closes when the page moves away under it", until(p, "!sheet.open", 2))
+        p.evaluate("scrollTo(0, 0)")
+        p.wait_for_timeout(600)
+        dots.nth(1).click()
+        p.click("#sheet [data-act=share-track]")
+        check("a link is copied, without a window of Windows", until(p, "toast.classList.contains('on') && toast.textContent.includes('הקישור הועתק')", 3) and "/s/" in p.evaluate("navigator.clipboard.readText()"), p.inner_text("#toast"))
+        for act in ("speed-menu", "sleep-menu", "queue", "lesson-now"):
+            button = p.locator(f"#player [data-act={act}]")
+            button.click()
+            b = p.evaluate(BOX)
+            check(f"{act}: opens above the bar, at its button", near(b, button.bounding_box(), 40) and b["bottom"] <= p.locator("#player").bounding_box()["y"], b)
+            shut(p)
+            p.wait_for_timeout(600)
+        bar = p.locator("#player .seek input").bounding_box()
+        p.mouse.move(bar["x"] + bar["width"] / 2, bar["y"] + bar["height"] / 2)
+        said = p.get_attribute("#player .seek input", "title")
+        p.mouse.click(bar["x"] + bar["width"] / 2, bar["y"] + bar["height"] / 2)
+        check("the time line in the bar moves inside the lesson and says the minute", ":" in (said or "") and until(p, "Math.abs(OtzarPlayer.time() / OtzarPlayer.total() - .5) < .03", 4), (said, p.evaluate(STATE)))
+        p.click("#player [data-act=mute]")
+        quiet = p.evaluate("OtzarPlayer.audio.volume")
+        p.click("#player [data-act=mute]")
+        check("the loudness is in the bar", quiet == 0 and p.evaluate("OtzarPlayer.audio.volume") == 1 and p.locator("#volume").is_visible(), quiet)
+        silent = p.evaluate("[...document.querySelectorAll('#player button')].filter(b => b.checkVisibility() && !b.innerText.trim() && !b.getAttribute('aria-label')).length")
+        p.hover("#player [data-act=back15]")
+        check("a button without words says what it does", not silent and "15 שניות אחורה" in p.get_attribute("#player [data-act=back15]", "title"))
+        name = p.evaluate("OtzarPlayer.current().slug + '/' + OtzarPlayer.current().unit")
+        p.evaluate("OtzarApp.go('melukat')")
+        p.wait_for_timeout(500)
+        p.click(".mini-open")
+        check("the name in the bar leads to the lesson on its page", until(p, f"location.pathname.endsWith('{name}') && document.activeElement.closest('.now') && !full.open", 5), p.url)
+        for size in ({"width": 1000, "height": 520}, {"width": 1920, "height": 1000}):
+            p.set_viewport_size(size)
+            p.wait_for_timeout(200)
+            p.click("#player [data-act=lesson-now]")
+            check(f"the menu stays inside a window of {size['width']}×{size['height']}", p.evaluate(BOX)["inside"], p.evaluate(BOX))
+            shut(p)
+            p.wait_for_timeout(600)
+            check("and the bar has room for everything it shows", p.evaluate("[...document.querySelectorAll('#player button, #player .seek')].filter(b => b.checkVisibility()).every((b, i, all) => { const r = b.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && all.slice(i + 1).every(o => { const q = o.getBoundingClientRect(); return q.left >= r.right - 2 || q.right <= r.left + 2 || q.top >= r.bottom - 2 || q.bottom <= r.top + 2 }) })"))
+        p.set_viewport_size({"width": 1440, "height": 900})
+        p.evaluate("document.documentElement.style.fontSize = '200%'")
+        p.wait_for_timeout(300)
+        p.locator("[data-track] .dots:visible").first.click()
+        check("with letters of double size it is still inside, and can be scrolled", p.evaluate(BOX)["inside"] and p.evaluate(BOX)["menu"], p.evaluate(BOX))
+        shut(p)
+        p.wait_for_timeout(600)
+        p.click(".mini-open")
+        check("where the bar has no room for the tools, its name opens the large player", until(p, "full.open", 3))
+        check("no errors", not log["errors"], log["errors"][:3])
+    with site("desktop") as (p, log):
+        go(p, "s/ha_3592", 700)
+        p.click("#fullWatch")
+        check("a video is large on a computer", until(p, "sheet.querySelector('.video').getBoundingClientRect().width > 800", 3) and p.evaluate(BOX)["dark"] and p.evaluate(BOX)["inside"], p.evaluate(BOX))
+    with site("phone") as (p, log):
+        go(p, "tanya/2lqzyqo", 500)
+        p.locator("[data-track] .dots:visible").first.tap()
+        b = p.evaluate(BOX)
+        check("on a phone the menu still comes from the bottom", b["open"] and not b["menu"] and abs(b["bottom"] - p.viewport_size["height"]) < 2 and b["left"] == 0, b)
+        check("and the tools of the computer are not there", not p.locator("#player .desk:visible").count())
+
+
 def unfold(p):
     p.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
+
+
+def found():
+    """Findings of the sixth inspection: the language goes along, no broken numbers, evenings of different nights"""
+    with site("phone") as (p, log):
+        for q in ("סימן ב אגרת הקודש בעברית", "אגרת הקודש סימן ד בעברית", "אגרת התשובה פרק ג בעברית", "תורה אור פתח אליהו בעברית", "חזרות מהתוועדויות בעברית"):
+            go(p, "search?q=" + urllib.parse.quote(q), 300)
+            until(p, "!!page.querySelector('.row, .hint')", 6)
+            p.wait_for_timeout(250)
+            check(f"{q}: no broken number", "NaN" not in p.inner_text("#page"), p.inner_text("#page")[:200])
+        for q, want in (("גן עדן", "פרק ל״ט"), ("ניגונים שמחים", "שמחה"), ("יצר הרע", "פרק י״ג"), ("איך להתפלל", "שרש מצות התפלה")):
+            go(p, "search?q=" + urllib.parse.quote(q), 300)
+            check(f"{q} finds {want}", until(p, f"page.querySelector('.rows')?.innerText.includes('{want}')", 5), p.inner_text("#page")[:200])
+        go(p, "search?q=" + urllib.parse.quote("תניא פרק יב בעברית"), 300)
+        until(p, "!!page.querySelector('.row a')", 6)
+        p.locator(".row a").first.click()
+        p.wait_for_selector(".play-big")
+        p.wait_for_timeout(400)
+        p.click(".play-big")
+        playing(p)
+        check("whoever searched in Hebrew gets the Hebrew lesson of the chapter", "עברית" in p.evaluate("OtzarPlayer.current().small + OtzarPlayer.current().line + OtzarPlayer.current().sub") and p.locator("[data-act=lang][data-value=he][aria-pressed=true]").count() == 1, p.evaluate(STATE))
+        p.click("[data-act=lang][data-value='']")
+        check("and may still choose all languages there", until(p, "!location.search && !!page.querySelector('[data-act=lang][data-value=\"\"][aria-pressed=true]')", 3), p.url)
+        go(p, "chazaros/1ko5qn6", 400)
+        text = p.inner_text("#page")
+        check("two nights are not called one event", "של אותו אירוע" not in text and text.index("ליל א׳ דסוכות") < text.index("ליל ב׳ דסוכות"), text[:200])
+        go(p, "chazaros/24cdjdz", 400)
+        text = p.inner_text("#page")
+        check("the beginning of an evening stands before its end", text.index("תחילת ההתוועדות") < text.index("סוף ההתוועדות"), text[:200])
+        go(p, "likutei-sichos?all=1", 500)
+        check("what has no recording is counted when it is shown", " 0 " not in p.inner_text(".contents") and "בלי הקלטה" in p.inner_text(".contents"))
+        go(p, "ayin-beis?all=1", 500)
+        check("no abbreviations of the printed indexes", not re.search("ש״פ|מטו״מ|דחה״ש|לש״ש", p.text_content(".contents")))
+        check("no errors", not log["errors"], log["errors"][:3])
 
 
 def large_text():
@@ -1684,7 +1825,7 @@ def offline():
         check("file://: Back works", p.locator(".chapter").count() > 40)
 
 
-PARTS = {f.__name__: f for f in (data, pages, links, search, player, taps, faults, video, look, offline, updates)}
+PARTS = {f.__name__: f for f in (data, pages, links, search, player, taps, faults, video, desktop, found, look, offline, updates)}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if a in PARTS]

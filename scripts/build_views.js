@@ -46,6 +46,10 @@ const HOSTS = [
   ["p", "http://video.chasidut.net/"],
 ];
 
+/* The printed indexes shorten these words; somebody who does not know them cannot read them */
+const SHORT = [[/מטו״מ/g, "מטות־מסעי"], [/ליל ויום ([א-ת]׳) פ׳ /g, "ליל ויום $1 פרשת "], [/עש״ק/g, "ערב שבת"], [/ש״פ/g, "שבת פרשת"], [/מבה״ח/g, "מברכים החודש"], [/אדר״ח/g, "א׳ דראש חודש"], [/דחה״ש/g, "דחג השבועות"], [/דחה״ס/g, "דחג הסוכות"], [/שמע״צ/g, "שמיני עצרת"], [/דר״ה/g, "דראש השנה"], [/(^|[ ו])ר״ה/g, "$1ראש השנה"], [/(^|[ ו])ר״ח/g, "$1ראש חודש"], [/לש״ש/g, "לשם שמים"]];
+const inFull = title => SHORT.reduce((t, [from, to]) => t.replace(from, to), title);
+
 function address(it) {
   if (it.au || (it.vi && !it.vi.startsWith("yt:"))) {
     const url = it.au || it.vi;
@@ -157,7 +161,7 @@ function build() {
       });
       book.v.push([vol.name, list]);
       if (vol.name && vols.length > 1) find.v.push([shelfIndex, volIndex, vol.name, new Set(list.flatMap(i => [...book.u[i][4], ...book.u[i][5]]).flatMap(s => book.s[s][2])).size]);
-      if (empties.length) book.e.push([volIndex, empties]);
+      if (empties.length) book.e.push([volIndex, empties.map(([p, title, ...more]) => [p, inFull(title), ...more])]);
     });
 
     // a copy that was folded into a fuller recording still answers to its old link
