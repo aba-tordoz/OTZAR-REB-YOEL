@@ -66,7 +66,8 @@
     const t = P.current();
     notedAt = P.time();
     try {
-      if (t) sessionStorage.setItem(NOW, JSON.stringify([t.id, P.state.status === "ended" ? 0 : Math.floor(notedAt), t.slug, t.unit, t.set, t.course]));
+      const over = P.state.status === "ended";             // the place is kept inside the file that plays, with that file's own id
+      if (t) sessionStorage.setItem(NOW, JSON.stringify([t.id, over ? 0 : Math.floor(P.position()), t.slug, t.unit, t.set, t.course, t.parts[over ? 0 : P.state.part][2]]));
       else sessionStorage.removeItem(NOW);
     } catch { /* no storage */ }
   }
@@ -75,13 +76,13 @@
   P.bus.addEventListener("time", () => { if (P.current() && Math.abs(P.time() - notedAt) >= 5) note(); });
   for (const name of ["pagehide", "visibilitychange"]) addEventListener(name, () => { if (P.current()) note(); });
   async function reopen() {
-    const [id, at, slug, unit, set, course] = noted() || [];
+    const [id, at, slug, unit, set, course, file] = noted() || [];
     if (!id || P.current()) return;
     const b = BOOT.shelves.some(s => s[0] === slug) && await book(slug), u = b && V.unitOf(b, unit);
     const place = u ? (b.s[set]?.[2] || []).findIndex(l => b.l[l][1][0][2] === id) : -1;
     // The same recording it was heard in. If the book has changed since, wherever the lesson is now.
     const f = place >= 0 ? { slug, book: b, unit: u, set, at: place } : await findId(id, slug, unit);
-    if (f && !P.current()) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at, course), { paused: true, waited: true, at });
+    if (f && !P.current()) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at, course), { paused: true, waited: true, at, part: Math.max(0, f.book.l[f.book.s[f.set][2][f.at]][1].findIndex(p => p[2] === file)) });
   }
   function watchVersions() {
     const worker = navigator.serviceWorker, mine = new URL(document.querySelector('script[src*="data/boot.js"]').src).searchParams.get("v");
@@ -316,11 +317,11 @@
         if (!still()) return;
         if (!f) { show(V.head("השיעור לא נמצא", "ייתכן שהקישור לא הועתק עד הסוף.") + `<p>${V.link("search", "btn", "לחיפוש באוצר")}</p>`, "השיעור לא נמצא", { hidden: true }); }
         else {
-          const at = /^\d{1,6}$/.test(r.query.get("t") || "") ? +r.query.get("t") + f.book.l[f.book.s[f.set][2][f.at]][1].slice(0, f.part).reduce((n, p) => n + p[1], 0) : undefined;
+          const at = /^\d{1,6}$/.test(r.query.get("t") || "") ? +r.query.get("t") : undefined;      // the minute is counted inside this file
           history.replaceState(history.state, "", addressOf(`${f.slug}/${f.unit.id}`));
           route = { name: "shelf", slug: f.slug, unit: f.unit.id, query: new URLSearchParams() };
           drawShelf(f.book, { open: f.set });
-          if (P.current()?.id !== f.book.l[f.book.s[f.set][2][f.at]][1][0][2]) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at), { at, paused: true });
+          if (P.current()?.id !== f.book.l[f.book.s[f.set][2][f.at]][1][0][2]) P.play(...queueOf(f.slug, f.book, f.unit, f.set, f.at), { at, part: f.part, paused: true });
           openFull();
         }
       } else if (r.name === "shelf") {
@@ -639,6 +640,7 @@
     const playing = s.status === "playing", busy = s.status === "loading", shelf = V.shelfOf(BOOT, t.slug);
     const stuck = s.status === "error", label = playing || busy ? "השהיה" : stuck ? "לנסות שוב" : "השמעה";
     mini.classList.toggle("stuck", stuck);
+    if (!stuck) back = lost = false;
     if (!stuck && toastBox.querySelector("[data-act=retry]")) hideToast();
     for (const b of document.querySelectorAll("[data-act=toggle]")) {
       b.classList.toggle("busy", busy);
@@ -687,7 +689,19 @@
     mark();
   }
   const videoOf = t => { const p = t.parts[P.state.part] || t.parts[0]; return p[3] || (/^[cpy]/.test(p[0]) ? p[0] : ""); };
-  const trouble = () => (navigator.onLine === false ? "אין כרגע חיבור לאינטרנט" : "ההקלטה לא נטענה");
+  /* The connection came back too late to go on by itself: the player says so, and does not keep saying that there is none */
+  let back = false, lost = false;
+  for (const name of ["online", "offline"]) addEventListener(name, () => {
+    if (P.state.status !== "error") return;
+    if (name === "offline") lost = true;
+    back = name === "online" && lost;
+    drawPlayer();
+  });
+  const trouble = () => {
+    if (navigator.onLine !== false) return back ? "החיבור חזר. לחצו כדי להמשיך" : "ההקלטה לא נטענה";
+    lost = true;
+    return "אין כרגע חיבור לאינטרנט";
+  };
   /* The chapter or maamar after this one, once its book is here */
   function unitAfter(t) {
     const b = loaded.get("books/" + t.slug), order = b ? b.v.flatMap(v => v[1]) : [];
@@ -724,6 +738,7 @@
       if (P.state.autoplay) { hint.remove(); P.giveUp(P.position()); } else hint.innerHTML = `<b role="alert">${BLOCKED}</b>`;      // told once: a lesson that was asked for says it with its way to try again
     };
     frame.addEventListener("load", knock, { once: true });
+    if (P.state.autoplay) P.videoNews({ code: 3 });        // busy from the first tap, until the frame answers or gives up
   }
   addEventListener("message", e => {
     if (e.origin !== TUBE || !frame || e.source !== frame.contentWindow) return;
@@ -850,7 +865,7 @@
   function queueSheet() {
     const { queue, index } = P.state, from = Math.max(0, index - 3), rows = queue.slice(from, from + 100);
     sheet("התור", `<ol class="rows queue">${rows.map((t, i) => `<li class="row${from + i === index ? " now" : ""}"><button type="button" class="row-main" data-act="jump" data-at="${from + i}"${from + i === index ? ' aria-current="true"' : ""}>
-      <span class="n"><i>${from + i + 1}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="row-text"><b>${esc(t.name)}</b><small>${esc(t.topic || t.sub)}</small></span><span class="time">${esc(length(t.d))}</span></button></li>`).join("")}</ol>
+      <span class="n"><i>${t.n || from + i + 1}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="row-text"><b>${esc(t.name)}</b><small>${esc(t.topic || (t.n ? t.small : t.sub))}</small></span><span class="time">${esc(length(t.d))}</span></button></li>`).join("")}</ol>
       ${from + 100 < queue.length ? `<p class="hint">ועוד ${V.num(queue.length - from - 100)} שיעורים אחריהם.</p>` : ""}
       <label class="switch"><input type="checkbox" id="autoNext"${P.state.autoNext ? " checked" : ""}><span>להמשיך לשיעור הבא מעצמו</span></label>`);
     $("autoNext").addEventListener("change", e => P.autoNext(e.target.checked));
@@ -1043,7 +1058,8 @@
     stop: () => leaveLayers(() => {                        // the button disappears with the player: the keyboard goes back to the lesson
       const id = P.current()?.id, row = [...page.querySelectorAll("[data-track]")].find(x => x.dataset.track === id);
       P.stop();
-      (row?.querySelector(".row-main") || page.querySelector("h1"))?.focus({ preventScroll: true });
+      const seen = row?.querySelector(".row-main");        // a row inside a closed recording cannot take the focus
+      (seen?.checkVisibility?.() ? seen : page.querySelector("h1"))?.focus({ preventScroll: true });
     }), queue: queueSheet, "speed-menu": speedSheet, "sleep-menu": sleepSheet, watch,
     clear: () => {
       reread();
@@ -1093,7 +1109,9 @@
   });
 
   document.addEventListener("keydown", e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]")) return;
+    const slider = e.target.id === "fullSeek" && [" ", "ArrowRight", "ArrowLeft"].includes(e.key);      // on the time line the keys do the same as beside it
+    if (e.ctrlKey || e.metaKey || e.altKey || (!slider && e.target.closest("input, textarea, select, [contenteditable]"))) return;
+    if (slider && e.key !== " ") e.preventDefault();
     if (e.key === "/") { e.preventDefault(); return go("search"); }
     if (!P.current()) return;
     const video = openVideo(), by = { ArrowRight: 30, ArrowLeft: -15 }[e.key];

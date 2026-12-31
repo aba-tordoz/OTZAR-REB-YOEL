@@ -14,7 +14,8 @@ const text = (...parts) => parts.filter(Boolean).join(", ");
 const longest = list => [...list].sort((a, b) => b.d - a.d);
 /* Every recording is clearly longer than the next one */
 const partial = t => t.lessons?.some(l => l.parts.some(p => !p.it.d)) || t.list?.some(partial);      // some of its lengths are not known
-const scrap = (t, all) => isScrap(t.d, partial(t), t.lessons.some(l => subject(l.topic)) ? 0 : Math.max(...all.map(x => x.d || 0)));               // the rule of js/views.js
+const tubeOnly = t => !!t.lessons && t.lessons.every(l => l.parts.every(({ it }) => !it.au && !it.dr && /^yt:/.test(it.vi || "")));      // only on YouTube: after the ones with sound
+const scrap = (t, all) => isScrap(t.d, partial(t), t.lessons.some(l => subject(l.topic)) ? 0 : Math.max(0, ...all.filter(x => tubeOnly(t) || !tubeOnly(x)).map(x => x.d || 0)));               // the rule of js/views.js
 const steps = list => list.every((t, i) => t.d > 0 && !partial(t) && (!i || list[i - 1].d >= t.d * 1.15));
 
 /* "שיעור, הקלטה נוספת", "הקלטה חלקית נוספת", "הקלטה שלישית" */
@@ -28,7 +29,7 @@ function again(name, n) {
 function bySize(group, label, free, adjective) {
   const list = longest(group);
   const words = list.length === 2 ? ["ארוך", "קצר"] : list.length === 3 ? ["ארוך", "בינוני", "קצר"] : null;
-  if (words && steps(list)) {
+  if (words && steps(list) && (list[list.length - 1].d < 1800 || /ההקלטה ה/.test(adjective(list[list.length - 1], "קצר")))) {      // "a short lesson" is under half an hour; "the shorter recording" only compares
     const names = list.map((t, i) => adjective(t, words[i]));
     if (new Set(names).size === list.length && list.every((t, i) => free(t, names[i]))) return list.forEach((t, i) => { t.name = names[i]; });
   }
@@ -80,8 +81,10 @@ function nameLessons(takes, free, parts) {
 /* One evening: the recordings differ mainly in how much of it they hold. */
 function nameEvening(takes, free, single) {
   if (takes.length === 1) { takes[0].name = single; return; }
-  const [main, ...rest] = longest(takes);
-  main.name = main.d >= 1800 ? "ההקלטה המלאה" : "ההקלטה הארוכה";
+  // A recording with sound that is as long as the one on YouTube, give or take a tenth, is the full one
+  const most = longest(takes), main = most.find(t => !tubeOnly(t) && t.d >= most[0].d * 0.9) || most[0], rest = most.filter(t => t !== main);
+  const piece = main.lessons?.length === 1 && /^(?:סוף|תחילת|קטע מ)/.test(main.lessons[0].topic);      // its own name says that it is a part
+  main.name = main.d >= 1800 && !piece ? "ההקלטה המלאה" : "ההקלטה הארוכה";
   const word = t => (t.clips ? (t.n > 1 ? "קטעים קצרים" : "קטע קצר") : t.d > 0 && t.d < CLIP ? "קטע קצר" : t.d >= main.d * 0.75 ? "הקלטה נוספת" : "הקלטה חלקית");
   for (const [name, group] of by(rest, word)) {
     const spokenIn = by(group, t => [name, spoken(t)].filter(Boolean).join(" "));
@@ -227,6 +230,8 @@ const differs = (sets, key) => new Set(sets.map(s => s[key]).filter(Boolean)).si
 
 function nameShelf(shelf, vols, factsOf, nice) {
   const units = vols.flatMap(v => v.units);
+  // "סוף ההתוועדות (הקלטה נוספת)", "הקלטה ישנה": that there are more recordings is told by the page
+  for (const u of units) for (const s of [...u.sets, ...u.wide]) for (const l of s.lessons) if (l.topic) l.topic = l.topic.replace(/ \(הקלטה נוספת\)$/, "").replace(/^הקלטה (?:נוספת|ישנה)$/, "");
   if (shelf.voices === "topics") { for (const u of units) nameRows([...u.sets, ...u.wide], u.title || shelf.name); return; }
   if (shelf.voices === "songs") { for (const u of units) for (const s of u.sets) s.title = u.title; return; }
 
@@ -299,4 +304,4 @@ function check(shelf, vols) {
   return wrong;
 }
 
-module.exports = { nameShelf, check, joinParts, gatherClips, scrap };
+module.exports = { nameShelf, check, joinParts, gatherClips, scrap, tubeOnly };

@@ -100,6 +100,8 @@ Every track item uses a compact JSON schema (empty keys stripped):
 - **Wrong place, year, place name or language, with proof:** add a line to a file in `scripts/content/edits/` (format at the top of `scripts/views/edits.js`). The `why` must say what the proof is.
 - **A recording that is in a fuller one of the same folder** is not a choice of its own: its files become spare copies and its links open the same lesson there (`joinSameFiles` in `scripts/views/sets.js`). The proof is two or more lessons in a row of equal, different lengths. `"copies": true` in an edit says that its files are known copies, `same_recordings.json` joins two files checked by hand. One equal lesson alone is no proof.
 - **Unclear folder name:** `unit_names.json` (`to` renames, `note` adds a small line, `into` joins it to another folder, `undated` = the number of a tape without a date).
+- **An idea of Chassidus that search should lead to a chapter of Tanya** (צמצום, בינוני): `"ideas"` in `search_words.json`. Only when the chapter itself speaks about it.
+- **A wrong length:** the length measured from the sound itself (`pcm_d` in `raw_cache/audio_sigs.sqlite`) replaces a stored one that is shorter, at the end of `build_site_data.py`.
 - **A word or book name that search does not understand:** `search_words.json`; English words in `QUESTION_PAIRS` in `js/text.js`. Standard spellings only, no guessing at typing mistakes. Add the question to `search()` in `scripts/verify_site.py`.
 - **A rule for many recordings:** `scripts/curate.py`. Never edit `data/`.
 - Then run the build and the checks.
@@ -113,7 +115,7 @@ Every track item uses a compact JSON schema (empty keys stripped):
 - Farbrengens go under "התוועדויות חסידים וזיכרונות" by month, not under "ענינא דיומא". A shiur on a maamar goes to that maamar, not to "סוגיות בחסידות".
 - Nigunim have no language and are called "ניגון", not "שיעור".
 - R2 files carry an album tag (`alb`, build-time only) that is often more exact than the folder name.
-- A recording under three minutes, or under ten beside one twice as long, or under a quarter of an hour beside one five times as long, is called "קטע קצר", stands last in its folder and is never recommended or started by "השמעה" while a longer one exists (`isScrap` in `js/views.js`). Nigunim are not included.
+- A recording under three minutes, or under ten beside one twice as long, or under a quarter of an hour beside one five times as long, is called "קטע קצר", stands last in its folder and is never recommended or started by "השמעה" while a longer one exists (`isScrap` in `js/views.js`). Nigunim are not included. A recording that is only on YouTube (often blocked by filters) comes after the ones with sound, does not make them "short", and says "יוטיוב" in its row (`tubeOnly`).
 - Two recordings of one folder are joined by the build only when they are proven to be one file (`joinSameFiles` in `scripts/views/sets.js`): equal to the second, nothing known about them disagrees, and also the same source title, or several lessons of different lengths. Equal length alone proves nothing: many tapes were copied in pieces of a fixed length.
 - The first lessons on the home page (`start_here.json`) stand alone; they are not taken from the middle of a series.
 - A duplicate recording is filed with its main copy, unless its own label is more exact.

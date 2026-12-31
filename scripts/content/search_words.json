@@ -1,5 +1,5 @@
 {
-  "note": "Checked by hand, for js/search.js. books: other names of a book (Hebrew without quotes; English in any usual spelling, see latin() in js/text.js). short: abbreviations in full, written with their sign or without it; signed: the same, but only with their sign, because without it they are other words; phrases: full forms that say the same (speller() in js/text.js reads the names on the site and the question with these three). weekly: questions for the parsha of this week. same: standard spellings and forms of one word; a visitor who writes one finds all. english: usual English spellings of parshiyos, days and months; englishKey() in js/text.js brings them to one form, so spaces, doubled letters, kh/ch, w/v and a final t/s need no line of their own. numbers: how a day of the month is spoken. names: other names of one page, by \"shelf|title\"; the page comes first when such a name is the whole question. rebbes: other names of a Rebbe; when such a name is the whole question, his books come first (which books are his: \"rebbe\" in scripts/views/shelves.js). whole: short words that no title has. They are not taken for the beginning of a longer word (שמע is not שמעון). No typing mistakes here.",
+  "note": "Checked by hand, for js/search.js. books: other names of a book (Hebrew without quotes; English in any usual spelling, see latin() in js/text.js). short: abbreviations in full, written with their sign or without it; signed: the same, but only with their sign, because without it they are other words; phrases: full forms that say the same (speller() in js/text.js reads the names on the site and the question with these three). weekly: questions for the parsha of this week. same: standard spellings and forms of one word; a visitor who writes one finds all. english: usual English spellings of parshiyos, days and months; englishKey() in js/text.js brings them to one form, so spaces, doubled letters, kh/ch, w/v and a final t/s need no line of their own. numbers: how a day of the month is spoken. names: other names of one page, by \"shelf|title\"; the page comes first when such a name is the whole question. rebbes: other names of a Rebbe; when such a name is the whole question, his books come first (which books are his: \"rebbe\" in scripts/views/shelves.js). whole: short words that no title has. They are not taken for the beginning of a longer word (שמע is not שמעון). ideas: ideas of Chassidus, and the chapters of Tanya that teach them (shelf|title), the main one first; shown when the idea is the whole question. Only what the chapter itself says; the owner may correct it. No typing mistakes here.",
   "books": {
     "tanya": ["tanya", "likutei amarim", "sefer shel beinonim", "תניא", "לקוא", "לקוטי אמרים", "ספר של בינונים", "ספר התניא", "ספר תניא", "sefer hatanya", "sefer tanya"],
     "shaar-hayichud": ["shaar hayichud", "shaar hayichud vehaemunah", "shaar hayichud vhaemunah", "shaar hayichud veha emunah", "שעהיוהא", "שעהיחוה", "שהיוהא", "שער היחוד", "שער היחוד והאמונה", "תניא חלק ב", "תניא חלק שני", "שער הייחוד", "שער הייחוד והאמונה"],
@@ -208,5 +208,26 @@
     "moadim|ו׳ אב (יארצייט ר׳ יואל)": ["ו אב", "יארצייט"],
     "moadim|שבת נחמו": ["נחמו"],
     "melukat|באתי לגני (תשי״א)": ["המאמר הראשון", "המאמר הראשון של הרבי", "מאמר ראשון של הרבי", "קבלת הנשיאות", "באתי לגני הראשון"]
-  }
+  },
+  "ideas": [
+    [["צמצום", "צמצום לא כפשוטו", "tzimtzum"], ["shaar-hayichud|פרק ז", "tanya|פרק מ״ח"]],
+    [["השגחה פרטית", "השגחה", "hashgacha pratis", "hashgacha"], ["shaar-hayichud|פרק ב"]],
+    [["אין עוד מלבדו", "אין עוד", "ein od milvado"], ["shaar-hayichud|פרק א", "shaar-hayichud|פרק ו"]],
+    [["בריאה יש מאין", "יש מאין", "התהוות"], ["shaar-hayichud|פרק ב"]],
+    [["ספירות", "עשר ספירות", "עשר הספירות", "sefiros", "sefirot"], ["tanya|פרק ג", "igeres-hakodesh|סימן ט״ו"]],
+    [["בינוני", "בינונים", "beinoni"], ["tanya|פרק י״ב", "tanya|פרק י״ג", "tanya|פרק י״ד"]],
+    [["צדיק", "צדיק גמור", "צדיק וטוב לו", "צדיק ורע לו"], ["tanya|פרק י"]],
+    [["רשע", "רשע וטוב לו", "רשע ורע לו"], ["tanya|פרק י״א"]],
+    [["נפש אלוקית", "נפש האלקית", "חלק אלוקה ממעל", "nefesh elokis"], ["tanya|פרק ב", "tanya|פרק ג"]],
+    [["נפש בהמית", "נפש הבהמית", "nefesh habahamis"], ["tanya|פרק א"]],
+    [["מחשבה דיבור ומעשה", "לבושי הנפש"], ["tanya|פרק ד"]],
+    [["קליפת נוגה", "קליפות", "קליפה"], ["tanya|פרק ז", "tanya|פרק ו"]],
+    [["מוח שליט על הלב"], ["tanya|פרק י״ב"]],
+    [["אהבה מסותרת", "מסירות נפש"], ["tanya|פרק י״ח", "tanya|פרק י״ט"]],
+    [["עצבות"], ["tanya|פרק כ״ו", "tanya|פרק כ״ז"]],
+    [["אהבת ישראל", "ואהבת לרעך כמוך", "ahavas yisroel"], ["tanya|פרק ל״ב"]],
+    [["דירה בתחתונים", "דירה לו יתברך", "dira betachtonim"], ["tanya|פרק ל״ו"]],
+    [["סובב כל עלמין", "ממלא כל עלמין", "סובב וממלא"], ["tanya|פרק מ״ח"]],
+    [["יראת שמים", "יראת ה׳"], ["tanya|פרק מ״א", "tanya|פרק מ״ב"]]
+  ]
 }

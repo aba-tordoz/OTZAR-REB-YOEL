@@ -4204,6 +4204,20 @@ def build():
             }
     payload["meta"]["seriesDirMeta"] = series_dir_meta
 
+    # Some Drive tapes are stored far too short: their length was guessed from the size of the file and its first frame.
+    # Where the whole sound was decoded and is longer, that length counts (raw_cache/audio_sigs.sqlite, pcm_d).
+    if os.path.exists(sig_db_path):
+        import sqlite3
+        lconn = sqlite3.connect(sig_db_path, timeout=30)
+        try:
+            heard = dict(lconn.execute("SELECT id, pcm_d FROM sigs WHERE status='ok'"))
+        finally:
+            lconn.close()
+        longer = [x for x in unified if heard.get(x["id"], 0) - (x.get("d") or 0) > 10]
+        for x in longer:
+            x["d"] = round(heard[x["id"]])
+        print(f"[Durations] Corrected {len(longer)} lengths by the decoded sound")
+
     # Partition unified items into fast, balanced on-demand chunks
     def assign_chunk_id(x):
         cat, rb, bk, gid = x["cat"], x.get("r", ""), x.get("b", ""), x["gid"]

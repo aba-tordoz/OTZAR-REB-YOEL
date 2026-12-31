@@ -80,7 +80,7 @@ function composeShelf(shelf, vols, clusters, content) {
         const places = new Set(unit.sets.map(s => s.place).filter(Boolean)), [place] = places;
         if (!unit.note && places.size === 1 && !unit.title.includes(place)) unit.note = place;
       }
-      for (const key of ["sets", "wide"]) if (shelf.voices !== "songs") unit[key].sort((a, b) => K.scrap(a, unit[key]) - K.scrap(b, unit[key]));
+      for (const key of ["sets", "wide"]) if (shelf.voices !== "songs") unit[key].sort((a, b) => K.scrap(a, unit[key]) - K.scrap(b, unit[key]) || K.tubeOnly(a) - K.tubeOnly(b));
       units.push(unit);
     }
     out.push({ name: nice(vol.name), raw: vol.raw, extra: vol.extra, units: shelf.voices === "songs" ? songPage(units) : units });

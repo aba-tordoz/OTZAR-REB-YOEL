@@ -222,6 +222,12 @@ function build() {
     if (row < 0) throw new Error(`search_words.json: there is no page "${title}" in ${slug}. If it was renamed, write its new name under "names"`);
     find.names.push([row, plainWords(names)]);
   }
+  // Ideas of Chassidus and the chapters that teach them
+  find.ideas = WORDS.ideas.map(([names, pages]) => [plainWords(names), pages.map(page => {
+    const [slug, title] = page.split("|"), row = find.u.findIndex(u => SHELVES[u[0]].slug === slug && normSearchText(u[3], true) === normSearchText(title, true));
+    if (row < 0) throw new Error(`search_words.json: there is no page "${title}" in ${slug}, named under "ideas"`);
+    return row;
+  })]);
   write("find.js", `OTZAR.find(${js(find)})`);
   const { dates, moved } = addresses(books, where);
   write("old.js", `OTZAR.old(${js({ cat: oldCats, u: addressMap(items, oldCats, where, books, labels), moved })})`);

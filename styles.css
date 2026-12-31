@@ -267,7 +267,7 @@ dialog > #toast { inset: calc(3.6rem + env(safe-area-inset-top)) 1rem auto; }
   #tabs a { display: flex; flex-direction: row; justify-content: flex-start; gap: .9rem; min-height: 3rem; padding: 0 .9rem; border-radius: 10px; font-size: 1.05rem; color: var(--ink); }
   #tabs a.on { background: var(--green-soft); } #tabs a.on .i { background: none; width: 1.5rem; } #tabs .i { height: 1.75rem; }
   h1 { font-size: 2.3rem; } .shelf-id h1 { font-size: 2.1rem; } h2 { font-size: 1.5rem; } .cover.md { width: 9.5rem; } .shelf-id { gap: 1.6rem; }
-  .shelf .card { flex-basis: 10rem; } .grid { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1.8rem 1.3rem; } .shelf { scrollbar-width: thin; }
+  .shelf .card { flex-basis: 10rem; } .grid { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1.8rem 1.3rem; } .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1.6rem 1.1rem; overflow: visible; }
   .home .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, 40%)), 1fr)); column-gap: 2rem; } .home .row:nth-last-child(2) { border-bottom: 0; }
   #player { inset: auto 0 0; inset-inline-start: var(--side); height: var(--mini); padding: 0 1.4rem; gap: .5rem; border-radius: 0; border-width: 1px 0 0; } .mini-open .cover { width: 3.75rem; } .wide-only { display: grid; } #player .disc { width: 3.25rem; height: 3.25rem; }
   #full { width: 30rem; height: fit-content; max-height: 94dvh; margin: auto; border-radius: 20px; } .art { flex: none; } .art .cover { height: min(30vh, 16rem); }

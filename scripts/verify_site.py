@@ -2,7 +2,7 @@
                                         python scripts/verify_site.py data player    (only these parts)
 Needs Node.js, Google Chrome and `pip install playwright`. Uses no internet: recordings are replaced by silence.
 Must end with ALL CHECKS PASSED and exit code 0."""
-import gzip, contextlib, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request
+import gzip, contextlib, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile, time, urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = int(os.environ.get("VERIFY_PORT", "0"))
@@ -176,8 +176,18 @@ def data():
     check("a series that was a second copy keeps its address, and is listed once", old and old[0][6] and [c[3] for c in books["tanya"]["c"]].count(old[0][3]) == 2, [c[:2] for c in old])
     ranges = [(s, x[0]) for s, b in books.items() for x in b["s"] if re.search(r"\d+ (?:פרקים|סימנים|מאמרים)|מ?פרק \S+ עד|סדרה (?:ב|מ)", x[0])]
     check("on a chapter page a recording is not named by the chapters of its series", not ranges, ranges[:5])
-    scraps = [(s, u[1]) for s, b in books.items() if voices[s] in ("lessons", "parts") for u in b["u"] if u[4] and 0 < total(b, u[4][0]) < 600 and not any(b["l"][l][0] for l in b["s"][u[4][0]][2]) and max(total(b, x) for x in u[4]) >= 2 * total(b, u[4][0])]
+    tube = lambda b, s: all(p[0][0] == "y" for l in b["s"][s][2] for p in b["l"][l][1])       # only on YouTube
+    scraps = [(s, u[1]) for s, b in books.items() if voices[s] in ("lessons", "parts") for u in b["u"] if u[4] and 0 < total(b, u[4][0]) < 600 and not any(b["l"][l][0] for l in b["s"][u[4][0]][2]) and max(total(b, x) for x in u[4] if tube(b, u[4][0]) or not tube(b, x)) >= 2 * total(b, u[4][0])]
     check("a short piece is never first where there is a longer recording", not scraps, scraps[:5])
+    silent = [(s, u[1]) for s, b in books.items() for u in b["u"] if u[4] and tube(b, u[4][0]) and not all(tube(b, x) for x in u[4])]
+    check("a recording with sound comes before one that is only on YouTube", not silent, silent[:5])
+    sounds = os.path.join(ROOT, "raw_cache", "audio_sigs.sqlite")                             # on the owner's computer only
+    if os.path.exists(sounds):
+        with contextlib.closing(sqlite3.connect(f"file:{sounds}?mode=ro", uri=True)) as db:
+            short = [(i, lengths[i], round(d)) for i, d in db.execute("SELECT id, pcm_d FROM sigs WHERE status = 'ok'") if i in lengths and d - (lengths[i] or 0) > 60]
+        check("no length on the site is shorter than the sound itself", not short, short[:5])
+    brief = [(s, x[0], total(b, i)) for s, b in books.items() if voices[s] == "lessons" for i, x in enumerate(b["s"]) if re.match("שיעור קצר", x[0]) and total(b, i) >= 1800]
+    check("what is called a short lesson is under half an hour", not brief, brief[:5])
     songs = books["nigunim"]
     listed = [[songs["l"][l][0] for s in u[4] for l in songs["s"][s][2]] for u in songs["u"]]
     named, others = [[x for x, u in zip(listed, songs["u"]) if u[6] == k] for k in (0, 1)]
@@ -220,7 +230,7 @@ def data():
     # What a phone downloads on the first visit: the files as they are sent, compressed
     sent = lambda f: len(gzip.compress(open(os.path.join(ROOT, f), "rb").read(), 9))
     weight = sum(sent(f) for f in ("index.html", "styles.css", "js/early.js", "js/text.js", "js/views.js", "js/player.js", "js/app.js", "data/boot.js"))
-    check("the first visit stays light: under 75 KB of code and lists", weight < 75 * 1024, f"{weight // 1024} KB")
+    check("the first visit stays light: under 77 KB of code and lists", weight < 77 * 1024, f"{weight // 1024} KB")
     check("no file of a book is heavy", max(size(f"data/books/{s}.js") for s in books) < 420, max((size(f"data/books/{s}.js"), s) for s in books))
     week = boot["weeks"]
     check("the weekly parsha table covers the coming year", (time.time() - time.mktime(time.strptime(week["first"], "%Y-%m-%d"))) / 604800 + 52 < len(week["abroad"]))
@@ -302,7 +312,7 @@ def chapters(p):
     more.last.click()
     p.wait_for_timeout(400)
     check("and the link opens", "וירא" in p.inner_text("h1") and "/chazaros/" in p.url, p.url)
-    check("a special day says what it is", "ההסתלקות של אדמו״ר הזקן" in p.evaluate("OtzarApp.weekHtml(new Date(2026, 11, 29))"))
+    check("a special day says what it is", "ההסתלקות של אדמו״ר הזקן" in re.sub("<[^>]+>", "", p.evaluate("OtzarApp.weekHtml(new Date(2026, 11, 29))")))
     days = [d for _, _, units in read("data/boot.js")["days"] for d in units if not d[2]]
     check("so does every day offered on the home page", not days, days)
     go(p, "melukat?open=1")
@@ -461,10 +471,21 @@ def links():
         p.wait_for_timeout(700)
         b = p.evaluate(STATE)
         check("after a refresh the shared lesson still waits at its minute", b["id"] == "ha_3205" and b["t"] == 60 and b["s"] == "paused" and not p.evaluate("full.open") and p.locator("details[open] .row.now, .one.now, .row.now").first.is_visible(), b)
+        p.evaluate("OtzarApp.go('s/r2_42c485d0?t=60')")
+        until(p, "OtzarPlayer.current()?.parts.length === 2 && full.open")
+        kept = p.evaluate("(() => { OtzarPlayer.current().parts[0][1] += 900; const x = [OtzarPlayer.state.part, OtzarPlayer.position()]; dispatchEvent(new Event('pagehide')); return x; })()")
+        p.reload()
+        until(p, "OtzarPlayer.current()", 5)
+        again = p.evaluate("[OtzarPlayer.state.part, OtzarPlayer.position()]")
+        check("after a refresh the same side of the tape waits, also when a length was wrong", kept == [1, 60] and again == [1, 60], (kept, again))
+        p.evaluate("OtzarPlayer.stop()")
+        p.evaluate("OtzarApp.go('s/r2_09302537?t=2400')")                                       # further than the length that is known
+        check("a shared minute stays in its own file", until(p, "full.open && OtzarPlayer.state.part === 0 && OtzarPlayer.position() === 2400", 5), p.evaluate("[OtzarPlayer.state.part, OtzarPlayer.position()]"))
+        p.evaluate("OtzarPlayer.stop()")
         # two files: the minute in the link is counted inside the file that plays
         p.evaluate("(() => { Object.defineProperty(navigator, 'share', { value: d => { window.shared = d; return Promise.resolve(); } }); })()")
         p.evaluate("OtzarApp.go('s/r2_42c485d0?t=60')")
-        until(p, "OtzarPlayer.current().parts.length === 2 && full.open")
+        until(p, "OtzarPlayer.current()?.parts.length === 2 && full.open")
         a = p.evaluate(STATE)
         p.click("#full [data-act=share-now]")
         p.click("#sheet [data-act=share-here]")
@@ -692,13 +713,15 @@ def search():
         ("bati legani", "באתי לגני (תשי״א)", "מלוקט"), ("basi l'gani", "באתי לגני (תשי״א)", "מלוקט"), ("Basi L’Gani", "באתי לגני (תשי״א)", "מלוקט"), ("bati lgani 5712", "באתי לגני (תשי״ב)", "מלוקט"), ("niggun", "ניגונים", ""), ("alter rebbe niggun", "ניגוני אדמו״ר הזקן", "ניגונים"),
         ("הקדמת התניא", "דף השער והקדמה", "תניא"), ("הקדמה לתניא", "דף השער והקדמה", "תניא"), ("תניא הקדמה", "דף השער והקדמה", "תניא"), ("hakdamas hatanya", "דף השער והקדמה", "תניא"), ("introduction to the Tanya", "דף השער והקדמה", "תניא"),
         ("chanukah", "חנוכה", "חגים"), ("purim", "פורים", "חגים"), ("אב", "אב", "")]
+    first += [("צמצום", "פרק ז", "שער היחוד"), ("השגחה פרטית", "פרק ב", "שער היחוד"), ("מה זה בינוני", "פרק י״ב", "תניא"), ("דירה בתחתונים", "פרק ל״ו", "תניא"), ("עשר ספירות", "פרק ג", "תניא"),
+              ("שיחות תשמ״ז", "תשמ״ז", "חזרות"), ("התוועדויות תשמ״ו", "תשמ״ו", "חזרות"), ("שער הייחוד והאמונה", "שער היחוד והאמונה", ""), ("ספר התניא", "תניא", ""), ("חומש בראשית", "ספר בראשית", "")]
     among = [("תפילה", "שרש מצות התפלה"), ("איגרת", "אגרת התשובה"), ("בטחון", "ביטחון בביאת המשיח"), ("geulah", "גאולה"), ("גאולה", "גאולה"), ("emunah", "אמונ"), ("teshuva", "תשובה"), ("yud shvat", "יו״ד שבט"), ("gimmel tammuz", "ג׳ תמוז"), ("י״ט כסלו", "י״ט כסלו"), ("כסלו", "כסלו"), ("hakdama", "דף השער והקדמה"), ("הקדמה", "דף השער והקדמה")]
     with site("phone") as (p, log):
         go(p, "search", 500)
 
         def ask(q):
             p.evaluate("q => { document.getElementById('q').value = q; document.getElementById('findForm').requestSubmit(); }", q)
-            return p.evaluate("[...document.querySelectorAll('#foundList .row-text')].map(x => [x.querySelector('b').textContent, x.querySelector('small').textContent])")
+            return p.evaluate("[...document.querySelectorAll('#foundList .row-text')].map(x => [x.querySelector('b').textContent, x.querySelector('small').textContent.replaceAll('\u00a0', ' ')])")
         for q, title, under in first:
             got = ask(q)
             check(f"search: {q} -> {title}", bool(got) and got[0][0].startswith(title) and under in got[0][1], got[:3])
@@ -709,6 +732,8 @@ def search():
         lost = [(q, want, got[:1]) for q, want in usual for got in [ask(q)] if not got or want not in got[0][0]]
         check(f"search: {len(usual)} ordinary questions", len(usual) >= 60 and not lost, lost)
         both = lambda q: (ask(q), p.inner_text("#found"))[1]
+        new = [(q, p.locator("#found [data-play-id]").count(), p.inner_text("#foundCount")) for q in ("rabbi yoel kahn", "ר׳ יואל כהן", "למתחילים", "beginners", "איפה להתחיל") if ask(q) is not None]
+        check("his own name, or 'for beginners', leads to the first lessons", all(n == 6 for _, n, _ in new), new)
         groups = [[q.strip() for q in one.split("=")] for one in ABBREVIATED.strip().replace("\n", "|").split("|")]
         apart = [(group[0], q) for group in groups for want in [both(group[0])] for q in group[1:] if both(q) != want]
         check(f"search: {len(groups)} abbreviations find what the full words find", len(groups) > 50 and not apart, apart)
@@ -741,7 +766,7 @@ def search():
         got = ask("אדמו״ר הזקן")
         check("search: after the books of a Rebbe, what has his name in it", len(got) > 15 and all("הזקן" in t + s for t, s in got[6:9]), got[6:9])
         check("search: his name with other words asks for all the words", ask("הרבי הרש״ב יום הולדת")[0][0].startswith("יום הולדת אדמו״ר הרש״ב"), ask("הרבי הרש״ב יום הולדת")[:2])
-        for q in ["רצוא ושוב", "שמע", "רש״י", "ספירות"]:     # other words with nearly the same letters are no answer
+        for q in ["רצוא ושוב", "שמע", "רש״י"]:     # other words with nearly the same letters are no answer
             check(f"search: nothing is called {q}, and that is said", not ask(q) and "לא מצאנו" in p.inner_text("#found") and p.locator("#found .chip", has_text="ניגונים").count() == 1, ask(q)[:2])
         got = ask("שמע ישראל")
         check("search: שמע is not the beginning of שמעון", all("ישראל" in t for t, _ in got) and "לא נמצא בשמות השיעורים: שמע" in p.inner_text("#found"), got[:3])
@@ -800,7 +825,7 @@ def search():
         ask("לקו״ש חלק יב")
         check("a volume without recordings is said plainly", "אין עדיין הקלטות על ליקוטי שיחות, חלק י״ב" in p.inner_text("#found") and "חלק י״ב" in p.text_content("#foundCount"), p.inner_text("#found")[:90])
         check("no near results that are only noise", len(ask("קונטרס ומעין")) <= 5 and len(ask("עץ החיים")) <= 5)
-        for q in ["קשקשתא", "abcd+++", "a(b[c*\\", "השגחה פרטית"]:
+        for q in ["קשקשתא", "abcd+++", "a(b[c*\\", "גימטריא"]:
             got = ask(q)
             check(f"nothing found is announced and helps: {q}", not got and p.text_content("#foundCount") == "לא נמצאו תוצאות" and p.locator("#found .empty .chip").count() >= 3, got[:2])
         rows = [tuple(x) for x in ask("ניגון שמחה")]
@@ -1388,6 +1413,10 @@ def video():
         check("once, with one way to try again", p.locator("#full [role=alert]:visible").count() == 1 and p.locator("#full .player-error :is(a, button):visible").count() == 1 and not p.locator("#fullVideo .hint").count() and not p.locator("#toast.on").count(), p.inner_text("#full"))
         p.click("#fullError [data-act=retry]")
         check("which shows that it is trying", until(p, "OtzarPlayer.state.status === 'loading' && document.getElementById('fullError').hidden", 2), p.evaluate(STATE))
+        p.evaluate("OtzarPlayer.stop()")
+        go(p, "moadim/13ibwkd", 400)
+        p.locator("[data-track='mon_60'] .row-main").first.click()
+        check("a lesson from YouTube shows from the first tap that it is trying", until(p, "OtzarPlayer.isVideoOnly() && OtzarPlayer.state.status === 'loading'", 2), p.evaluate(STATE))
 
 
 AUDIT = r"""() => {

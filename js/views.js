@@ -52,7 +52,11 @@
      five times as long: never recommended, never what "השמעה" starts, and listed last. A lesson with a subject of its own is measured by itself.
      The rule for a build that has other data at hand is isScrap(length, whether part of it is unknown, the longest of the folder). */
   const isScrap = (d, partial, longest = 0) => d > 0 && !partial && d < (longest >= 5 * d ? 900 : longest >= 2 * d ? 600 : 180);
-  const scrap = (book, sets, set) => isScrap(seconds(book, set), partial(book, set), book.s[set][2].some(l => subject(book.l[l][0])) ? 0 : Math.max(...sets.map(s => seconds(book, s))));
+  /* A recording that is only on YouTube: blocked for many visitors, and silent when the player is closed. The ones with sound come first, and are not scraps beside it. */
+  const onTube = parts => parts.every(p => p[0][0] === "y");
+  const tubeOnly = (book, set) => book.s[set][2].every(l => onTube(book.l[l][1]));
+  const screen = parts => (onTube(parts) ? "יוטיוב" : /^[ycp]/.test(parts[0][0]) || parts[0][3] ? "וידאו" : "");
+  const scrap = (book, sets, set) => isScrap(seconds(book, set), partial(book, set), book.s[set][2].some(l => subject(book.l[l][0])) ? 0 : Math.max(...sets.filter(s => tubeOnly(book, set) || !tubeOnly(book, s)).map(s => seconds(book, s))));
   const scrapOf = (book, u, set) => scrap(book, u.sets.includes(set) ? u.sets : u.wide, set);
   const wholeOnes = (book, sets) => { const list = sets.filter(s => !scrap(book, sets, s)); return list.length ? list : sets; };
   /* The languages of these recordings, "yi,he" */
@@ -170,9 +174,10 @@
   const langs = list => list.split(",").filter(Boolean).map(l => LANG[l]).join(" ו");
   const facts = list => list.filter(Boolean).join(" · ");
   /* The same as HTML: a line does not break inside a short fact ("2 שיעורים") while there is room for it, and a dot stands with the fact after it. rich: the list is HTML already */
-  const line = (list, rich) => list.filter(Boolean).map((x, i) => {
-    const text = rich ? x : esc(x), at = text.indexOf(" "), whole = at < 0 || x.length <= 18 || x[0] === "<", dot = i ? "· " : "";
-    return whole ? `<span class="nb">${dot}${text}</span>` : `<span class="nb">${dot}${text.slice(0, at)}</span>${text.slice(at)}`;
+  const line = (list, rich) => list.filter(Boolean).map((x, i, all) => {
+    // The dot stays with the word before it: a new line never begins with a dot
+    const text = rich ? x : esc(x), at = text.lastIndexOf(" "), whole = at < 0 || x.length <= 18 || x[0] === "<", dot = i < all.length - 1 ? " ·" : "";
+    return whole ? `<span class="nb">${text}${dot}</span>` : dot ? `${text.slice(0, at)} <span class="nb">${text.slice(at + 1)}${dot}</span>` : text;
   }).join(" ");
 
   function head(title, sub, back) {
@@ -181,11 +186,16 @@
   }
 
   /* ---- home ---- */
+  /* The first lessons for somebody new: on the home page, and in the search for "למתחילים" */
+  function starters(boot, lang) {
+    const start = [...boot.start].sort((a, b) => fits(b[6], lang) - fits(a[6], lang)).slice(0, 6);
+    return `<ul class="rows">${start.map(([slug, unit, id, title, note, min, l]) => `<li class="row"><button type="button" class="row-main" data-play-id="${esc(id)}" data-slug="${esc(slug)}" data-unit="${esc(unit)}">
+          <span class="row-text"><b>${esc(title)}</b><small>${line([note, langs(l), length(min * 60)])}</small></span><span class="disc">${icon("play")}</span></button></li>`).join("")}</ul>`;
+  }
   function home(boot, ctx = {}) {
     const tiles = ["tanya", "likutei-sichos", "melukat", "parsha", "topics", "nigunim"].map(s => shelfOf(boot, s)).filter(Boolean);
     const books = ["tanya", "melukat", "samech-vov", "likutei-sichos", "ayin-beis", "derech-mitzvosecha", "inyana", "likutei-torah", "torah-or"].map(s => shelfOf(boot, s)).filter(Boolean);
     const lang = ctx.lang || "";
-    const start = [...boot.start].sort((a, b) => fits(b[6], lang) - fits(a[6], lang)).slice(0, 6);
     return `<div class="home">
       <header class="hero"><h1 tabindex="-1">שיעורי החסידות של ר׳ יואל כהן</h1>
         <p class="lead">ר׳ יואל כהן ע״ה, ראש החוזרים של הרבי מליובאוויטש, מסביר חסידות בשפה ברורה.</p>
@@ -198,8 +208,7 @@
       <div id="homeWeek">${ctx.week || ""}</div>
       <section aria-labelledby="hStart"><h2 id="hStart">להתחיל מכאן</h2>
         <p class="hint">שיעורים בודדים על נושא אחד. לוחצים ושומעים.</p>
-        <ul class="rows">${start.map(([slug, unit, id, title, note, min, l]) => `<li class="row"><button type="button" class="row-main" data-play-id="${esc(id)}" data-slug="${esc(slug)}" data-unit="${esc(unit)}">
-          <span class="row-text"><b>${esc(title)}</b><small>${line([note, langs(l), length(min * 60)])}</small></span><span class="disc">${icon("play")}</span></button></li>`).join("")}</ul></section>
+        ${starters(boot, lang)}</section>
       <section aria-labelledby="hBooks"><div class="h-line"><h2 id="hBooks">ספרים</h2>${link("library", "more-link", "כל הספרייה")}</div>
         <div class="shelf">${books.map(bookCard).join("")}</div></section>
       <section aria-labelledby="hMore"><h2 id="hMore">ר׳ יואל מתוועד</h2>
@@ -241,7 +250,7 @@
   function noLessons(shelf, book, sets, lang, scraps = []) {
     if (!lang || shelf.voices === "songs") return "";
     const bit = scraps.filter(s => fits(book.s[s][1], lang)).length;
-    const has = sets.filter(s => fits(book.s[s][1], lang)), known = spokenIn(book, sets), [lessons] = amountOf(book, sets);
+    const has = sets.filter(s => fits(book.s[s][1], lang)), known = spokenIn(book, [...sets, ...scraps]), [lessons] = amountOf(book, sets);
     const word = shelf.voices === "parts" ? ["ההקלטה", "הקלטות"] : ["השיעור", "שיעורים"];
     const units = has.length && sets.length === book.s.length ? book.u.filter(u => has.some(s => u[4].includes(s))) : [];
     if (has.length && (!units.length || units.length > 3 || book.u.length < 12)) return "";
@@ -349,11 +358,11 @@
   function firstCourses(shelf, book, all, lang) {
     const own = lang ? all.filter(x => fits(x.c[2], lang)) : [], pool = (own.length > 2 ? own : all).map(x => {
       const lessons = [...new Set(x.c[3].flatMap(s => book.s[s][2]))], parts = lessons.flatMap(l => book.l[l][1]);
-      return Object.assign(x, { d: parts.reduce((n, p) => n + p[1], 0), n: lessons.length, known: parts.every(p => p[1]), units: new Set(x.c[4]).size, whole: /כל הספר/.test(x.c[1] + x.c[5]) });
+      return Object.assign(x, { d: parts.reduce((n, p) => n + p[1], 0), n: lessons.length, known: parts.every(p => p[1]), units: +(/^(\d+) /.exec(x.c[5])?.[1] || new Set(x.c[4]).size), whole: /כל הספר/.test(x.c[1] + x.c[5]) });
     });
     const big = [...pool].sort((a, b) => b.units - a.units || b.d - a.d)[0], near = pool.filter(x => x !== big && x.known && x.units >= big.units * 0.8), chosen = [];
     const add = (x, why) => { if (x && chosen.length < 4 && !chosen.some(([y]) => y === x)) chosen.push([x, why]); };
-    add(big, big.whole ? (/כמעט/.test(big.c[1] + big.c[5]) ? "כמעט כל הספר" : "כל הספר") : `הכי הרבה ${(NOUNS[shelf.slug] || [])[1] || chapterWord(book) || "נושאים"}`);
+    add(big, big.whole ? (/כמעט/.test(big.c[1] + big.c[5]) ? "כמעט כל הספר" : "כל הספר") : `הכי הרבה ${(NOUNS[shelf.slug] || [])[1] || chapterWord(book) || "נושאים"}${own.length > 2 ? " בשפה שבחרתם" : ""}`);
     const minutes = x => Math.round(x.d / x.n / 60), short = near.filter(x => minutes(x) <= 35).sort((a, b) => minutes(a) - minutes(b))[0];
     for (const l of ["he", "yi"]) if (!own.length && !fits(big.c[2], l)) add(pool.filter(x => fits(x.c[2], l)).sort((a, b) => b.units - a.units)[0], `ב${LANG[l]}`);
     add(short, short && `בשיעורים קצרים, בערך ${minutes(short)} דק׳ כל אחד`);
@@ -376,7 +385,7 @@
     const place = `data-slug="${shelf.slug}" data-unit="${u.id}" data-course="${course[0]}" data-at="${at}"`, d = length(parts.reduce((t, p) => t + p[1], 0), parts.some(p => !p[1]));
     return `<li class="row" data-track="${esc(parts[0][2])}"><button type="button" class="row-main" data-play-set="${set}" ${place}>
         <span class="n"><i>${n}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span>
-        <span class="row-text"><b>שיעור ${n}</b><small>${line([d ? `<span class="time">${esc(d)}</span>` : "", /^[ycp]/.test(parts[0][0]) || parts[0][3] ? "וידאו" : "", esc(own), esc(goes)], true)}</small></span>${sign}</button>
+        <span class="row-text"><b>שיעור ${n}</b><small>${line([d ? `<span class="time">${esc(d)}</span>` : "", screen(parts), esc(own), esc(goes)], true)}</small></span>${sign}</button>
         <button type="button" class="dots" data-act="lesson" data-set="${set}" ${place} aria-label="אפשרויות: שיעור ${n}">${icon("dots")}</button></li>`;
   }
 
@@ -403,10 +412,9 @@
   function rowsOf(shelf, book, u, set, course = "", more = [], before = 0) {
     return book.s[set][2].map((l, at) => {
       const parts = book.l[l][1], id = parts[0][2], topic = lessonTopic(shelf, book, u, set, at), d = length(parts.reduce((n, p) => n + p[1], 0), parts.some(p => !p[1]));
-      const video = /^[ycp]/.test(parts[0][0]) || parts[0][3];
       return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-set="${set}" data-at="${at}" data-slug="${shelf.slug}" data-unit="${u.id}"${course ? ` data-course="${course}"` : ""}>
         <span class="n"><i>${before + at + 1}</i><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span>
-        <span class="row-text"><b>${esc(lessonName(shelf, book, u, set, at))}</b><small>${line([d ? `<span class="time">${esc(d)}</span>` : "", video ? "וידאו" : "", ...more.map(esc), esc(topic)], true)}</small></span>${sign}</button>
+        <span class="row-text"><b>${esc(lessonName(shelf, book, u, set, at))}</b><small>${line([d ? `<span class="time">${esc(d)}</span>` : "", screen(parts), ...more.map(esc), esc(topic)], true)}</small></span>${sign}</button>
         <button type="button" class="dots" data-act="lesson" data-slug="${shelf.slug}" data-unit="${u.id}" data-set="${set}" data-at="${at}" aria-label="אפשרויות: ${esc(lessonName(shelf, book, u, set, at))}">${icon("dots")}</button></li>`;
     }).join("");
   }
@@ -493,7 +501,7 @@
   /* What the name of the recording ("9 שיעורים באידיש") does not say already */
   const takeFacts = (shelf, book, u, s) => {
     const name = setName(book, u, s), [, spoken, lessons] = book.s[s];
-    return line([langs(spoken), lessons.length === 1 || scrapOf(book, u, s) ? "" : pieces(shelf, lessons.length), time(book, s)].filter(x => x && !name.includes(x)));
+    return line([langs(spoken), lessons.length === 1 || scrapOf(book, u, s) ? "" : pieces(shelf, lessons.length), time(book, s), lessons.length === 1 ? screen(book.l[lessons[0]][1]) : ""].filter(x => x && !name.includes(x)));
   };
   function takeHead(shelf, book, u, s) {
     return `<h2 id="t0" class="take-title">${esc(setName(book, u, s))}</h2><p class="take-meta">${takeFacts(shelf, book, u, s)}</p>${book.s[s][3] ? `<p class="take-meta">${esc(book.s[s][3])}</p>` : ""}`;
@@ -517,7 +525,7 @@
     return `<ul class="rows">${order.flatMap(s => book.s[s][2].map((l, at) => {
       const [own, parts] = book.l[l], id = parts[0][2], lessons = book.s[s][2].length;
       const name = own || (lessons > 1 ? `${u.title}, שיעור ${at + 1}` : u.title || shelf.name);
-      return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-set="${s}" data-at="${at}" data-slug="${shelf.slug}" data-unit="${u.id}"><span class="row-text"><b>${esc(name)}</b><small>${line([langs(book.s[s][1]), plainName.test(book.s[s][0]) ? "" : book.s[s][0].split(", ").filter(x => !name.includes(x)).join(", "), length(parts.reduce((n, p) => n + p[1], 0))])}</small></span>${sign}</button>
+      return `<li class="row" data-track="${esc(id)}"><button type="button" class="row-main" data-play-set="${s}" data-at="${at}" data-slug="${shelf.slug}" data-unit="${u.id}"><span class="row-text"><b>${esc(name)}</b><small>${line([langs(book.s[s][1]), plainName.test(book.s[s][0]) ? "" : book.s[s][0].split(", ").filter(x => !name.includes(x)).join(", "), length(parts.reduce((n, p) => n + p[1], 0)), screen(parts)])}</small></span>${sign}</button>
         <button type="button" class="dots" data-act="lesson" data-slug="${shelf.slug}" data-unit="${u.id}" data-set="${s}" data-at="${at}" aria-label="אפשרויות: ${esc(name)}">${icon("dots")}</button></li>`;
     })).join("")}</ul>` + elsewhere(shelf, book, u) + around(shelf, book, u);
   }
@@ -540,7 +548,7 @@
     return `<nav class="nears" aria-label="הקודם והבא">${one(prev, "הקודם")}${one(next, "הבא")}</nav>`;
   }
 
-  const orderSets = (book, sets, lang) => [...sets].sort((a, b) => scrap(book, sets, a) - scrap(book, sets, b) || (lang ? fits(book.s[b][1], lang) - fits(book.s[a][1], lang) : 0));
+  const orderSets = (book, sets, lang) => [...sets].sort((a, b) => scrap(book, sets, a) - scrap(book, sets, b) || (lang ? fits(book.s[b][1], lang) - fits(book.s[a][1], lang) : 0) || tubeOnly(book, a) - tubeOnly(book, b));
 
   /* The melodies that have a name, and after them the others, closed (extra): songPage in scripts/views/compose.js */
   function songs(boot, shelf, book) {
@@ -582,5 +590,5 @@
   const MOVED = '<p class="moved" role="status">העמוד הועבר. זו הרשימה המעודכנת:</p>';
 
   return { LANG, NOUNS, esc, icon, num, length, clock, count, shelfOf, unitOf, readUnit, seconds, setName, lessonName, lessonTopic, track, cover, chips, LANGS, link, setHref, langs, facts, line, head,
-    home, library, shelfPage, coursePage, courseLessons, unitPage, orderSets, isScrap, subject, wholeOnes, meta, fits, fullTitle, placeOf, holds, MOVED };
+    home, starters, library, shelfPage, coursePage, courseLessons, unitPage, orderSets, isScrap, subject, wholeOnes, meta, fits, fullTitle, placeOf, holds, MOVED };
 });

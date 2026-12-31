@@ -122,9 +122,10 @@
     if (!auto) misses = 0;
     const track = current();
     if (!track) return;
-    const from = options.at === undefined ? resumeAt(track) : locate(options.at);
+    // A place that was kept or shared names its own file (part): the lengths of the files before it may be known only roughly
+    const from = options.at === undefined ? resumeAt(track) : options.part >= 0 && options.part < track.parts.length ? { part: options.part, at: options.at } : locate(options.at);
     open(from.part, from.at, options.paused);
-    offer = !!options.waited && options.at >= 60;
+    offer = !!options.waited && before(from.part) + from.at >= 60;
     emit("track");
     if (options.at === undefined && !options.paused && before(from.part) + from.at >= 60) emit("resumed");
   }
@@ -386,7 +387,7 @@
   on("waiting", () => { if (!audio.paused) { status("loading"); watch(); } });
   on("seeked", () => { emit("time"); session(); });
   on("pause", () => {
-    if (audio.ended) return;
+    if (audio.ended || isVideoOnly()) return;              // the silent sound of the tap ends while a YouTube lesson already opens
     remember(true);
     if (state.status !== "error" && state.status !== "") status("paused");
   });
@@ -436,6 +437,7 @@
     if (code === 1) { if (state.status !== "playing") others?.postMessage("playing"); status("playing"); }
     else if (code === 2) { remember(true); status("paused"); }
     else if (code === 3) status("loading");
+    else if ((code === -1 || code === 5) && state.status === "loading") status("paused");      // it answers, and waits for a tap inside its picture
     else if (code === 0 && wanted()) ended();
   }
   /* The same file watched as a video: the place moves on with it */
