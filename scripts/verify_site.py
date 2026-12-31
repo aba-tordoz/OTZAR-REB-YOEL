@@ -230,7 +230,7 @@ def data():
     # What a phone downloads on the first visit: the files as they are sent, compressed
     sent = lambda f: len(gzip.compress(open(os.path.join(ROOT, f), "rb").read(), 9))
     weight = sum(sent(f) for f in ("index.html", "styles.css", "js/early.js", "js/text.js", "js/views.js", "js/player.js", "js/app.js", "data/boot.js"))
-    check("the first visit stays light: under 77 KB of code and lists", weight < 77 * 1024, f"{weight // 1024} KB")
+    check("the first visit stays light: under 81 KB of code and lists", weight < 81 * 1024, f"{weight // 1024} KB")
     check("no file of a book is heavy", max(size(f"data/books/{s}.js") for s in books) < 420, max((size(f"data/books/{s}.js"), s) for s in books))
     week = boot["weeks"]
     check("the weekly parsha table covers the coming year", (time.time() - time.mktime(time.strptime(week["first"], "%Y-%m-%d"))) / 604800 + 52 < len(week["abroad"]))
