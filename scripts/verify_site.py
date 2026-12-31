@@ -535,6 +535,12 @@ def links():
         (async () => { const out = [await post('quick message', 1, '1'), await post('no time at all', undefined, '1'), await post('the same text', 9, '1'), await post('the same text', 9, '2')];
           for (let i = 0; i < 200; i++) await post('message ' + i, 9, '3'); out.push(await post('one more', 9, '3'), await post('from another phone', 9, '4'), forwarded); console.log(JSON.stringify(out)); })();""")
     check("the form cannot be flooded, and one flood does not stop others", got == [429, 429, 200, 200, 429, 200, 7], got)
+    got = node("""console.warn = () => {}; const form = require('./api/feedback.js'), out = []; let n = 0;
+        const post = async reply => { global.fetch = async () => reply; const res = { setHeader() {}, end() {} };
+          await form({ method: 'POST', headers: { host: 'x', origin: 'https://x', 'x-forwarded-for': 'a' + ++n }, body: { kind: 'feedback', text: 'message ' + n, seconds: 9 } }, res); out.push(res.statusCode); };
+        (async () => { await post({ ok: true, status: 200, url: 'https://docs.google.com/forms/d/e/x/formResponse' }); await post({ ok: true, status: 200, url: 'https://accounts.google.com/signin' });
+          await post({ ok: true, status: 200, url: 'https://docs.google.com/forms/d/e/x/viewform' }); await post({ ok: false, status: 401, url: 'https://docs.google.com/forms/d/e/x/formResponse' }); console.log(JSON.stringify(out)); })();""")
+    check("a message counts as sent only when Google took it, not when it asks to sign in", got == [200, 502, 502, 502], got)
     got = node("""const { readFileSync } = require('fs'), page = require('./api/page.js'), titles = {}, about = {}; let bad = 0;
         const rows = [...readFileSync('sitemap.xml', 'utf8').matchAll(/<loc>https:\\/\\/[^/]+\\/([^<]*)<\\/loc><lastmod>\\d{4}-\\d\\d-\\d\\d</g)].map(m => m[1]);
         for (const path of rows.filter(Boolean)) { const res = { setHeader() {}, end(b) { this.body = b; } }; page({ url: '/' + path, query: { path } }, res); bad += res.statusCode !== 200;

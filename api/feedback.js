@@ -59,7 +59,9 @@ module.exports = async (req, res) => {
   note(same);
   try {
     const reply = await fetch(form.url, { method: "POST", body: form.fields, redirect: "follow", signal: AbortSignal.timeout(9000) });
-    if (!reply.ok) throw new Error("form answered " + reply.status);
+    // A form that asks for a Google account may answer with its sign-in page, which looks like success: that is not delivered
+    const end = new URL(reply.url || form.url);
+    if (!reply.ok || end.host !== "docs.google.com" || !end.pathname.endsWith("/formResponse")) throw new Error(`form answered ${reply.status} at ${end.host}`);
     answer(res, 200, { ok: true });
   } catch (error) {
     console.warn("feedback", error.message);
