@@ -99,9 +99,7 @@ Each link opens one of the recordings. Two or three links are given for each que
    The site's contents list says תשל"ד, but the sources that give a year say תשל"ז. The heading of about 40 recordings depends on the answer.  
    Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=oz_8336), [2](https://otzar-reb-yoel.vercel.app/?shiur=gd_0B-oyQVqnK6vocUx5eXVvcncyQjQ), [3](https://otzar-reb-yoel.vercel.app/?shiur=r2_ac717956)
 
-22. **Is the speaker in these five recordings Reb Yoel, or Reb Shlomo Kaplan? If it is Reb Shlomo Kaplan, should they come off the site?** (5 recordings)  
-   All five file names say 'reb_shlomo_kaplan'. Of 718 files of that kind from the same source, only these five name somebody else. They are still on the site.  
-   Listen: [1](https://otzar-reb-yoel.vercel.app/s/ha_48411), [2](https://otzar-reb-yoel.vercel.app/s/ha_48413), [3](https://otzar-reb-yoel.vercel.app/s/ha_48415)
+22. ~~Is the speaker in the five recordings of להבין ענין נרות חנוכה תשכ"ו Reb Yoel, or Reb Shlomo Kaplan?~~ **Answered by the owner, 31 December 2026: "כן, להוריד".** The 5 recordings (ha_48411 to ha_48415), whose file names say reb_shlomo_kaplan, are off the site (`not_reb_yoel.json`).
 
 23. **From the opening, is this the בחודש השלישי of ט"ו בשבט תשל"ד, the one of ר"ח סיון תשכ"ט, or another year?** (4 recordings)  
    Tapes with the same number belong to both maamarim, so the number does not settle it. These two tape sides, each saved twice, are the last ones in volumes 4-6 without a year.  

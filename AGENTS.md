@@ -10,7 +10,7 @@
 
 - **Live site:** `https://otzar-reb-yoel.vercel.app` (auto-deploys from `main`)
 - **Yardstick (the owner's words):** it must be intuitive for "people who are not inside the Reb Yoel world" and "feel like opening a song in Spotify, not like reading gibberish". No tape sides, file names, codes or source names on screen.
-- **Snapshot (31 Dec 2026):** 12,474 items, of which 163 are of other speakers and not on the site; 7,815 different recordings, 24 shelves. For current figures read `recordings` and `hours` in `data/boot.js`.
+- **Snapshot (31 Dec 2026):** 12,474 items, of which 168 are of other speakers and not on the site; 7,810 different recordings, 24 shelves. For current figures read `recordings` and `hours` in `data/boot.js`.
 
 ### Working With the Owner
 - Give explanations in plain language; do not assume the owner is a programmer.
