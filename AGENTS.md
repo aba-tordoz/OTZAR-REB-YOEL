@@ -32,6 +32,11 @@
 5. **Year Priority:** a year in the title or filename beats one in the folder or description.
 6. **Verify Before Every Commit or Push:** run the build, then the verification suite (section 5). It must exit `0` with `ALL CHECKS PASSED`. For changes only to files the site does not use (such as this one), neither is needed.
 7. **No Secrets in Git:** never commit or print the R2/rclone credentials or any other key.
+8. **Starting Chrome from a script can lock the owner's Windows account.** Chrome 153 and later tries a blank Windows password whenever it starts with a new profile, and Playwright makes a new profile at every launch (Playwright issue #43036). So, in every script, also a temporary one:
+   - Start Chrome only through `scripts/browser.py` (`from browser import chrome`). It adds `--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill`, merged with the features Playwright switches off itself, because Chrome obeys only the last `--disable-features`.
+   - One launch in a run, reused for all pages (a clean visitor is a new *context*). Never two runs at the same time, and never a loop that launches again after a failure.
+   - After changing how Chrome is started, test with one launch, and run this in PowerShell before and after: `([ADSI]"WinNT://./$env:USERNAME,user").BadPasswordAttempts.Value`. If the number goes up, stop and tell the owner. Do not retry.
+   - Never change the Windows lockout policy, registry, password or PIN.
 
 ---
 
@@ -64,6 +69,7 @@
 | `scripts/content/addresses.json` | Written by the build and **must be committed**: every folder address the site ever had, with one recording that was there. When a folder is renamed, its old address leads (301) to where that recording is now. |
 | `scripts/serve.js` | Local server with the same rules as Vercel: `node scripts/serve.js 8000`. |
 | `scripts/verify_site.py` | The checks (section 5). |
+| `scripts/browser.py` | The only place that starts Chrome (section 1, rule 8). |
 | `build_site_data.py`, `harvest_all.py`, `scripts/curate.py`, `scripts/hebrew_names.py`, `scripts/melukat_toc.json`, `scripts/f_verified_lang_overrides.json`, `scripts/sync_r2_uploaded.py` | Collecting, normalising and filing the sources. `raw_cache/*.json` exists **on the owner's PC only** (section 5). |
 | `vercel.json`, `.vercelignore`, `404.html`, `robots.txt`, `sitemap.xml` | Hosting. `vercel.json` holds the security rules (CSP): a new outside host needs a line there. `sitemap.xml` is written by the build. |
 
@@ -149,7 +155,7 @@ node scripts/serve.js 8000
 Open `http://localhost:8000/`. It runs the `/api/` functions too; restart it after changing them.
 
 ### Checks
-Requires Python `playwright`, Node.js and Google Chrome. No internet is used; takes two to three minutes. On a slow computer run it in parts.
+Requires Python `playwright`, Node.js and Google Chrome. No internet is used. One Chrome serves the whole run and the parts follow one another, so it takes about ten minutes; never run two copies at once.
 ```bash
 python scripts/verify_site.py
 ```

@@ -1,12 +1,13 @@
-"""Automatic checks before every commit. Run:  python scripts/verify_site.py          (all parts, at the same time, about a minute)
+"""Automatic checks before every commit. Run:  python scripts/verify_site.py          (all parts, one after the other, about ten minutes)
                                         python scripts/verify_site.py data player    (only these parts)
 Needs Node.js, Google Chrome and `pip install playwright`. Uses no internet: recordings are replaced by silence.
+One Chrome serves the whole run (scripts/browser.py says why): never start a second copy beside it.
 Must end with ALL CHECKS PASSED and exit code 0."""
-import gzip, contextlib, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile, time, urllib.request
-sys.stdout.reconfigure(encoding="utf-8")
+import gzip, contextlib, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile, time, traceback, urllib.request
+from browser import chrome
+sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = int(os.environ.get("VERIFY_PORT", "0"))
-BASE = f"http://127.0.0.1:{PORT}/"
+BASE = BROWSER = None                                      # the local server and the one Chrome of this run
 DEVICES = {"phone": (390, 844, True), "small": (360, 640, True), "tablet": (820, 1180, True), "desktop": (1440, 900, False)}
 failures = 0
 
@@ -20,31 +21,29 @@ def check(name, ok, detail=""):
 # ---------------------------------------------------------------- browser
 @contextlib.contextmanager
 def site(device="phone", scheme="light", offline_copy=False, workers="block"):
-    from playwright.sync_api import sync_playwright
+    """A visitor who was never here: a new context of the same Chrome, with a storage of its own"""
     w, h, touch = DEVICES[device]
     log = {"errors": [], "requests": []}
-    with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome", args=["--autoplay-policy=no-user-gesture-required"])
-        ctx = browser.new_context(viewport={"width": w, "height": h}, has_touch=touch, is_mobile=touch, color_scheme=scheme, locale="he-IL", service_workers=workers, timezone_id="America/New_York")
-        page = ctx.new_page()
+    ctx = BROWSER.new_context(viewport={"width": w, "height": h}, has_touch=touch, is_mobile=touch, color_scheme=scheme, locale="he-IL", service_workers=workers, timezone_id="America/New_York")
+    page = ctx.new_page()
 
-        def outside(route):
-            url = route.request.url
-            if url.startswith((BASE, "data:", "blob:", "file:")) and "/api/stream" not in url:
-                return route.continue_()
-            if route.request.resource_type == "media" or "/api/stream" in url:
-                return route.fulfill(status=302, headers={"location": BASE + "fake.wav?d=600", "access-control-allow-origin": "*"})
-            return route.fulfill(status=200, content_type="text/html", body="outside page")
+    def outside(route):
+        url = route.request.url
+        if url.startswith((BASE, "data:", "blob:", "file:")) and "/api/stream" not in url:
+            return route.continue_()
+        if route.request.resource_type == "media" or "/api/stream" in url:
+            return route.fulfill(status=302, headers={"location": BASE + "fake.wav?d=600", "access-control-allow-origin": "*"})
+        return route.fulfill(status=200, content_type="text/html", body="outside page")
 
-        if workers == "block":
-            page.route("**/*", outside)
-        page.on("pageerror", lambda e: log["errors"].append(str(e)))
-        page.on("console", lambda m: log["errors"].append(m.text) if m.type == "error" and "404" not in m.text else None)
-        page.on("request", lambda r: log["requests"].append(r.url))
-        try:
-            yield page, log
-        finally:
-            browser.close()
+    if workers == "block":
+        page.route("**/*", outside)
+    page.on("pageerror", lambda e: log["errors"].append(str(e)))
+    page.on("console", lambda m: log["errors"].append(m.text) if m.type == "error" and "404" not in m.text else None)
+    page.on("request", lambda r: log["requests"].append(r.url))
+    try:
+        yield page, log
+    finally:
+        ctx.close()
 
 
 def go(page, path="", wait=350):
@@ -1883,32 +1882,34 @@ def offline():
 PARTS = {f.__name__: f for f in (data, pages, links, search, player, taps, faults, video, desktop, found, slips, look, offline, updates)}
 
 if __name__ == "__main__":
-    chosen = [a for a in sys.argv[1:] if a in PARTS]
-    if os.environ.get("VERIFY_PART"):
-        PARTS[os.environ["VERIFY_PART"]]()
-        sys.exit(1 if failures else 0)
+    chosen, bad = [a for a in sys.argv[1:] if a in PARTS], []
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
+    BASE = f"http://127.0.0.1:{port}/"
     server = subprocess.Popen(["node", os.path.join(ROOT, "scripts", "serve.js"), str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    bad, tmp = [], tempfile.mkdtemp()
     try:
         for _ in range(50):
             with contextlib.suppress(OSError):
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/robots.txt")
+                urllib.request.urlopen(BASE + "robots.txt")
                 break
             time.sleep(0.1)
-        waiting, runs = list(chosen or PARTS), {}
-        while waiting or any(r.poll() is None for r in runs.values()):
-            while waiting and sum(r.poll() is None for r in runs.values()) < 4:
-                n = waiting.pop(0)
-                runs[n] = subprocess.Popen([sys.executable, os.path.abspath(__file__)], env=dict(os.environ, VERIFY_PART=n, VERIFY_PORT=str(port), PYTHONIOENCODING="utf-8"), stdout=open(os.path.join(tmp, n), "wb"), stderr=subprocess.STDOUT)
-            time.sleep(0.2)
-        for name, run in runs.items():
-            out = open(os.path.join(tmp, name), encoding="utf-8", errors="replace").read()
-            print(f"\n== {name}: {PARTS[name].__doc__.strip()}\n{out.rstrip()}")
-            if run.returncode:
-                bad.append(name)
+        with chrome("--autoplay-policy=no-user-gesture-required") as BROWSER:
+            for name in chosen or PARTS:
+                before, began = failures, time.time()
+                print(f"\n== {name}: {PARTS[name].__doc__.strip()}")
+                if not BROWSER.is_connected():             # never started a second time
+                    print("FAIL  not checked: Chrome closed during the run")
+                    bad.append(name)
+                    continue
+                try:
+                    PARTS[name]()
+                except Exception:
+                    traceback.print_exc(file=sys.stdout)
+                    failures += 1
+                if failures > before:
+                    bad.append(name)
+                print(f"({name}: {time.time() - began:.0f} seconds)")
     finally:
         server.terminate()
     print("\n" + (f"FAILED: {', '.join(bad)}" if bad else "ALL CHECKS PASSED"))
