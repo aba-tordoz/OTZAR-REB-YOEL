@@ -14,6 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { loadItems } = require("./views/load.js");
+const { withoutOthers } = require("./views/others.js");
 const E = require("./views/edits.js");
 const { SHELVES, ABOUT, REBBES, GROUPS } = require("./views/shelves.js");
 const { foldersOf, composeShelf, nice, shortId } = require("./views/compose.js");
@@ -71,7 +72,7 @@ const js = v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028|\u202
 const idFile = id => { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521; return n % ID_FILES; };
 
 function build() {
-  const items = loadItems(ROOT);
+  const { items, ...others } = withoutOthers(loadItems(ROOT));
   const content = loadContent();
   const clusters = buildClusters(items, content.same);
   E.apply(items, clusters, E.load());
@@ -213,13 +214,15 @@ function build() {
     const twin = (clusters.members.get(clusters.of(it)) || []).find(x => where.has(x.id));
     if (twin) where.set(it.id, where.get(twin.id));
   }
+  for (const [it, { to, start }] of clusters.quarters) if (to && where.has(to)) where.set(it.id, [...where.get(to), start]);      // a quarter of a tape opens at its own minute in the whole lesson
   const lost = items.filter(it => !where.has(it.id));
   if (lost.length) throw new Error(`${lost.length} recordings have no place on the site, first: ${lost[0].id} ${lost[0].t}`);
 
   const idRows = Array.from({ length: ID_FILES }, () => []);
-  for (const [id, [slug, lesson, part]] of where) {
-    idRows[idFile(id)].push(`${id} ${SHELVES.findIndex(s => s.slug === slug)} ${lesson}${part ? " " + part : ""}`);
+  for (const [id, [slug, lesson, part, start]] of where) {
+    idRows[idFile(id)].push(`${id} ${SHELVES.findIndex(s => s.slug === slug)} ${lesson}${part || start ? " " + part : ""}${start ? " " + start : ""}`);
   }
+  for (const id of others.gone.keys()) idRows[idFile(id)].push(`${id} -`);      // the link says why it is not here
   idRows.forEach((rows, n) => write(`ids/${n}.js`, `OTZAR.ids(${n},${js(rows.sort().join("\n"))})`));
   for (const [page, names] of Object.entries(WORDS.names)) {
     const [slug, title] = page.split("|"), row = find.u.findIndex(u => SHELVES[u[0]].slug === slug && normSearchText(u[3], true) === normSearchText(title, true));
@@ -234,7 +237,10 @@ function build() {
   })]);
   write("find.js", `OTZAR.find(${js(find)})`);
   const { dates, moved } = addresses(books, where);
-  write("old.js", `OTZAR.old(${js({ cat: oldCats, u: addressMap(items, oldCats, where, books, labels), moved })})`);
+  const old = addressMap(items, oldCats, where, books, labels);
+  for (const [name, address] of others.names) old.topics[name] = "/" + address;
+  for (const [shelf, name, address] of others.old) old[shelf][name] = address;
+  write("old.js", `OTZAR.old(${js({ cat: oldCats, u: old, moved, gone: others.addresses })})`);
 
   write("drive.txt", [...new Set(items.filter(it => it.dr).map(it => address(it.au || it.vi ? { dr: it.dr } : it).slice(1).split("|")[0]))].sort().join("\n"));
 

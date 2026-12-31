@@ -17,6 +17,7 @@ function nice(s) {
   return String(s || "")
     .replace(/["”“](?=[א-ת])|(?<=[א-ת,.!?׳'])["”“]/g, "״").replace(/([א-ת])['’‘](?=$|[^A-Za-z])/g, "$1׳")
     .replace(/פינחס/g, "פנחס").replace(/תשד״מ/g, "תשמ״ד").replace(/^([^()]*\S) - (ת[א-ת]{1,3}״[א-ת])$/, "$1 ($2)").replace(/ - /g, " — ")
+    .replace(/(עמ׳ [א-ת]+)([א-ת])(?![א-ת״׳])/g, "$1״$2")
     .replace(/\s+/g, " ").replace(/\s+([,.:;!?])/g, "$1").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
 }
 
@@ -47,7 +48,7 @@ function facts(set) {
   const top = [...langs].filter(([, c]) => c >= n / 4).map(([l]) => l);
   const names = set.items.map(i => `${i.t} ${i.sub || ""} ${i.ser || ""} ${i.gid || ""}`);
   const kind = names.every(s => /סיכום|קיצור/.test(s)) ? "סיכום"
-    : names.every(s => /לגירסא|ligirsa/i.test(s)) ? "לימוד מהיר"
+    : names.every(s => /לגירסא|ligirsa/i.test(s)) ? "לימוד לגירסא"
     : names.every(s => /לעיונא/.test(s)) ? "לימוד בעיון" : "";
   return { year: yn > n / 2 ? nice(year) : "", place: pn > n / 2 ? nice(place) : "", langs: top, kind };
 }
@@ -68,7 +69,7 @@ function composeShelf(shelf, vols, clusters, content) {
       const label = tapes.includes(u) ? undatedName(vol, tapes.indexOf(u) + 1, tapes.length) : numberedName(shelf, own.to || u.label);
       const base = { tracks: u.tracks, id: shortId(`${shelf.slug}|${from}|${u.label}`), raw: u.label, title: full(shelf, nice(label)), note: full(shelf, nice(own.note || u.note || (!tapes.includes(u) ? "" : /^תש/.test(vol.raw) ? "התאריך לא ידוע" : "השנה והתאריך לא ידועים"))), number: u.number, extra: u.extra };
       if (!u.tracks.length && !u.range.length) { units.push({ ...base, sets: [], wide: [] }); continue; }
-      const sets = (shelf.voices === "songs" || shelf.slug === "bemishnas")
+      const sets = shelf.voices === "songs"
         ? [oneSet(u.tracks, clusters, content)] : S.unitSets(u.tracks, clusters);
       sets.sort((a, b) => brief(a) - brief(b));               // short summaries after the full lessons
       const have = new Set(sets.map(s => s.key));
@@ -76,11 +77,13 @@ function composeShelf(shelf, vols, clusters, content) {
       const unit = { ...base, sets: sets.map(s => composeSet(s, u, vol, shelf, content)), wide: wide.map(s => composeSet(s, u, vol, shelf, content)) };
       if (shelf.voices === "topics") unit.sets = K.joinParts(unit.sets, clusters.of);
       if (shelf.voices === "parts" && !u.extra) {
+        if (!/לא זוהו/.test(unit.title)) unit.sets = unit.sets.map(K.withoutCrumbs);
         unit.sets = K.gatherClips(unit.sets).sort((a, b) => b.d - a.d);      // the fullest recording first
         const places = new Set(unit.sets.map(s => s.place).filter(Boolean)), [place] = places;
         if (!unit.note && places.size === 1 && !unit.title.includes(place)) unit.note = place;
       }
-      for (const key of ["sets", "wide"]) if (shelf.voices !== "songs") unit[key].sort((a, b) => K.scrap(a, unit[key]) - K.scrap(b, unit[key]) || K.tubeOnly(a) - K.tubeOnly(b));
+      if (shelf.voices === "lessons" || !shelf.voices) for (const key of ["sets", "wide"]) unit[key] = K.withoutPieces(unit[key]);
+      for (const key of ["sets", "wide"]) if (shelf.voices !== "songs") unit[key].sort((a, b) => K.scrap(a, unit[key]) - K.scrap(b, unit[key]) || K.tubeOnly(a) - K.tubeOnly(b) || (K.scrap(a, unit[key]) ? b.d - a.d : 0));
       units.push(unit);
     }
     out.push({ name: nice(vol.name), raw: vol.raw, extra: vol.extra, units: shelf.voices === "songs" ? songPage(units) : units });
@@ -168,11 +171,11 @@ function songs(lessons, names) {
 /* The page of the melodies opens with those that have a name of their own. The others, "ניגון שמחה ד׳", stand after them in one closed group for each source (extra). */
 const NAMELESS = /^ניגון (?:שמחה|שמחת תורה|ריקוד|התוועדות(?! \()|יחידות|לשבת|קלימאוויטש|שלא זוהה|ישן|מיוחס|[לם]?ר׳|מר׳)|^ניגוני /;
 const SOURCES = ["הבעש״ט ותלמידיו", "אדמו״ר הזקן", "אדמו״ר הצמח צדק וחסידיו", "אדמו״ר מהר״ש וחסידיו", "חסידי אדמו״ר הרש״ב", "ניגונים שהרבי לימד אותם", "חסידי אדמו״ר הזקן", "חסידי אדמו״ר האמצעי", "ר׳ הלל פאריטשער",
-  "חסידי חב״ד מעיר ניקאלאיעוו", "חסידי חב״ד מעיר קלימאוויטש", "ניגונים מיוחדים לחגים", "שבת ויום טוב", "התוועדות", "שמחה וריקוד", "חסידים", "חב״ד", "נוסח ימים נוראים", "ניגונים שונים"];
+  "ניקאלאיעוו", "קלימאוויטש", "ניגונים מיוחדים לחגים", "שבת ויום טוב", "התוועדות", "שמחה וריקוד", "חסידים", "חב״ד", "נוסח ימים נוראים", "ניגונים שונים"];
 function songPage(units) {
   const place = u => { const i = SOURCES.indexOf(u.title.replace(/^ניגוני /, "")); return i < 0 ? SOURCES.length : i; };
   const half = (u, named) => {
-    const [set] = u.sets, city = /מעיר (\S+)$/.exec(u.title)?.[1];      // the city is in the heading, and not in every name
+    const [set] = u.sets, city = /מעיר (\S+)$/.exec(u.raw)?.[1];      // the city is in the heading, and not in every name
     const lessons = set.lessons.filter(l => !NAMELESS.test(l.topic) === named).map(l => ({ ...l, topic: city ? l.topic.replace(` מ${city}`, "") : l.topic })).sort((a, b) => (a.d < 60) - (b.d < 60));      // a clip of a few seconds last
     return lessons.length ? [{ ...u, sets: [{ ...set, lessons, d: lessons.reduce((n, l) => n + l.d, 0) }], extra: named ? 0 : 1, ...(lessons.length === set.lessons.length ? {} : named ? { id: shortId(`${u.id}|names`) } : { title: `${u.title}, עוד ניגונים` }) }] : [];
   };

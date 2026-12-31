@@ -10,7 +10,7 @@
   const month = w => (MONTHS.has(w) ? w : /^[בל]/.test(w || "") && MONTHS.has(w.slice(1)) ? w.slice(1) : "");       // באב, לעומר
   const TONGUES = { עברית: "he", hebrew: "he", ivrit: "he", אידיש: "yi", אידית: "yi", yiddish: "yi", yidish: "yi" };
   // With a language, these ask for everything there is in it: סדרות בעברית
-  const ALL = new Set("סדרה סדרות ספר ספרים כל כול רק גם משהו יש לי להאזין האזנה בשפה בשפת שפה lessons lesson classes class series audio only all".split(" "));
+  const ALL = new Set("סדרה סדרות מחזור מחזורים ספר ספרים כל כול רק גם משהו יש לי להאזין האזנה בשפה בשפת שפה lessons lesson classes class series audio only all".split(" "));
 
   let index = null, shown = PAGE, results = null, timer = 0;
 
@@ -395,7 +395,7 @@
       return `<li class="row">${V.link(e.slug, "row-main", V.cover(full, "sm") + text(show(e.name), [esc(full.part), lang ? `${sizeOf(full, index.by[lang].get(e))} ב${V.LANG[lang]}` : sizeOf(full, full.voices === "parts" ? full.units : full.lessons)]))}</li>`;
     }
     if (e.kind === "course") return `<li class="row">${V.link(`${e.shelf.slug}/series/${e.id}`, "row-main", text(show(e.name || "סדרה"), [show(e.shelf.name), esc(e.range), count(e.n, "שיעור אחד", "שיעורים")]))}
-        <button type="button" class="disc" data-play-course="${e.id}" data-slug="${e.shelf.slug}" aria-label="השמעת הסדרה: ${esc(e.name || "סדרה")}">${icon("play")}</button></li>`;
+        <button type="button" class="disc" data-play-course="${e.id}" data-slug="${e.shelf.slug}" aria-label="השמעה: ${esc(e.name || "סדרה")}">${icon("play")}</button></li>`;
     if (e.kind === "volume") {
       const full = V.shelfOf(BOOT, e.shelf.slug), own = e.name.startsWith("חלק ");
       return `<li class="row">${V.link(`${e.shelf.slug}?open=${e.vol}`, "row-main", V.cover(full, "sm") + text(own ? `${show(e.shelf.name)}, ${show(e.name)}` : show(e.name), [own ? "" : show(e.shelf.name), full.voices === "parts" ? count(e.n, "הקלטה אחת", "חלקים") : sizeOf(full, e.n)]))}</li>`;
@@ -418,14 +418,14 @@
     return list.length ? `בשם המקורי: ״${esc(list.join(" "))}״` : "";
   }
 
-  const IDEAS = ["תניא פרק א", "באתי לגני", "אחדות השם", "פרשת השבוע", "י״ט כסלו", "גאולה", "לקו״ש חלק ו"];
+  const IDEAS = ["תניא פרק ל״ב", "באתי לגני", "המשך תרס״ו", "אחדות השם", "י״ט כסלו", "פדה בשלום", "לקו״ש חלק ו"];
   const chips = list => `<div class="chips">${list.map(([to, name]) => V.link(to, "chip", esc(name))).join("")}</div>`;
   const ask = q => ["search?q=" + encodeURIComponent(q), q];
   const topicOf = terms => terms.map(t => t.typed).join(" ");
   const amountOf = r => r.pages.length + r.shelves.length + r.volumes.length + r.list.length;
   /* Everything in one language: the books that have it, and its series */
   function allIn(lang) {
-    const name = V.LANG[lang], series = index.courses.filter(c => c.langs === lang).slice(0, 8), books = [...index.by[lang]].filter(([, n]) => n > 2).sort((a, b) => b[1] - a[1]);
+    const name = V.LANG[lang], series = index.courses.filter(c => c.langs === lang && V.isSeries(c.shelf.slug)).slice(0, 8), books = [...index.by[lang]].filter(([, n]) => n > 2).sort((a, b) => b[1] - a[1]);
     return `<section><h2>ספרים שיש בהם שיעורים ב${name}</h2><ul class="rows">${books.map(([s, n]) => { const full = V.shelfOf(BOOT, s.slug);
         return `<li class="row">${V.link(`search?q=${encodeURIComponent(s.name)}&lang=${lang}`, "row-main", V.cover(full, "sm") + text(esc(s.name), [esc(full.part), `${sizeOf(full, n)} ב${name}`]))}</li>`; }).join("")}</ul></section>`
       + (series.length ? `<section><h2>סדרות ב${name}</h2><ul class="rows">${series.map(c => row(c, [])).join("")}</ul></section>` : "");
@@ -443,7 +443,7 @@
     if (who) {
       results = null;
       say.className = "hint";
-      say.textContent = who === "him" ? "כל השיעורים באתר הזה הם של ר׳ יואל כהן. אפשר להתחיל מכאן:" : "שיעורים בודדים, כל אחד שלם בפני עצמו:";
+      say.textContent = who === "him" ? "כל השיעורים באתר הם של ר׳ יואל. כמה מהם:" : "שיעורים בודדים, כל אחד שלם בפני עצמו:";
       box.innerHTML = V.starters(BOOT, lang) + `<p>${V.link("library", "btn ghost", "לכל הספרייה")}</p>`;
       return A.mark();
     }
@@ -474,12 +474,11 @@
     }
     status(n ? count(n, "תוצאה אחת", "תוצאות") : "לא נמצאו תוצאות", n);
     const topic = absent && topicOf(terms), week = weekless?.length ? `השבוע קוראים פרשת ${esc(weekless.map(e => e.u[3]).join(" ו"))}, ואין עליה עדיין שיעורים ב${V.LANG[lang]}.` : "";
-    const note = week && n ? `<p class="hint">${week}</p>` : absent ? `<p class="hint">לא מצאנו את <b>״${esc(topic)}״</b> ב${esc(absent.name.startsWith("חלק ") ? `${absent.shelf.name}, ${absent.name}` : absent.name)}.${list.length ? " מתחת לכרך מופיע מה שמצאנו במקומות אחרים." : ""}</p>` : results.taught ? `<p class="hint">כאן לומדים על זה:</p>` : results.meant ? `<p class="hint">חיפשנו: <b>${esc(results.meant)}</b></p>` : !n ? "" : writer ? `<p class="hint">שיעורים על ספרי <b>${esc(writer.name)}</b>, ${esc(writer.full)}.</p>` : lost ? `<p class="hint">${lost} ${n === 1 ? "זו תוצאה" : "אלה תוצאות"} של שאר המילים.</p>` : near ? `<p class="hint">לא מצאנו את כל המילים יחד. ${n === 1 ? "זו התוצאה הקרובה" : "אלה התוצאות הקרובות"} ביותר.</p>` : "";
-    const yearly = list.slice(0, 6).filter(e => e.kind === "unit" && e.u[3].startsWith("באתי לגני")).length > 3 ? '<p class="hint">הרבי אמר מאמר בשם זה שנה אחר שנה, לקראת יו״ד שבט. הראשון הוא תשי״א.</p>' : "";
+    const note = week && n ? `<p class="hint">${week}</p>` : absent ? `<p class="hint">לא מצאנו את <b>״${esc(topic)}״</b> ב${esc(absent.name.startsWith("חלק ") ? `${absent.shelf.name}, ${absent.name}` : absent.name)}.${list.length ? " מתחת לכרך מופיע מה שמצאנו במקומות אחרים." : ""}</p>` : results.taught ? `<p class="hint">כאן לומדים על זה:</p>` : results.meant ? `<p class="hint">חיפשנו: <b>${esc(results.meant)}</b></p>` : !n ? "" : writer ? `<p class="hint">שיעורים על ספרי <b>${esc(writer.name)}</b>.</p>` : lost ? `<p class="hint">${lost} ${n === 1 ? "זו תוצאה" : "אלה תוצאות"} של שאר המילים.</p>` : near ? `<p class="hint">לא מצאנו את כל המילים יחד. ${n === 1 ? "זו התוצאה הקרובה" : "אלה התוצאות הקרובות"} ביותר.</p>` : "";
     const others = missing.length ? terms.map(t => t.typed).filter(w => /^[א-ת ]{3,}$/.test(w)).map(ask) : [];
-    box.innerHTML = (n ? note + yearly + `<ul class="rows" id="foundList">${rows.slice(0, shown).map(e => row(e, terms, false, lang)).join("")}</ul>${rows.length > shown ? `<p><button type="button" class="btn ghost" data-act="find-more">עוד תוצאות (${V.num(rows.length - shown)})</button></p>` : ""}`
-      : `<div class="empty"><p><b>לא מצאנו את זה ${lang ? `ב${V.LANG[lang]}` : "באוצר"}.</b></p><p>${week || lost || "חיפשנו בשמות השיעורים, הספרים והפרשיות."} נסו מילה אחת מתוך השם, או התחילו מכאן:</p>
-        ${chips([...(lang ? [[`search?lang=${lang}`, `כל מה שיש ב${V.LANG[lang]}`]] : []), ...others, ["topics", "מושגים בחסידות"], ["tanya", "תניא"], ask("גאולה"), ["nigunim", "ניגונים"], ["library", "כל הספרייה"]])}${lang ? `<p><button type="button" class="btn ghost" data-act="find-lang" data-value="">לחפש בכל השפות</button></p>` : ""}</div>`)
+    box.innerHTML = (n ? note + `<ul class="rows" id="foundList">${rows.slice(0, shown).map(e => row(e, terms, false, lang)).join("")}</ul>${rows.length > shown ? `<p><button type="button" class="btn ghost" data-act="find-more">עוד תוצאות (${V.num(rows.length - shown)})</button></p>` : ""}`
+      : `<div class="empty"><p><b>לא מצאנו את זה ${lang ? `ב${V.LANG[lang]}` : "באוצר"}.</b></p><p>${week || lost || "חיפשנו בשמות השיעורים, הספרים והפרשיות."} נסו מילה אחת מתוך השם, או עברו אל:</p>
+        ${chips([...(lang ? [[`search?lang=${lang}`, `כל מה שיש ב${V.LANG[lang]}`]] : []), ...others, ["topics", "סוגיות בחסידות"], ["tanya", "תניא"], ask("גאולה"), ["nigunim", "ניגונים"], ["library", "כל הספרייה"]])}${lang ? `<p><button type="button" class="btn ghost" data-act="find-lang" data-value="">לחפש בכל השפות</button></p>` : ""}</div>`)
       + (maybe.length ? `<details class="vol"${n ? "" : " open"}><summary><h2>אולי קשור</h2><small>${count(maybe.length, "תוצאה אחת", "תוצאות")}</small>${icon("down")}</summary><ul class="rows">${maybe.map(e => row(e, terms, true)).join("")}</ul></details>` : "");
     A.mark();
   }

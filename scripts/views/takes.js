@@ -2,12 +2,20 @@
    to choose between them: place, year, language, kind, number of lessons, length.
    Also: series of a book, lessons that were cut into parts, and rows of the topic shelves. */
 "use strict";
-const { length, NOUNS, isScrap, subject } = require("../../js/views.js");
+const { TRUST_ORD, agree, source, tail } = require("./sets.js");
+const { length, NOUNS, isScrap, subject, isSeries } = require("../../js/views.js");
 
 const IN = { yi: "באידיש", he: "בעברית", en: "באנגלית" };
 const ORDINAL = ["", "", "נוספת", "שלישית", "רביעית", "חמישית", "שישית", "שביעית", "שמינית", "תשיעית", "עשירית"];
 const PHONE = "שיעורים בטלפון";
 const CLIP = 5 * 60;
+/* One cycle on Melukat that the sources call "Ligirsa" stands in seven folders: Drive has one for each volume, and R2 holds second
+   copies of the same files (equal names and lengths). It is one cycle, and the addresses of the seven lead to it. */
+const LIGIRSA = "cycle|לגירסא", ONE = new Map(["gd_lig_(Milukat 3-Ligirsa)", "gd_lig_(Milukat 4-Ligirsa)", "gd_lig_(Milukat 5-Ligirsa)", "r2_4f53bb", "r2_0d3ae6", "r2_48ff6b", "r2_08cf01"].map(k => [k, LIGIRSA]));
+const cycleOf = key => ONE.get(key) || key;
+/* Folders of a disk that mix different teachings of a maamar (takes 1, 4 and 6 of one): nobody taught them one after the other */
+const MIXED = new Set(["r2_688e8e", "r2_b92793", "r2_042179"]);
+const asCycle = name => name.replace("הסדרה הארוכה", "המחזור הארוך").replace("הסדרה הבינונית", "המחזור הבינוני").replace("הסדרה הקצרה", "המחזור הקצר").replace("סדרת ", "מחזור ").replace(/^סדרה/, "מחזור");
 const spoken = t => t.langs.map(l => IN[l]).join(" ו");
 const by = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
 const text = (...parts) => parts.filter(Boolean).join(", ");
@@ -147,7 +155,7 @@ function joinParts(sets, clusterOf) {
 /* What js/views.js shows for a lesson of a topic shelf */
 const rowName = (s, i, title) => s.lessons[i].topic || (s.lessons.length > 1 ? `${title}, שיעור ${i + 1}` : title);
 function nameRows(sets, title) {
-  for (const s of sets) s.title = text(s.place, s.year) || (s.lessons.length > 1 ? `סדרה של ${s.lessons.length} ${s.lessons.every(l => /^הרצאה/.test(l.topic)) ? "הרצאות" : "שיעורים"}` : s.d < 20 * 60 ? "שיעור קצר" : "שיעור");
+  for (const s of sets) s.title = text(s.place, s.year) || (s.lessons.length > 1 ? `${s.lessons.length} שיעורים` : s.d < 20 * 60 ? "שיעור קצר" : "שיעור");
   const rows = sets.flatMap(s => s.lessons.map((l, i) => ({ s, l, i, d: l.d, langs: s.langs, name: rowName(s, i, title) })));
   const facts = [r => r.s.year, r => r.s.place, r => spoken(r)];
   for (const [name, group] of by(rows, r => r.name)) {
@@ -252,12 +260,19 @@ function nameShelf(shelf, vols, factsOf, nice) {
   if (shelf.voices !== "parts") {
     const volumeOf = new Map(vols.length > 1 ? vols.flatMap(v => v.units.map(u => [u, v.name])) : []);
     const full = units.filter(u => u.sets.length);
-    const courses = [...by([...takes.values()].flatMap(t => [t.key, ...(t.also || [])].map(key => ({ key, t }))), x => x.key)].map(([key, rows]) => [key, rows.map(x => x.t)]).map(([key, list]) => ({ key, list, units: full.filter(u => list.some(t => t.units.includes(u))), sure: full.filter(u => list.some(t => u.sets.some(s => t.sets.includes(s)))) }))
-      .filter(c => new Set(c.list.map(t => t.units[0])).size >= 3 && c.list.reduce((n, t) => n + (t.key === c.key ? t.n : t.absorbed.find(s => s.key === c.key)?.lessons.length || 0), 0) >= 8)
+    const clip = t => t.units.every(u => scrap(t, inUnit.get(u)));
+    const courses = [...by([...takes.values()].filter(t => !clip(t)).flatMap(t => [...new Set([t.key, ...(t.also || [])].map(cycleOf))].map(key => ({ key, t }))), x => x.key)].filter(([key]) => !MIXED.has(key)).map(([key, rows]) => [key, rows.map(x => x.t)]).map(([key, list]) => ({ key, list, units: full.filter(u => list.some(t => t.units.includes(u))), sure: full.filter(u => list.some(t => u.sets.some(s => t.sets.includes(s)))) }))
+      .filter(c => new Set(c.list.map(t => t.units[0])).size >= 3 && c.list.reduce((n, t) => n + (cycleOf(t.key) === c.key ? t.n : t.absorbed.find(s => cycleOf(s.key) === c.key)?.lessons.length || 0), 0) >= 8)
       .filter(c => c.units.length >= 0.1 * (full.indexOf(c.units[c.units.length - 1]) - full.indexOf(c.units[0]) + 1));      // a few pieces from all over the book are no series
+    for (const c of courses) if (c.key === LIGIRSA) {      // a maamar that both Drive and R2 have is heard once: the fuller of the two
+      const best = new Map();
+      for (const x of c.list) if (!best.has(x.units[0]) || best.get(x.units[0]).d < x.d) best.set(x.units[0], x);
+      c.list = [...best.values()];
+    }
     for (const c of courses) {
-      const items = c.list.flatMap(t => (t.key === c.key ? t.items : t.absorbed.filter(s => s.key === c.key).flatMap(s => s.items)));
+      const items = c.list.flatMap(t => (cycleOf(t.key) === c.key ? t.items : t.absorbed.filter(s => cycleOf(s.key) === c.key).flatMap(s => s.items)));
       Object.assign(c, factsOf(items));
+      if (c.key === LIGIRSA) Object.assign(c, { kind: "לימוד לגירסא", also: [...ONE.keys()] });
       if (items.filter(i => nice(i.sy) === c.year).length < 0.8 * items.length) c.year = "";      // it went on for years
       c.d = [...new Map(c.list.flatMap(t => t.lessons).map(l => [l.parts[0].it.id, l.d])).values()].reduce((a, b) => a + b, 0);
       c.span = span(c, full, volumeOf, (NOUNS[shelf.slug] || [])[1] || "נושאים");
@@ -268,6 +283,7 @@ function nameShelf(shelf, vols, factsOf, nice) {
     }
     courses.splice(0, courses.length, ...courses.filter(c => !c.twin));
     nameCourses(courses);
+    if (!isSeries(shelf.slug)) for (const c of courses) c.name = asCycle(c.name);
     for (const c of courses) for (const t of c.list) for (const s of t.sets) {
       (s.courses ??= []).push({ key: c.key, title: c.name, also: c.also || [], langs: c.langs, range: c.name.includes(c.span.text) ? "" : c.span.text });
     }
@@ -305,4 +321,63 @@ function check(shelf, vols) {
   return wrong;
 }
 
-module.exports = { nameShelf, check, joinParts, gatherClips, scrap, tubeOnly };
+/* A piece of a few minutes among whole lessons is not a lesson: the end of a side, a question, a cutting. It leaves the numbers of the
+   recording, so that "שיעור 1" is a lesson, and stands at the end of the folder under "קטעים קצרים". Nothing is lost: it still plays there.
+   It is measured beside the usual lesson of its own recording. One with a subject of its own stays, unless it is under three minutes. */
+const isPiece = (l, usual) => l.d > 0 && usual >= 2 * l.d && (l.d < 180 || (!subject(l.topic) && usual >= 1200 && l.d < (usual >= 5 * l.d ? 900 : 600)));
+/* The same piece also lies beside another recording of the folder: equal to the second, with the same name in the source. It is a spare copy, and its link opens the first. */
+const sameLesson = (a, b) => a.parts.length === b.parts.length && a.parts.every((p, i) => { const x = p.it, y = b.parts[i].it; return x.d > 0 && x.d === y.d && agree(x, y) && (source(x) === source(y) || (tail(x).length > 3 && tail(x) === tail(y))); });
+/* Whose piece is it? A source that numbers its files one after the other cut it off the lesson before it (or after it, when it opens the recording),
+   and "5715 C5 2q" or "2c" is of the lesson "2". Then it plays as the end of that lesson, and nothing is missing from a series. */
+const file = l => l.parts[l.parts.length - 1].it, ofLesson = it => /^(.*\d)\s?(?:[a-dq]|qustions)?$/.exec(source(it))?.[1];
+const ASIDE = /q$|qu?e?stion|test$|שאלה|sicha/i;      // questions and the like, when nothing says of which lesson
+const goesOn = (l, k) => file(l).src === file(k).src && file(l).gid === file(k).gid && l.n?.length && k.n?.length && Math.abs(l.n[0] - k.n[0]) <= 1 && ![l, k].some(x => ASIDE.test(source(file(x))));
+const oneOf = (l, k) => { const a = file(l), b = file(k); return a.src === b.src && a.gid === b.gid && ((TRUST_ORD.has(a.src) && a.gid) || (ofLesson(a) && ofLesson(a) === ofLesson(b)) || goesOn(l, k)); };
+function backToLessons(lessons, isSmall) {
+  const out = [];
+  const add = (l, parts, d) => ({ ...l, parts, d: l.d + d });
+  for (const l of lessons) {
+    const last = out[out.length - 1], host = out.findLastIndex(x => !isSmall(x));
+    if (isSmall(l) && host >= 0 && oneOf(out[host], l)) { out[host] = add(out[host], [...out[host].parts, ...l.parts], l.d); continue; }
+    if (!isSmall(l) && last && isSmall(last) && oneOf(l, last) && (out.length === 1 || !oneOf(out[out.length - 2], last))) { out[out.length - 1] = add(l, /q$/.test(source(file(last))) ? [...l.parts, ...last.parts] : [...last.parts, ...l.parts], last.d); continue; }      // q: the questions after the lesson
+    out.push(l);
+  }
+  return out;
+}
+/* An evening lies in files as the recorder cut them, some of a few seconds. A part under five minutes plays with the part before it (or after it, at the beginning).
+   Not where every file is a speech of its own (Heichal numbers the speeches), nor among recordings of unknown evenings. */
+function withoutCrumbs(s) {
+  const small = l => l.d > 0 && l.d < 300 && !l.topic;
+  if (s.lessons.length < 2 || s.items.some(i => TRUST_ORD.has(i.src)) || s.lessons.every(small)) return s;
+  const out = [];
+  for (const l of s.lessons) {
+    const last = out[out.length - 1];
+    if (last && !last.topic && last.d > 0 && l.d > 0 && !l.topic && (small(l) || small(last))) out[out.length - 1] = { ...last, parts: [...last.parts, ...l.parts], d: last.d + l.d };
+    else out.push(l);
+  }
+  return { ...s, lessons: out };
+}
+function withoutPieces(sets) {
+  const out = [], pieces = [], seen = [];
+  const second = l => {
+    const own = seen.find(x => sameLesson(x, l));
+    if (own) own.parts = own.parts.map((p, i) => ({ ...p, spare: [...p.spare, ...[l.parts[i].it, ...l.parts[i].spare].filter(it => it !== p.it && !p.spare.includes(it))] })); else seen.push(l);
+    return !own;
+  };
+  for (let s of sets) {
+    const known = s.lessons.map(l => l.d).filter(Boolean).sort((a, b) => a - b), whole = known.filter(d => d >= 600), of = whole.length ? whole : known, usual = of[Math.floor(of.length / 2)] || 0;
+    if (s.lessons.length > 1) s = { ...s, lessons: backToLessons(s.lessons, l => isPiece(l, usual)) };
+    const small = s.lessons.length > 1 ? s.lessons.filter(l => isPiece(l, usual)) : [];
+    if (!small.length || small.length === s.lessons.length) { out.push(s); continue; }
+    const its = list => new Set(list.flatMap(l => l.parts.flatMap(p => [p.it, ...p.spare]))), sum = list => list.reduce((n, l) => n + l.d, 0), apart = its(small);
+    out.push({ ...s, items: s.items.filter(i => !apart.has(i)), lessons: s.lessons.filter(l => !small.includes(l)), d: s.d - sum(small) });
+    const longest = Math.max(...sets.map(x => x.d - (x === s ? sum(small) : 0)));
+    const fresh = small.map(l => ({ ...l })).filter(second);
+    if (fresh.length) for (const list of isScrap(sum(fresh), false, longest) ? [fresh] : fresh.map(l => [l])) pieces.push({ ...s, key: `${s.key}|${list[0].parts[0].it.id}`, items: s.items.filter(i => its(list).has(i)), lessons: list, d: sum(list), absorbed: [], also: undefined });
+  }
+  /* a short recording that was a row of its own all along, and is the same file as one of these */
+  const again = s => s.lessons.length === 1 && s.d < 900 && s.lessons[0].d > 0 && !second(s.lessons[0]);
+  return [...out.filter(s => !again(s)), ...pieces];
+}
+
+module.exports = { withoutCrumbs, withoutPieces, nameShelf, check, joinParts, gatherClips, scrap, tubeOnly };

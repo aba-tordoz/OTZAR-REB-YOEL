@@ -1,7 +1,7 @@
 /* "More on this parsha" and "more on this day": the same parsha or day in other collections, for the foot of each page. */
 "use strict";
 
-const SHELVES = [["likutei-sichos", "ליקוטי שיחות"], ["chazaros", "חזרות מהתוועדויות הרבי"]];
+const SHELVES = [["likutei-sichos", "לקוטי שיחות"], ["chazaros", "חזרות"]];
 const same = name => name.trim().replace("פינחס", "פנחס");
 
 /* The names a folder may stand for: "נצבים–וילך תשמ״ט" is on two parshios */
@@ -17,7 +17,7 @@ const DAYS = {
   "חנוכה": ["חנוכה", "כ״ה כסלו"], "יו״ד שבט": ["י׳ שבט"], "פסח": ["פסח", "אחרון של פסח"], "שבועות": ["שבועות", "חג השבועות"],
   "י״ב-י״ג תמוז": ["י״ב תמוז", "י״ג תמוז", "י״ב-י״ג תמוז"], "ו׳ אב (יארצייט ר׳ יואל)": [], "ט״ו באב": ["ט״ו באב", "ט״ו אב"], "כ׳ אב": ["כ׳ אב", "כ׳ מנחם אב"],
 };
-const EVENINGS = [["farbrengens", "ר׳ יואל מתוועד"], ["chazaros", "חזרות מהתוועדויות הרבי"]];
+const EVENINGS = [["chazaros", "חזרות"], ["farbrengens", "התוועדויות ר׳ יואל"]];
 const BEFORE = /^(?:ערב |מוצאי |הכנה ל|מכתב כללי ל)/;
 
 /* "ערב י׳ שבט תשס״ח · ביתר" is on י׳ שבט; "פסח שני תשע״א" is not on פסח */

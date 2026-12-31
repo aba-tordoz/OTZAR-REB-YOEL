@@ -50,7 +50,6 @@ small { font-size: .9rem; color: var(--mute); }
 /* ---- frame ---- */
 #top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 3.5rem; padding: env(safe-area-inset-top) var(--edge-pad) 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; color: var(--ink); text-decoration: none; text-wrap: balance; font: 700 min(1.2rem, 8vw)/1.1 var(--serif); }
-.brand img { width: min(3.6rem, 20vw); height: auto; }
 #tabs { position: fixed; z-index: 21; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: var(--tabs); padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
 #tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; color: var(--mute); text-decoration: none; font-size: min(.85rem, 5.8vw); line-height: 1.2; }
 #tabs a.on { color: var(--green); font-weight: 700; }
@@ -138,6 +137,9 @@ main .row { isolation: isolate; }
 .home section { margin-top: 1.7rem; }
 .search-pill { display: flex; align-items: center; gap: .6rem; min-height: 3.25rem; margin-top: 1rem; padding: 0 1rem; border: 1px solid var(--edge); border-radius: 2rem; background: var(--card); color: var(--mute); text-decoration: none; max-width: 36rem; }
 .ask-lang { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin-top: 1rem; color: var(--mute); } .ask-lang .chips { margin: 0; }
+#homeLang { min-height: 2.75rem; }
+.lang-line { display: flex; align-items: center; gap: .3rem; margin: 0; color: var(--mute); font-size: .95rem; }
+.lang-line .link { min-height: 44px; padding-inline: .5rem; }
 .asked .hero .ask-lang { display: none; }
 .search-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8.7rem, 30%)), 1fr)); gap: .6rem; margin-top: 1.3rem; }
@@ -199,6 +201,7 @@ mark { background: none; color: inherit; font-weight: 800; text-decoration: unde
 .prose { max-width: 40rem; } .prose p, .prose ul { margin-top: .7rem; line-height: 1.7; } .prose ul { list-style: disc; padding-inline-start: 1.3rem; }
 
 #foundCount { margin-top: .8rem; }
+.cycle { display: flex; flex-wrap: wrap; gap: .1rem 1.2rem; margin: 0; padding-block: .1rem .5rem; color: var(--mute); font-size: .92rem; } .cycle a { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* ---- player bar ---- */
 #player { container: bar / inline-size; position: fixed; z-index: 20; inset: auto .5rem calc(var(--tabs) + .4rem); display: flex; align-items: center; gap: .15rem; height: calc(var(--mini) - .4rem); padding: 0 .3rem 0 .5rem; margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shade); overflow: hidden; --done: 0; }
@@ -268,11 +271,15 @@ dialog > #toast { inset: calc(3.6rem + env(safe-area-inset-top)) 1rem auto; }
   :root { --tabs: 0px; --mini: 5.75rem; --side: min(14rem, 26vw); --edge-pad: min(2.2rem, 4vw); }
   body { padding-inline-start: var(--side); padding-bottom: 3rem; }
   #top { position: fixed; inset: 0; inset-inline-end: auto; width: var(--side); flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .3rem; padding: 1.4rem 1rem; border: 0; border-inline-end: 1px solid var(--line); background: var(--card); }
-  .brand { flex: none; flex-direction: column; align-items: flex-start; font-size: 1.35rem; margin-bottom: 1.2rem; padding-inline-start: .5rem; } .brand img { width: 6rem; }
+  .brand { flex: none; flex-direction: column; align-items: flex-start; font-size: 1.35rem; margin-bottom: 1.2rem; padding-inline-start: .5rem; }
   #tabs { position: static; display: flex; flex-direction: column; gap: .3rem; height: auto; border: 0; background: none; padding: 0; }
   #tabs a { display: flex; flex-direction: row; justify-content: flex-start; gap: .9rem; min-height: 3rem; padding: 0 .9rem; border-radius: 10px; font-size: 1.05rem; color: var(--ink); }
   #tabs a.on { background: var(--green-soft); } #tabs a.on .i { background: none; width: 1.5rem; } #tabs .i { height: 1.75rem; }
   h1 { font-size: 2.3rem; } .shelf-id h1 { font-size: 2.1rem; } h2 { font-size: 1.5rem; } .cover.md { width: 9.5rem; } .shelf-id { gap: 1.6rem; }
+  .resume { max-width: min(100%, 40rem); }      /* its play sign stays near its name */
+  /* the library: a Rebbe with one, two or three seforim shares the line with the next one */
+  .lib { container-type: inline-size; }         /* rem in a container query grows with large text, so a narrow page keeps one group per line */
+  @container (min-width: 38rem) { .lib > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); column-gap: 1.3rem; } .lib section { grid-column: 1 / -1; } .lib .n1 { grid-column: span 1; } .lib .n2 { grid-column: span 2; } .lib .n3 { grid-column: span 3; } }
   .shelf .card { flex-basis: 10rem; } .grid { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1.8rem 1.3rem; } .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1.6rem 1.1rem; overflow: visible; }
   .home .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, 40%)), 1fr)); column-gap: 2rem; } .home .row:nth-last-child(2) { border-bottom: 0; }
   #player { inset: auto 0 0; inset-inline-start: var(--side); height: var(--mini); padding: 0 1.4rem; gap: .5rem; border-radius: 0; border-width: 1px 0 0; } .mini-open .cover { width: 3.75rem; } .wide-only { display: grid; } #player .disc { width: 3.25rem; height: 3.25rem; }

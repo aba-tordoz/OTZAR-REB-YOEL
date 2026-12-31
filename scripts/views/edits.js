@@ -4,6 +4,7 @@
    to    where they belong ("shelf|unit" in a shelf without volumes); a unit that does not exist yet is created
    sy, loc, l   year given, place, language ("" or [] = not known)
    set   play these ids as one recording set, in this order
+   one   true: a machine cut one recording into these files; they play as one lesson, in this order
    copies   true: these files are copies of other recordings, so one with the length and the title of another in its folder is the same (sets.js)
    A copy of a corrected recording follows it, unless it has a correction of its own. */
 "use strict";
@@ -29,6 +30,7 @@ function apply(items, clusters, edits) {
     if (e.loc !== undefined) it.loc = e.loc;
     if (e.l !== undefined) it.l = e.l;
     if (e.copies) it.copies = true;
+    if (e.one) it.one = { key: `edit:${e.file}:${e.ids[0]}`, n: n + 1 };
     if (e.set) { it.setKey = `edit:${e.file}:${e.set}`; it.at_n = n + 1; }
   });
   for (const group of clusters.members.values()) {

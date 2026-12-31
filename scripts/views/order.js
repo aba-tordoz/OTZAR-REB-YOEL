@@ -38,7 +38,7 @@ function day(label, month) {
   return at >= 0 ? place(at, 29.9) : 999;
 }
 
-const TOPICS = ["הקב״ה ואמונה", "עם ישראל", "תורה ומצוות", "תשובה ועבודת ה׳", "גאולה ותחיית המתים", "תורת החסידות", "שליחות", "סיום הרמב״ם", "נושאים נוספים", "הרצאות וכינוסים"].map(plain);
+const TOPICS = ["אמונה ואחדות ה׳", "עם ישראל", "תורה ומצוות", "תשובה ועבודת ה׳", "גאולה ותחיית המתים", "תורת החסידות", "שליחות", "סיום הרמב״ם", "נושאים נוספים", "הרצאות וכינוסים"].map(plain);
 const rank = (list, name) => { const i = list.indexOf(plain(name)); return i < 0 ? list.length - 1.5 : i; };
 const by = key => (a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
 

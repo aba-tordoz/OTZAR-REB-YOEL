@@ -41,6 +41,42 @@ function compareNumbers(a, b) {
   return 0;
 }
 
+/* דרך מצותיך: tapes of an hour and a half that a machine cut into six equal quarters, "05(5)-4" is the fourth of tape 5 */
+const CUT = /(?:^|— )(\d{1,2}[AB]?)\([^()]*\)-([1-9])$/;
+function cutOf(it) {
+  const m = it.b === "דרך מצותיך" && it.d < 1000 && CUT.exec(it.ot || it.t);
+  return m && { key: "cut:" + m[1], n: +m[2] };
+}
+
+/* Which whole lesson a quarter was cut out of, and where in it. The sound led to a lesson for most of them. Quarters with hardly any speech were led astray:
+   a lesson belongs to the tape that most of its quarters are of, and one that points to a lesson of another tape follows the quarter before it.
+   By hand, by the names and lengths of the files: the two sides of these tapes also lie there whole. */
+const SIDES_OF = { "דין עבד עברי|cut:2": ["r2_d3b599e2", "r2_d3b599e2", "r2_e0fd9d0c", "r2_e0fd9d0c"], "דין עבד עברי|cut:9": [null, null, "r2_9eae1c03", "r2_9eae1c03"] };
+function placeQuarters(items) {
+  const tapes = new Map(), owner = new Map(), all = new Set(items.map(it => it.id));
+  for (const it of items) {
+    const c = cutOf(it), tape = c && `${it.ma || it.sec}|${c.key}`;
+    if (!c) continue;
+    const rows = tapes.get(tape) || tapes.set(tape, []).get(tape), row = rows[c.n] ||= { its: [], to: "" };
+    row.its.push(it);
+    if (it.dupOf) { row.to = it.dupOf; const n = owner.get(it.dupOf) || owner.set(it.dupOf, new Map()).get(it.dupOf); n.set(tape, (n.get(tape) || 0) + 1); }
+  }
+  const places = new Map();
+  for (const [tape, rows] of tapes) {
+    const from = new Map();
+    let before = "";
+    rows.forEach((row, n) => {
+      const hand = SIDES_OF[tape]?.[n - 1], lengths = row.its.map(it => it.d);
+      const mine = to => [...owner.get(to)].sort((a, b) => b[1] - a[1] || NATURAL.compare(a[0], b[0]))[0][0] === tape;
+      const to = hand && all.has(hand) ? hand : row.to && mine(row.to) ? row.to : before;
+      before = to;
+      if (to && !from.has(to)) from.set(to, n);
+      for (const it of row.its) places.set(it, { to, start: to ? (n - from.get(to)) * lengths[0] : 0 });
+    });
+  }
+  return places;
+}
+
 function orderTracks(tracks) {
   const rows = tracks.map(it => { const p = parsePart(it); return { it, p, n: trackNumbers(p.tape) }; });
   const trust = tracks.every(it => TRUST_ORD.has(it.src));
@@ -65,6 +101,13 @@ function toLessons(tracks, clusterOf) {
     const { it, p } = row;
     // "צד א' (2)" as long as a full tape side is a second tape, not a second piece of the first
     const tape = p.piece > 0 && (it.d || 0) > 35 * 60 ? p.tape + " #" + p.piece : p.tape;
+    const one = it.one || cutOf(it), whole = one && lessons.find(l => l.one === one.key && one.n - l.last <= 1);
+    if (whole) {                                            // the next piece of a recording that was cut; where one is missing, a new lesson begins
+      const last = whole.parts[whole.parts.length - 1];
+      if (one.n === whole.last) last.spare.push(it); else { whole.parts.push({ it, p, spare: [] }); whole.last = one.n; }
+      continue;
+    }
+    if (one) { lessons.push({ parts: [{ it, p, spare: [] }], n: row.n, one: one.key, last: one.n }); continue; }
     const key = it.pk ? "pk:" + it.pk : p.side ? "tape:" + tape : "";
     const lesson = key && open.get(key);
     if (lesson) {
@@ -87,7 +130,7 @@ function toLessons(tracks, clusterOf) {
     if (key) open.set(key, made);
   }
   for (const l of lessons) {
-    l.parts.sort((a, b) => SIDES.indexOf(a.p.side || " ") - SIDES.indexOf(b.p.side || " ") || a.p.piece - b.p.piece);
+    if (!l.one) l.parts.sort((a, b) => SIDES.indexOf(a.p.side || " ") - SIDES.indexOf(b.p.side || " ") || a.p.piece - b.p.piece);
     l.d = sum(l.parts);
   }
   return lessons;
@@ -97,7 +140,11 @@ function toLessons(tracks, clusterOf) {
 function buildClusters(items, same = []) {
   const parent = new Map(items.map(it => [it.id, it.id]));
   const find = id => { let r = id; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(id) !== r) { const n = parent.get(id); parent.set(id, r); id = n; } return r; };
-  for (const it of items) if (it.dupOf && parent.has(it.dupOf)) parent.set(find(it.id), find(it.dupOf));
+  const quarters = placeQuarters(items);
+  for (const it of items) { const to = quarters.has(it) ? quarters.get(it).to : it.dupOf; if (to && parent.has(to)) parent.set(find(it.id), find(to)); }
+  /* a quarter of a tape in the bucket is the file of Drive with the same name and length, whose sound was found inside a whole lesson */
+  const cuts = new Map();
+  for (const it of items) { const c = cutOf(it); if (c) { const k = `${it.ma || it.sec}|${c.key}|${c.n}`; if (!cuts.has(k)) cuts.set(k, it); else if (Math.abs(cuts.get(k).d - it.d) <= 1) parent.set(find(it.id), find(cuts.get(k).id)); } }
   for (const [first, ...rest] of same) for (const id of rest) if (parent.has(first) && parent.has(id)) parent.set(find(id), find(first));
   const members = new Map();
   for (const it of items) { const r = find(it.id); if (!members.has(r)) members.set(r, []); members.get(r).push(it); }
@@ -110,7 +157,7 @@ function buildClusters(items, same = []) {
   };
   const first = new Map(items.map(it => [it.id, find(it.id)]));
   /* first: the copies the sources know of. join adds those of joinSameFiles, and twins says which lesson each of them is. series: how many recordings a set has in the whole book. */
-  return { of: it => (parent.has(it.id) ? find(it.id) : it.id), first: it => first.get(it.id) || it.id, members, join, twins: new Map(), series: new Map() };
+  return { quarters, of: it => (parent.has(it.id) ? find(it.id) : it.id), first: it => first.get(it.id) || it.id, members, join, twins: new Map(), series: new Map() };
 }
 
 /* Two recordings of one folder that are proven to be one, saved twice: every lesson of the shorter one is in the fuller one,
@@ -162,7 +209,10 @@ function joinSameFiles(vols, clusters) {
 }
 
 /* All sets of one unit, whole, without the ones that a fuller set already contains. */
-function unitSets(tracks, clusters) {
+function unitSets(all, clusters) {
+  /* a quarter hour that is known to be cut out of a whole lesson of this folder is not offered beside it: its link opens the lesson */
+  const wholes = new Set(all.filter(it => !cutOf(it) && it.d > 1200).map(clusters.first)), cut = all.filter(it => cutOf(it) && wholes.has(clusters.first(it)));
+  const tracks = cut.length ? all.filter(it => !cut.includes(it)) : all;
   const byKey = new Map();
   for (const it of tracks) { const k = setKey(it); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(it); }
   let sets = [...byKey].map(([key, list]) => {
@@ -185,10 +235,14 @@ function unitSets(tracks, clusters) {
     host.absorbed.push(s);
     if (s.items.some(i => twin(i, host))) (host.also ??= []).push(s.key);      // stands for it in its series too
   }
+  if (cut.length) {
+    const host = kept.filter(k => cut.some(it => k.clusters.has(clusters.first(it)))).sort((a, b) => b.d - a.d)[0];
+    host.absorbed.push({ key: setKey(cut[0]), items: cut, lessons: [], clusters: new Set(), d: 0, absorbed: [] });
+  }
   return kept;
 }
 
 const known = s => s.items.filter(it => it.l?.length).length / s.items.length;
 const direct = s => s.items.filter(it => it.au).length / s.items.length;
 
-module.exports = { setKey, trackNumbers, toLessons, buildClusters, unitSets, joinSameFiles, direct };
+module.exports = { TRUST_ORD, agree, source, tail, cutOf, setKey, trackNumbers, toLessons, buildClusters, unitSets, joinSameFiles, direct };

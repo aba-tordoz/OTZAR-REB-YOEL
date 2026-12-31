@@ -100,21 +100,26 @@
 
   /* recording id -> its lesson. A lesson on two chapters stands in both: slug and unit say in which one it was heard, saved or shared.
      Without them, or when it is no longer there, the first one. The same rule as idFile() in scripts/build_views.js */
+  async function idRow(id) {                               // recording id -> shelf, lesson, part, second it begins at; "-" for a recording of another speaker
+    if (!/^[\w-]{3,120}$/.test(id)) return null;
+    let n = 0;
+    for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521;
+    const rows = await load("ids/" + (n % 16)), at = ("\n" + rows).indexOf("\n" + id + " ");
+    return at < 0 ? null : rows.slice(at, (rows + "\n").indexOf("\n", at)).split(" ");
+  }
+  const notHis = async id => (await idRow(id).catch(() => null))?.[1] === "-";
   async function findId(id, slug = "", unit = "") {
     if (!/^[\w-]{3,120}$/.test(id)) return null;
     if (unit && BOOT.shelves.some(s => s[0] === slug)) {
       const b = await book(slug), place = V.placeOf(b, V.holds(b, id), unit);
       if (place) return { slug, book: b, ...place, part: b.l[b.s[place.set][2][place.at]][1].findIndex(p => p[2] === id) };
     }
-    let n = 0;
-    for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521;
-    const rows = await load("ids/" + (n % 16)), at = ("\n" + rows).indexOf("\n" + id + " ");
-    if (at < 0) return null;
-    const [, shelf, lesson, part = 0] = rows.slice(at, (rows + "\n").indexOf("\n", at)).split(" ");
+    const [, shelf = "-", lesson, part = 0, from = 0] = await idRow(id) || [];
+    if (shelf === "-") return null;
     const home = BOOT.shelves[shelf][0], b = await book(home), own = b.l[lesson][1][part][2];      // a copy answers with the id of its main recording
     if (unit && V.placeOf(b, V.holds(b, own), unit)) return findId(own, home, unit);
     const place = V.placeOf(b, l => l === +lesson);
-    return place && { slug: home, book: b, ...place, part: +part };
+    return place && { slug: home, book: b, ...place, part: +part, from: +from };
   }
   const trackAt = (slug, b, unit, set, at, series) => V.track(V.shelfOf(BOOT, slug), b, unit, set, at, series);
   async function trackById(id, slug, unit) { const f = await findId(id, slug, unit); return f && trackAt(f.slug, f.book, f.unit, f.set, f.at); }
@@ -175,6 +180,16 @@
       return t;
     }
     return readCard(id);
+  }
+  /* A recording that is not on the site any more */
+  function forget(id) {
+    reread();
+    saved = saved.filter(x => x !== id);
+    history40 = history40.filter(x => x !== id);
+    P.save(KEYS.saved, saved);
+    P.save(KEYS.history, history40);
+    putCards({});
+    render({ y: scrollY });
   }
   const isSaved = track => track.parts.some(p => saved.includes(p[2]));
   function keep(track) {
@@ -301,7 +316,8 @@
     const still = () => mine === turn;
     try {
       if (r.name === "") {
-        show(V.home(BOOT, { lang: language, week: weekHtml(), resume: "", askLang: P.read(KEYS.lang, null) === null || !!restore?.asked }), "", { tab: "home", canonical: "" });
+        document.documentElement.classList.remove("asked");
+        show(V.home(BOOT, { lang: language, week: weekHtml(), resume: "", askLang: P.read(KEYS.lang, null) === null || !!restore?.ask }), "", { tab: "home", canonical: "" });
         resumeCard();
       } else if (r.name === "library") show(V.library(BOOT), "ספרייה", { tab: "library" });
       else if (r.name === "my") { const html = await myPage(); if (!still()) return; show(html, "שלי", { tab: "my" }); }
@@ -316,9 +332,12 @@
       } else if (r.name === "s") {
         const f = await findId(r.id, ...(r.query.get("in") || "").split("/"));
         if (!still()) return;
-        if (!f) { show(V.head("השיעור לא נמצא", "ייתכן שהקישור לא הועתק עד הסוף.") + `<p>${V.link("search", "btn", "לחיפוש באוצר")}</p>`, "השיעור לא נמצא", { hidden: true }); }
+        const other = !f && await notHis(r.id);
+        if (!still()) return;
+        if (other) show(V.NOT_HIS(), "ההקלטה הוסרה", { hidden: true });
+        else if (!f) { show(V.head("השיעור לא נמצא", "ייתכן שהקישור לא הועתק עד הסוף.") + `<p>${V.link("search", "btn", "לחיפוש באוצר")}</p>`, "השיעור לא נמצא", { hidden: true }); }
         else {
-          const at = /^\d{1,6}$/.test(r.query.get("t") || "") ? +r.query.get("t") : undefined;      // the minute is counted inside this file
+          const at = /^\d{1,6}$/.test(r.query.get("t") || "") ? (f.from || 0) + +r.query.get("t") : f.from || undefined;      // the minute is counted inside this file
           history.replaceState(history.state, "", addressOf(`${f.slug}/${f.unit.id}`));
           route = { name: "shelf", slug: f.slug, unit: f.unit.id, query: new URLSearchParams() };
           drawShelf(f.book, { open: f.set });
@@ -331,7 +350,8 @@
         if (!still()) return;
         if (to) return go(to, true);
         drawShelf(b, { all: r.query.get("all") === "1", open: r.query.has("open") ? +r.query.get("open") : undefined });
-      } else show(V.head("העמוד לא נמצא", "ייתכן שהקישור שגוי או שהעמוד הועבר.") + `<p>${V.link("", "btn", "לדף הבית")} ${V.link("search", "btn ghost", "לחיפוש")}</p>`, "העמוד לא נמצא", { hidden: true, tab: "" });
+      } else if ((await load("old").catch(() => null))?.gone.includes(r.slug || readAddress().path.split("/")[0])) { if (still()) show(V.NOT_HIS(), "ההקלטה הוסרה", { hidden: true, tab: "" }); }
+      else show(V.head("העמוד לא נמצא", "ייתכן שהקישור שגוי או שהעמוד הועבר.") + `<p>${V.link("", "btn", "לדף הבית")} ${V.link("search", "btn ghost", "לחיפוש")}</p>`, "העמוד לא נמצא", { hidden: true, tab: "" });
     } finally { clearTimeout(slow); if (still()) page.removeAttribute("aria-busy"); }
     if (!still()) return;
     if (!first || restore) {
@@ -352,6 +372,7 @@
     let html;
     const u = unit && V.unitOf(b, unit), now = u && heldIn(slug, b, u), stopped = u && !now ? placeIn(slug, b, u) : null;
     if (unit) html = V.unitPage(BOOT, slug, b, unit, { lang: tongue(), back: backOf(b), ...options, open: options.open ?? (now ? now.set : stopped?.begun ? stopped.set : undefined) });
+    else if (series && !V.isSeries(slug) && !b.c.some(c => c[0] === series)) html = "";      // a list of series that is not on this shelf any more
     else if (series && series !== true) html = V.coursePage(BOOT, slug, b, series);
     else html = V.shelfPage(BOOT, slug, b, { ...options, lang: language, courses: series === true, week: weekHtml(new Date(), slug) });
     if (!html) {
@@ -541,7 +562,7 @@
     if (!b) return {};
     if (d.playCourse) {
       const c = b.c.find(x => x[0] === d.playCourse), lessons = c && V.courseLessons(b, c).map(x => x.l);
-      return lessons && started(b, lessons, nextLesson(b, lessons)) ? { text: "להמשיך את הסדרה" } : {};
+      return lessons && started(b, lessons, nextLesson(b, lessons)) ? { text: V.isSeries(slug) ? "להמשיך את הסדרה" : "להמשיך את המחזור" } : {};
     }
     const unit = d.playUnit && V.unitOf(b, d.playUnit), shelf = V.shelfOf(BOOT, d.slug);
     if (!unit) return {};
@@ -587,7 +608,11 @@
     const all = V.courseLessons(b, c), start = all[nextLesson(b, all.map(x => x.l))];
     playAt(slug, b, V.readUnit(b, c[4][start.k]), start.set, start.at, id);
   }
-  function playFound(id, f) {
+  async function playFound(id, f) {
+    if (!f && await notHis(id)) {                          // it was saved or heard before it was taken off the site
+      forget(id);
+      return toast("ההקלטה הוסרה: התברר שהדובר בה אינו ר׳ יואל");
+    }
     if (!f) return toast("השיעור לא נמצא");
     const t = trackAt(f.slug, f.book, f.unit, f.set, f.at);
     if (t.id !== id) rename(new Map([[id, t]]));
@@ -635,7 +660,7 @@
       const has = loaded.get("books/" + d.slug), unit = has && d.playUnit && V.unitOf(has, d.playUnit);
       const on = !!now && active && (d.playSet ? inFold(d) : d.playUnit ? !!unit && !!heldIn(d.slug, has, unit) : d.playId ? now.id === d.playId : d.playShelf ? now.slug === d.playShelf : inCourse(d.slug, has, d.playCourse));
       b.classList.toggle("on", !!on);
-      const use = b.querySelector("use"), label = b.querySelector("span");
+      const use = [...b.querySelectorAll("use")].find(u => !u.closest(".cover")), label = b.querySelector("span");      // the play sign, not the picture on the cover
       if (use) use.setAttribute("href", on ? "#i-pause" : "#i-play");
       if (b.hasAttribute("aria-label")) { d.says ??= b.getAttribute("aria-label"); b.setAttribute("aria-label", on ? d.says.replace(/^[^:]+/, "השהיה") : d.says); }
       if (b !== big) continue;
@@ -703,7 +728,7 @@
     $("fullPrev").disabled = false;
     for (const b of document.querySelectorAll("[data-act=next]")) b.disabled = !P.hasNext();
     const up = s.queue[s.index + 1], after = up ? null : unitAfter(t), box = $("fullNext");
-    box.innerHTML = up ? `<small>הבא בתור</small><b>${esc(facts([up.name, up.n && `שיעור ${up.n} בסדרה`]))}</b>` : after ? `<small>להמשיך אל</small><b>${esc(after[1])}</b>` : "";
+    box.innerHTML = up ? `<small>הבא בתור</small><b>${esc(facts([up.name, up.n && `שיעור ${up.n} ${V.isSeries(up.slug) ? "בסדרה" : "במחזור"}`]))}</b>` : after ? `<small>להמשיך אל</small><b>${esc(after[1])}</b>` : "";
     box.hidden = !up && !after;
     if (after) { delete box.dataset.act; box.dataset.playUnit = after[0]; box.dataset.slug = t.slug; } else { box.dataset.act = "queue"; delete box.dataset.playUnit; }
     $("fullError").hidden = !stuck;
@@ -879,10 +904,11 @@
   let chosen = null;
   async function lessonSheet(track) {
     chosen = track;
-    const files = track.parts.length;
+    const files = track.parts.length, b = loaded.get("books/" + track.slug), cycle = b && !V.isSeries(track.slug) && V.cycleAt(b, track.set);
     sheet(track.name, `<p class="hint">${V.line(facts([track.sub, track.line, length(track.d)]).split(" · "))}</p><ul class="options">
       ${option("keep", isSaved(track) ? "heart-full" : "heart", isSaved(track) ? "הסרה מהשמורים" : "שמירה")}
       ${option("share-track", "share", sharing())}
+      ${cycle ? `<li>${V.link(`${track.slug}/series/${cycle[0]}`, "option", `${icon("queue")}<span>לכל המחזור</span>`)}</li>` : ""}
       ${track.parts.map((p, i) => outside(P.fileUrl(p[0]), "download", (p[0][0] === "y" ? "פתיחה ביוטיוב" : "הורדה") + (files > 1 ? `, חלק ${i + 1} מתוך ${files}` : ""))).join("")}
       ${option("details", "info", "פרטי ההקלטה והמקור")}
       ${option("report", "flag", "דיווח על טעות")}</ul>`, "menu");
@@ -981,8 +1007,9 @@
   /* The last lesson if it is not finished, or else the one after it, or else the last one left in the middle */
   async function toResume() {
     const last = await cardOf(history40[0]);
-    if (last && P.share(last) === 1) {
-      const f = await findId(last.id, last.slug, last.unit), [queue, index] = queueOf(f.slug, f.book, f.unit, f.set, f.at), next = queue.slice(index + 1).find(t => P.share(t) < 1);
+    const f = last && P.share(last) === 1 && await findId(last.id, last.slug, last.unit);
+    if (f) {
+      const [queue, index] = queueOf(f.slug, f.book, f.unit, f.set, f.at), next = queue.slice(index + 1).find(t => P.share(t) < 1);
       if (next) return [next, "השיעור הבא"];
     }
     let short = null;                                      // a tap of a few seconds does not take the place of a lesson that was really heard
@@ -1021,7 +1048,7 @@
       if (mark64 >= 0) for (const name of w.names[mark64].split("־")) cards2.push(["parsha", w.units[name], "פרשת " + name, V.line(["פרשת השבוע", V.langs(w.langs[name])])]);
       const { month, day } = hebrewDate(now), names = month === "Adar II" ? "Adar" : month === "Adar I" ? "" : month, date = (BOOT.months.indexOf(names) + 1) * 100 + day;
       const hit = BOOT.days.find(([from, to]) => (from <= to ? date >= from && date <= to : date >= from || date <= to));
-      if (hit && date > 100) for (const [id, title, why, spoken] of hit[2]) cards2.push(["moadim", id, title.replace(/ \(.*\)$/, ""), V.line([why || "בימים אלה", V.langs(spoken)])]);
+      if (hit && date > 100) for (const [id, title, why, spoken] of hit[2]) cards2.push(["moadim", id, title.replace(/ \(.*\)$/, ""), V.line([why, V.langs(spoken)])]);
       if (only) cards2.splice(0, cards2.length, ...cards2.filter(c => c[0] === only));
     } catch { return ""; }                                  // a browser without the Hebrew calendar shows no "this week"
     if (!cards2.length) return "";
@@ -1048,7 +1075,7 @@
 
   const PLACES = [
     ["היכל מנחם", "https://chassidus.com/rebyoel/", "שיעורים באידיש, תניא, מאמרים ושיחות"],
-    ["אוצר החסידות", "https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/", "מאמרים, תניא, ליקוטי שיחות ומועדים"],
+    ["אוצר החסידות", "https://otzerhachassidus.com/%D7%9E%D7%92%D7%99%D7%93%D7%A9%D7%99%D7%A2%D7%95%D7%A8/%D7%94%D7%A8%D7%91-%D7%99%D7%95%D7%90%D7%9C-%D7%9B%D7%94%D7%9F/", "מאמרים, תניא, לקוטי שיחות ומועדים"],
     ["קול הלשון", "https://www.kolhalashon.com/he/regularSite/ravs/2476", "שיעורים שאינם באתר הזה"],
     ["Chabad.org", "https://www.chabad.org/search/keyword_cdo/kid/16930/jewish/Yoel-Kahn.htm", "הקלטות, מאמרים וכתבות"],
     ["אוסף Google Drive", "https://drive.google.com/drive/folders/0B7BtXyKG9O_rQmdKOUd2U0owYk0?resourcekey=0-EZQ3wdHgQEgeD14j3cKLUQ&usp=drive_link", "כל הקבצים של האוסף, להורדה"],
@@ -1136,7 +1163,8 @@
     "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": shareNow, "share-here": d => { const t = chosen; closeLayer(); share(V.fullTitle(t), d.path, d.from); },
     "share-unit": d => share(V.meta(BOOT, d.slug, loaded.get("books/" + d.slug), d.unit).title, `${d.slug}/${d.unit}`),
     gaps: () => { const on = route.query.get("all") !== "1", y = scrollY; history.replaceState(history.state, "", addressOf(route.slug + (on ? "?all=1" : ""))); route.query = new URLSearchParams(on ? "all=1" : ""); render({ y, focus: "[data-act=gaps]" }); },
-    lang: d => { language = d.value; P.save(KEYS.lang, language); if (route.unit && route.query.has("lang")) { route.query = new URLSearchParams(); history.replaceState(history.state, "", addressOf(`${route.slug}/${route.unit}`)); } render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים, היכן שיש` : "כל השפות יחד"); },
+    lang: d => { language = d.value; P.save(KEYS.lang, language); if (route.unit && route.query.has("lang")) { route.query = new URLSearchParams(); history.replaceState(history.state, "", addressOf(`${route.slug}/${route.unit}`)); } render({ y: scrollY, focus: route.name === "" ? "[data-act=ask-lang]" : `[data-act=lang][data-value="${language}"]` }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים, היכן שיש` : "כל השפות יחד"); },
+    "ask-lang": () => render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, ask: true }),
     theme: d => { theme(d.value); render({ y: scrollY, focus: `[data-act=theme][data-value="${d.value}"]` }); },
   };
   const tapped = window.otzarTap?.();

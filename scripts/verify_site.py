@@ -78,7 +78,7 @@ def data():
     """The files of the site: every recording has a place and an address, books follow the printed order"""
     boot = read("data/boot.js")
     books = {s[0]: read(f"data/books/{s[0]}.js") for s in boot["shelves"]}
-    check("25 shelves, all in the library", len(books) == 25 and sorted(books) == sorted(s for g in boot["groups"] for s in g[1]), len(books))
+    check("24 shelves, all in the library", len(books) == 24 and sorted(books) == sorted(s for g in boot["groups"] for s in g[1]), len(books))
     items = []
     for name in sorted(os.listdir(os.path.join(ROOT, "data", "chunks"))):
         items += json.loads((lambda t: t[t.index("["):t.rindex("]") + 1])(open(os.path.join(ROOT, "data", "chunks", name), encoding="utf-8").read()))
@@ -115,7 +115,7 @@ def data():
         series = [c[1] for c in b["c"] if len(c) < 7]
         alike += [(s, "series", x) for x in set(series) if series.count(x) > 1]
         everything = [v[0] for v in b["v"]] + [t for u in b["u"] for t in u[1:3]] + [t for x in b["s"] for t in (x[0], x[3], x[5])] + [l[0] for l in b["l"]] + series
-        words += [(s, t) for t in everything if t and re.search(r"""["“”]|[א-ת]'| - |צד [אב]|קלטת \d|^קלטות|(^| )לקות( |$)|לגירסא|לעיונא|אדמוה|לשויו|פינחס|תשד״מ|\(מספר""", t)]
+        words += [(s, t) for t in everything if t and re.search(r"""["“”]|[א-ת]'| - |צד [אב]|קלטת \d|^קלטות|(^| )לקות( |$)|אדמוה|לשויו|פינחס|תשד״מ|\(מספר""", t)]
     check("every recording has a name", not blank, blank[:5])
     check("no two recordings of one folder have the same name", not alike, alike[:5])
     check("names are in full words and one spelling", not words, words[:8])
@@ -136,8 +136,14 @@ def data():
     check("series do not promise more than they have", not [c[1] for b in books.values() for c in b["c"] if "מתוך" in c[1] + c[5]] and not books["likutei-sichos"]["c"])
     short = [r for r in boot["start"] if r[6] == "he" and 5 <= r[5] <= 40]
     check("the first lessons include short ones in Hebrew", len(short) >= 3, [(r[3], r[5]) for r in boot["start"]])
-    lectures = [(books["bemishnas"]["l"][l][0], len(books["bemishnas"]["l"][l][1])) for x in books["bemishnas"]["s"] for l in x[2]]
-    check("במשנת רבינו: seven lectures in order, each with all its parts", [t for t, _ in lectures] == [f"הרצאה {c}׳" for c in "אבגדהוז"] and [n for _, n in lectures] == [13, 16, 16, 16, 9, 17, 28], lectures)
+    others = read("scripts/content/not_reb_yoel.json")["groups"]
+    his = "\n".join(read(f"data/ids/{n}.js", '"') for n in range(16))
+    gone = re.findall(r"^(\S+) -$", his, re.M)
+    left = [i for i in gone if any(p[2] == i for b in books.values() for l in b["l"] for p in l[1])]
+    check("recordings of other speakers are not on the site, and it knows that they were", len(others) >= 2 and len(gone) >= 160 and not left and "bemishnas" not in books, (len(gone), left[:3]))
+    learned = {"tanya", "shaar-hayichud", "igeres-hateshuvah", "igeres-hakodesh", "samech-vov", "ayin-beis", "rashab", "inyana"}
+    called = [(s, c[1]) for s, b in books.items() for c in b["c"] if ("סדר" in c[1]) and s not in learned]
+    check("only a book learned in order has series: elsewhere they are cycles", not called and any("לגירסא" in c[1] for c in books["melukat"]["c"]), called[:4])
     shabbos = [books["chazaros"]["u"][i][1] for v, l in books["chazaros"]["v"] if v == "תשמ״ו" for i in l]
     leap = [next((i for i, t in enumerate(shabbos) if t.startswith("פרשת " + p)), -1) for p in ("ויקהל", "צו", "שמיני", "מצורע", "אחרי", "קדושים")]
     check("a leap year: Adar II comes before Nisan", -1 not in leap and leap == sorted(leap), shabbos)
@@ -165,6 +171,29 @@ def data():
     check("recordings under three minutes stand last in their folder", not first, first[:5])
     check("and are called short pieces, not lessons", not named, named[:5])
     check("one file saved twice is one recording", not twice, twice[:5])
+    # a piece of a few minutes has no number among the lessons, and a tape that a machine cut into quarter hours is one lesson
+    numbered = []
+    for slug, b in books.items():
+        if voices[slug] not in ("lessons", "", None): continue
+        for u in b["u"]:
+            for s in u[4]:
+                known = sorted(sum(x) for x in sizes(b, s) if sum(x))
+                whole = [d for d in known if d >= 600]
+                usual = whole[len(whole) // 2] if whole else 0
+                numbered += [(slug, u[1], b["s"][s][0], d) for d in known if d < 180 and usual >= 2 * d and len(known) > 1]
+    check("a piece of a few minutes is not a lesson with a number", not numbered, numbered[:5])
+    opens = [(slug, c[1], sum(books[slug]["l"][l][1][0][1] for l in books[slug]["s"][s][2][:1])) for slug, b in books.items() for c in b["c"] for s in c[3] if len(b["s"][s][2]) == 1 and 0 < sum(sizes(b, s)[0]) < 180]
+    check("no series or cycle has a lesson of a minute", not opens, opens[:5])
+    crumbs = [(u[1], sum(x)) for u in books["farbrengens"]["u"] if "לא זוהו" not in u[1] for s in u[4] if len(books["farbrengens"]["s"][s][2]) > 1 and not books["farbrengens"]["s"][s][0].startswith("קטע")
+              for x in sizes(books["farbrengens"], s) if 0 < sum(x) < 60]
+    check("a part of an evening is never a few seconds", len(crumbs) <= 1, crumbs[:5])
+    # /s/<a quarter of a tape> opens the whole lesson at its own minute, and one with hardly any speech is not sent to another tape
+    quarter = [re.search(rf"\b{i} (.+)", his).group(1).split(" ") for i in ("r2_9052cc4e", "r2_a7492997")]
+    check("the link of a quarter of a tape opens at its minute in the whole lesson", quarter[0][3] == "2673" and quarter[1][:2] == quarter[0][:2] and quarter[1][3] == "4455", quarter)
+    cuts = {t: [[round(sum(x) / 60) for x in sizes(books[slug], s)] for u in books[slug]["u"] if u[1].startswith(t) for s in u[4]] for slug, t in
+            [("derech-mitzvosecha", "שרש מצות התפלה"), ("derech-mitzvosecha", "ציצית"), ("melukat", "גדול יהי׳ כבוד הבית הזה (תשכ״ב)"), ("hadranim", "הדרן על סדר הלימוד ליארצייט"), ("farbrengens", "י״ב אלול תשס״ה")]}
+    check("tapes that a machine cut into equal pieces are whole lessons again", [92, 92, 93, 93, 93, 93, 75, 93, 93, 93] in cuts["שרש מצות התפלה"] and [79] in cuts["הדרן על סדר הלימוד ליארצייט"]
+          and [120] in cuts["י״ב אלול תשס״ה"] and not [x for x in cuts["ציצית"] + cuts["גדול יהי׳ כבוד הבית הזה (תשכ״ב)"] if len(x) > 20 or x.count(15) > 2], cuts)
     # a recording that is in a fuller one is no choice of its own: its links open the same lesson there, and an old series keeps its address
     place = {row.split(" ")[0]: row.split(" ")[1:] for n in range(16) for row in read(f"data/ids/{n}.js", '"').split("\n")}
     opens = lambda i: (lambda b, l, part: b["l"][l][1][part][1])(books[boot["shelves"][int(place[i][0])][0]], int(place[i][1]), int((place[i] + ["0"])[2]))
@@ -269,19 +298,31 @@ def pages():
 
 
 def chapters(p):
-    """What the pages say to a newcomer"""
+    """What the pages say. The visitors are bochurim and anash: facts about what is here, and no lessons on what Chassidus is"""
     long = {s: read(f"data/books/{s}.js")["a"] for s in p.evaluate("OTZAR_BOOT.shelves.map(s => s[0])")}
-    check("every collection is explained in two sentences", all(60 < len(t) < 260 and len(re.findall(r"[.?](?: |$)", t)) == 2 for t in long.values()), {s: t for s, t in long.items() if len(re.findall(r"[.?](?: |$)", t)) != 2})
+    check("every shelf says in a few words what is on it", all(15 < len(t) < 130 for t in long.values()), {s: t for s, t in long.items() if not 15 < len(t) < 130})
+    talk = re.compile("מליובאוויטש|שניאורסון|מליאדי|מייסד חב״ד|הרבי ה(?:שלישי|חמישי|שישי)|לא יודעים|להתחיל מכאן|לטעום")
+    said = [x for x in [*long.items(), ("home", p.evaluate("OtzarViews.home(OTZAR_BOOT, {})")), ("library", p.evaluate("OtzarViews.library(OTZAR_BOOT)"))] if talk.search(x[1])]
+    check("nobody is told who the Rebbeim were", not said, said[:2])
+    check("the library goes by the Rebbeim", p.evaluate("OTZAR_BOOT.groups.map(g => g[0]).slice(0, 5)") == ["אדמו״ר הזקן", "אדמו״ר הצמח צדק", "אדמו״ר הרש״ב", "אדמו״ר הריי״צ", "הרבי"])
     go(p, "")
-    check("home says who Reb Yoel was", "ראש החוזרים" in p.inner_text(".hero"))
+    check("home says what is here, and carries no picture of a logo", "חזרות" in p.inner_text(".hero") and p.locator("#top img, .hero img").count() == 0)
     p.click(".hero [data-act=lang][data-value=he]")
     p.wait_for_timeout(200)
     rows = p.locator("[aria-labelledby=hStart] .row small").all_inner_texts()
     check("who chose Hebrew is offered short Hebrew lessons first", len(rows) == 6 and all("עברית" in r and "שעה" not in r for r in rows[:4]), rows)
     check("the weekly card says its language", "אידיש" in p.inner_text("#homeWeek"), p.inner_text("#homeWeek"))
-    check("home asks for the language, and the choice keeps its place", p.evaluate("document.activeElement.dataset.value") == "he" and p.get_attribute(".hero [data-value=he]", "aria-pressed") == "true")
+    small = p.inner_text("#homeLang")
+    check("home asks for the language once, and then only a small line is left, that keeps the place", "שיעורים בעברית" in small and "אידיש" not in small and p.evaluate("document.activeElement.dataset.act") == "ask-lang", small)
+    p.click("[data-act=ask-lang]")
+    p.wait_for_timeout(200)
+    check("it opens the question again, on the language that was chosen", p.evaluate("document.activeElement.dataset.value") == "he" and p.get_attribute(".hero [data-value=he]", "aria-pressed") == "true")
+    p.click(".hero [data-act=lang][data-value='']")
+    p.wait_for_timeout(200)
+    check("'all' is an answer too", "בכל השפות" in p.inner_text("#homeLang") and p.locator(".hero [data-act=lang]").count() == 0)
+    p.evaluate("OtzarApp.acts.lang({ value: 'he' })")
     go(p, "")
-    check("and does not ask again", p.locator(".hero [data-act=lang]").count() == 0)
+    check("and does not ask again", p.locator(".hero [data-act=lang]").count() == 0 and "שיעורים בעברית" in p.inner_text("#homeLang"))
     chapter = p.evaluate("OtzarApp.book('tanya').then(b => 'tanya/' + b.u.find(u => u[1] === 'פרק י״ב')[0])")
     go(p, chapter)
     name = ".takes > .fold"
@@ -311,16 +352,29 @@ def chapters(p):
     more.last.click()
     p.wait_for_timeout(400)
     check("and the link opens", "וירא" in p.inner_text("h1") and "/chazaros/" in p.url, p.url)
-    check("a special day says what it is", "ההסתלקות של אדמו״ר הזקן" in re.sub("<[^>]+>", "", p.evaluate("OtzarApp.weekHtml(new Date(2026, 11, 29))")))
-    days = [d for _, _, units in read("data/boot.js")["days"] for d in units if not d[2]]
-    check("so does every day offered on the home page", not days, days)
+    week = re.sub("<[^>]+>", " ", p.evaluate("OtzarApp.weekHtml(new Date(2026, 11, 29))"))
+    check("the home page offers כ״ד טבת, and explains to nobody what it is", "כ״ד טבת" in week and "הילולא" not in week, week)
+    told = p.evaluate("""async () => { const out = []; for (const s of OTZAR_BOOT.shelves.map(s => s[0]).filter(s => !OtzarApp.V.isSeries(s))) { const b = await OtzarApp.book(s), shelf = OtzarApp.V.shelfOf(OTZAR_BOOT, s);
+      for (const u of b.u) { const html = OtzarApp.V.unitPage(OTZAR_BOOT, s, b, u[0]); if (/חלק מסדרה/.test(html)) out.push(s + '/' + u[0]); } } return out; }""")
+    check("outside Tanya and the hemsheichim no recording is called a part of a series", not told, told[:5])
+    days = [d for _, _, units in read("data/boot.js")["days"] for d in units if d[2] and re.search(r"חנוכה|פורים|פסח|שבועות|סוכות|כיפור|ראש השנה", d[1])]
+    check("and nobody is told what Chanukah is", not days, days)
     go(p, "melukat?open=1")
     text = p.inner_text("details.vol[open]")
     check("Melukat: the year stands once in a row, and the printing date is on the maamar's own page", "תש" in text and "נאמר" not in text and "קונטרס" not in text, text[:90])
-    check("Melukat: the shelf explains the year and leads to the Rebbe's first maamar", "השנה שבה נאמר" in p.inner_text(".shelf-head"))
-    p.click(".shelf-head .hint a")
+    check("Melukat: the shelf says what the year is, and has no tab of series", "השנה שבה נאמר" in p.inner_text(".shelf-head") and not p.locator(".tabs2").count())
+    gives = p.evaluate("""async () => { const b = await OtzarApp.book('melukat'), c = b.c.find(c => /לגירסא/.test(c[1])); return [c[0], b.u[c[4][3]][0], b.u[c[4][4]][0], b.u[c[4][4]][1], c[3][4]]; }""")
+    go(p, "melukat/" + gives[1])
+    says = p.inner_text(".cycle")
+    check("a maamar of a cycle leads to the next maamar and to the whole cycle", gives[3] in says and p.locator(f".cycle a[data-go='melukat/series/{gives[0]}']").count() == 1, says)
+    p.click(".cycle a >> nth=0")
     p.wait_for_timeout(300)
-    check("and the link opens it", "באתי לגני (תשי״א)" in p.inner_text("h1"), p.url)
+    check("and the link opens it", p.url.endswith("/melukat/" + gives[2]) and gives[3] in p.inner_text("h1"), p.url)
+    p.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
+    p.locator(f"main [data-act=lesson][data-set='{gives[4]}']").first.click()
+    p.click(f"#sheet a[data-go='melukat/series/{gives[0]}']")
+    p.wait_for_timeout(300)
+    check("so does the menu of a lesson, and the cycle has a page of its own", "לגירסא" in p.inner_text("h1") and "השמעת המחזור" in p.inner_text(".actions") and "סדר" not in p.inner_text("#page"), p.inner_text("#page")[:120])
     for act, value in [("lang", "yi"), ("theme", "dark"), ("theme", ""), ("lang", "")]:
         go(p, "more", 200)
         p.locator(f"[data-act={act}][data-value='{value}']").focus()
@@ -345,13 +399,13 @@ def plain_words(p):
     go(p, "tanya/series", 250)
     check("series are not called complete, and gaps are told", "שלמות" not in p.inner_text(".tabs2") and "דילוגים" in p.inner_text(".tabs2 + .hint") and re.search(r"\d+ פרקים, מפרק", p.inner_text("main")))
     text = unit("farbrengens", "כסלו (שנה לא ידועה)")
-    check("recordings of an unknown date are not called one event", "אותו אירוע" not in text and "הקלטה 1" in text and "רביעית" not in text, text[:200])
+    check("recordings of an unknown date are not called one event", "אותה התוועדות" not in text and "הקלטה 1" in text and "רביעית" not in text, text[:200])
     evenings = p.evaluate("OtzarApp.go('farbrengens') || OtzarApp.book('farbrengens').then(b => b.f.map(([id]) => { const u = b.u.find(x => x[0] === id); return [u[1], b.s[u[4][0]][1], b.s[u[4][0]][2].flatMap(l => b.l[l][1].map(x => x[1])).reduce((x, y) => x + y, 0), u[4].length]; }))")
     p.wait_for_timeout(250)
     check("the farbrengens open with a few evenings to begin with, each with its reason: one in Hebrew, one short, one of י״ט כסלו", p.locator("[aria-labelledby=f0] .row .why").count() == len(evenings) == 4
           and any(x[1] == "he" for x in evenings) and any(1200 < x[2] < 1800 for x in evenings) and any("י״ט כסלו" in x[0] for x in evenings) and all(x[3] == 1 for x in evenings), evenings)
     text = unit("samech-vov", "החודש הזה וההמשך — מאמר שלא זוהה")
-    check("six hours are not called the shortest", "הקצרה ביותר" not in text and "מתחילים מהראשונה" in text and "״השמעה״" not in text, text[:300])
+    check("six hours are not called the shortest", "הקצרה ביותר" not in text and "לא יודעים" not in text, text[:300])
     go(p, "chazaros/2nyh3f8", 250)
     row = p.inner_text(".lessons .row-text").split("\n")
     check("an evening whose end is missing keeps its name, and says so in the small line", row[0] == "פרשת בלק" and row[-1].endswith("הסוף חסר בהקלטה"), row)
@@ -390,11 +444,11 @@ def choosing(p):
     names = {urllib.request.urlopen(BASE + "s/" + i).read().decode().split("<title>")[1].split("|")[0] for i in copies}
     check("four copies of one file are one recording, and the link of each still opens it", len(copies) == 4 and len(names) == 1 and "בלילה ההוא" in "".join(names), (copies, names))
     text = unit("melukat", "באתי לגני (תשי״א)")
-    check("the first recording says why it is first, and a short one is not offered twice", "הארוכה והמפורטת ביותר" in text and "הקצרה ביותר" in text and "רוצים רק לטעום" not in text, text[:300])
+    check("the first recording says why it is first, and a short one is not offered twice", "הארוכה והמפורטת ביותר" in text and "הקצרה ביותר" in text and "לזמן קצר" not in text, text[:300])
     text = unit("tanya", "פרק ו")
-    check("where no short one is offered, there is one lesson for a taste", "רוצים רק לטעום" in text, text[:300])
+    check("where no short one is offered, there is one lesson for a short time", "שיעור קצר: " in text, text[:300])
     p.click(".takes .hint button")
-    check("the taste is one lesson of 20 to 40 minutes", playing(p) and 1200 <= p.evaluate("OtzarPlayer.current().d") <= 2400, p.evaluate(STATE))
+    check("it is one lesson of 20 to 40 minutes", playing(p) and 1200 <= p.evaluate("OtzarPlayer.current().d") <= 2400, p.evaluate(STATE))
     p.evaluate("OtzarPlayer.stop()")
     go(p, "igeres-hakodesh", 250)
     text = p.inner_text("main")
@@ -518,7 +572,7 @@ def links():
         fonts = [u.split("/")[-1] for u in log["requests"] if "woff2" in u]
         check("a Hebrew page does not download the Latin letters", len(fonts) >= 3 and not [f for f in fonts if "latin" in f], fonts)
     html = urllib.request.urlopen(BASE + "s/ha_3205").read().decode()
-    check("a shared link shows the lesson's name", 'og:title" content="מהותו של עם ישראל: יהודי' in html and 'og:description" content="מושגים בחסידות' in html and "שיעור באידיש של ר׳ יואל כהן" in html and "<main" in html and "יהודי" in html.split("<main")[1], re.findall(r'og:title" content="[^"]*', html))
+    check("a shared link shows the lesson's name", 'og:title" content="מהותו של עם ישראל: יהודי' in html and 'og:description" content="סוגיות בחסידות' in html and "שיעור באידיש של ר׳ יואל כהן" in html and "<main" in html and "יהודי" in html.split("<main")[1], re.findall(r'og:title" content="[^"]*', html))
     check("its preview has the book, a picture and an address of its own", "/assets/covers/topics.png" in html and 'og:url" content="https://otzar-reb-yoel.vercel.app/s/ha_3205"' in html and '"AudioObject"' in html and '"BreadcrumbList"' in html)
     html = urllib.request.urlopen(BASE).read().decode()
     check("home arrives with its content", html.count('class="home"') == 1 and "<h1" in html and 'href="/tanya"' in html and 'href="/library"' in html)
@@ -530,7 +584,7 @@ def links():
     unit = next((u for u in b["u"] if u[4] and any(not any(p[1] for p in b["l"][l][1]) for l in b["s"][u[4][0]][2])), b["u"][0])[0]
     html = urllib.request.urlopen(BASE + "shaar-hayichud/" + unit).read().decode()
     check("a lesson of unknown length does not last zero seconds for search engines", '"AudioObject"' in html and '"PT0S"' not in html)
-    for path, code in [("nothing-here", 404), ("data/none.js", 404), ("tanya/zzzz", 404), ("tanya/series/zzzz", 404), ("tanya/series", 200), ("constructor", 404), ("__proto__", 404), ("library/more", 404)]:
+    for path, code in [("nothing-here", 404), ("data/none.js", 404), ("tanya/zzzz", 404), ("tanya/series/zzzz", 404), ("tanya/series", 200), ("bemishnas", 410), ("bemishnas/2cy1juv", 410), ("s/r2_cab18cd2", 410), ("s/gd_0B6M-QDrxB03baEVUaF93TDd5U2s", 410), ("constructor", 404), ("__proto__", 404), ("library/more", 404)]:
         try:
             got = urllib.request.urlopen(BASE + path).status
         except urllib.error.HTTPError as e:
@@ -677,8 +731,8 @@ ORDINARY = """
 שורש מצות התפילה: שרש מצות התפלה | שרש מצות התפלה: שרש מצות התפלה | מצות מילה: מילה | מצות ציצית: ציצית | מידות: מידות | מדות: מידות | בריאת העולם: בריאת העולם | בית המקדש: בית המקדש | תורה ומצוות: תורה ומצוות
 שבת: שבת | ראש השנה: ראש השנה | יום כיפור: יום כיפור | חנוכה: חנוכה | פורים: פורים | פסח: פסח | מתן תורה: מתן תורה | ל״ג בעומר: ל״ג בעומר | ספירת העומר: ספירת העומר | העומר: ספירת העומר | י״א ניסן: י״א ניסן | חי אלול: ח״י אלול
 ואתה תצוה: ואתה תצוה | ועתה ישראל: ועתה ישראל | אני לדודי: אני לדודי | מים רבים: מים רבים | פדה בשלום: פדה בשלום | אתה הראת: אתה הראת | לכה דודי: לכה דודי | היושבת בגנים: היושבת בגנים | וידעת היום: וידעת היום | שובה ישראל: שובה ישראל
-ניגון: ניגונים | ניגון שמחה: שמחה | סיפורים: סיפור | בעל שם טוב: בעל שם טוב | רמב״ם: רמב״ם | הדרן: הדרנים | מכתבי הרבי: מכתבי הרבי | תשמ״ג: תשמ״ג | חזרות תשמ״ז: תשמ״ז | סה״מ: מלוקט | לקו״ש: ליקוטי שיחות | שמ״ע: שמיני עצרת
-ahavas yisroel: אהבת ישראל | geulah: גאולה | bitachon: ביטחון | farbrengen: התוועדויות | niggunim: ניגונים | sichos: ליקוטי שיחות
+ניגון: ניגונים | ניגון שמחה: שמחה | סיפורים: סיפור | בעל שם טוב: בעל שם טוב | רמב״ם: רמב״ם | הדרן: הדרנים | מכתבי הרבי: מכתבי הרבי | תשמ״ג: תשמ״ג | חזרות תשמ״ז: תשמ״ז | סה״מ: מלוקט | לקו״ש: לקוטי שיחות | שמ״ע: שמיני עצרת
+ahavas yisroel: אהבת ישראל | geulah: גאולה | bitachon: ביטחון | farbrengen: התוועדויות | niggunim: ניגונים | sichos: לקוטי שיחות
 """
 # Abbreviations as they stand in the names on the site and in ordinary questions, and the same in full words: both must find the same
 ABBREVIATED = """
@@ -707,13 +761,13 @@ def search():
     """Finding things: what a visitor types leads to the right book, volume, parsha or lesson first; old folder links open the folder"""
     first = [  # what is typed, the title of the first result, words that must stand in the line under it
         ("תניא פרק א", "פרק א", "תניא"), ("תניא לב", "פרק ל״ב", "תניא"), ("תניא פל״ב", "פרק ל״ב", "תניא"), ("tanya 32", "פרק ל״ב", "תניא"), ("tanya chapter 5", "פרק ה", "תניא"), ("אגה״ק סימן כ", "סימן כ", "אגרת הקודש"), ("אגה״ת ד", "פרק ד", "אגרת התשובה"),
-        ("torah or", "תורה אור", ""), ("likutei torah", "לקוטי תורה", ""), ("likkutei sichot", "ליקוטי שיחות", ""), ("shaar hayichud", "שער היחוד והאמונה", ""), ("igeres hateshuva", "אגרת התשובה", ""), ("hemshech samech vov", "המשך תרס״ו", ""), ("ayin beis", "המשך תער״ב", ""), ("tanya", "תניא", ""), ("תניא חלק ב", "שער היחוד והאמונה", ""),
-        ("לקו״ש חלק ו", "ליקוטי שיחות, חלק ו", ""), ("לקו\"ש ח\"ו", "ליקוטי שיחות, חלק ו", ""), ("לקו״ש חט״ו", "ליקוטי שיחות, חלק ט״ו", ""), ("likutei sichos 6", "ליקוטי שיחות, חלק ו", ""), ("melukat 3", "מלוקט ג׳", "מלוקט"), ("מלוקט ג", "מלוקט ג׳", "מלוקט"), ("חזרות תשמ״ג", "תשמ״ג", "חזרות"), ("המשך תרנ״ט", "המשך תרנ״ט", "הרש״ב"),
+        ("torah or", "תורה אור", ""), ("likutei torah", "לקוטי תורה", ""), ("likkutei sichot", "לקוטי שיחות", ""), ("shaar hayichud", "שער היחוד והאמונה", ""), ("igeres hateshuva", "אגרת התשובה", ""), ("hemshech samech vov", "המשך תרס״ו", ""), ("ayin beis", "המשך תער״ב", ""), ("tanya", "תניא", ""), ("תניא חלק ב", "שער היחוד והאמונה", ""),
+        ("לקו״ש חלק ו", "לקוטי שיחות, חלק ו", ""), ("לקו\"ש ח\"ו", "לקוטי שיחות, חלק ו", ""), ("לקו״ש חט״ו", "לקוטי שיחות, חלק ט״ו", ""), ("likutei sichos 6", "לקוטי שיחות, חלק ו", ""), ("melukat 3", "מלוקט ג׳", "מלוקט"), ("מלוקט ג", "מלוקט ג׳", "מלוקט"), ("חזרות תשמ״ג", "תשמ״ג", "חזרות"), ("המשך תרנ״ט", "המשך תרנ״ט", "הרש״ב"),
         ("פרשת בראשית", "בראשית", "פרשת השבוע"), ("פרשת שמות", "שמות", "פרשת השבוע"), ("פרשת נח", "נח", "פרשת השבוע"), ("parshas noach", "נח", "פרשת השבוע"), ("חקת", "חוקת", "פרשת השבוע"), ("בחקתי", "בחוקותי", "פרשת השבוע"), ("בחוקתי", "בחוקותי", "פרשת השבוע"), ("ניצבים", "נצבים", "פרשת השבוע"), ("ר״ח כסלו", "ר״ח כסלו", "התוועדויות"), ("ר״ח כסלו תש״נ", "ר״ח כסלו תש״נ", "התוועדויות"), ("ר״ח שבט", "ר״ח שבט", "התוועדויות"), ("ש״פ נח", "נח", "פרשת השבוע"), ("פ׳ ויגש", "ויגש", "פרשת השבוע"), ("ד״ה באתי לגני תשיא", "באתי לגני (תשי״א)", "מלוקט"), ("מהי חסידות", "ענינה של תורת החסידות", ""), ("פרשת השבוע", "פרשת השבוע", ""),
-        ("אחדות השם", "אחדות ה׳", "דרך מצותיך"), ("אחדות ה׳", "אחדות ה׳", "דרך מצותיך"), ("אמונת השם", "אמונת ה׳", "הקב״ה ואמונה"), ("תחית המתים", "תחיית המתים, שכר ועונש", ""), ("באתי לגני", "באתי לגני (תשי״א)", "מלוקט"), ("basi legani", "באתי לגני (תשי״א)", "מלוקט"), ("ניגון ד בבות", "ניגון ד׳ בבות לאדמו״ר הזקן (4 הקלטות)", "ניגונים"),
+        ("אחדות השם", "אחדות ה׳", "דרך מצותיך"), ("אחדות ה׳", "אחדות ה׳", "דרך מצותיך"), ("אמונת השם", "אמונת ה׳", "אמונה ואחדות ה׳"), ("תחית המתים", "תחיית המתים, שכר ועונש", ""), ("באתי לגני", "באתי לגני (תשי״א)", "מלוקט"), ("basi legani", "באתי לגני (תשי״א)", "מלוקט"), ("ניגון ד בבות", "ניגון ד׳ בבות לאדמו״ר הזקן (4 הקלטות)", "ניגונים"),
         ("bati legani", "באתי לגני (תשי״א)", "מלוקט"), ("basi l'gani", "באתי לגני (תשי״א)", "מלוקט"), ("Basi L’Gani", "באתי לגני (תשי״א)", "מלוקט"), ("bati lgani 5712", "באתי לגני (תשי״ב)", "מלוקט"), ("niggun", "ניגונים", ""), ("alter rebbe niggun", "ניגוני אדמו״ר הזקן", "ניגונים"),
         ("הקדמת התניא", "דף השער והקדמה", "תניא"), ("הקדמה לתניא", "דף השער והקדמה", "תניא"), ("תניא הקדמה", "דף השער והקדמה", "תניא"), ("hakdamas hatanya", "דף השער והקדמה", "תניא"), ("introduction to the Tanya", "דף השער והקדמה", "תניא"),
-        ("chanukah", "חנוכה", "חגים"), ("purim", "פורים", "חגים"), ("אב", "אב", "")]
+        ("chanukah", "חנוכה", "מועדים"), ("purim", "פורים", "מועדים"), ("אב", "אב", "")]
     first += [("צמצום", "פרק ז", "שער היחוד"), ("השגחה פרטית", "פרק ב", "שער היחוד"), ("מה זה בינוני", "פרק י״ב", "תניא"), ("דירה בתחתונים", "פרק ל״ו", "תניא"), ("עשר ספירות", "פרק ג", "תניא"),
               ("שיחות תשמ״ז", "תשמ״ז", "חזרות"), ("התוועדויות תשמ״ו", "תשמ״ו", "חזרות"), ("שער הייחוד והאמונה", "שער היחוד והאמונה", ""), ("ספר התניא", "תניא", ""), ("חומש בראשית", "ספר בראשית", "")]
     among = [("תפילה", "שרש מצות התפלה"), ("איגרת", "אגרת התשובה"), ("בטחון", "ביטחון בביאת המשיח"), ("geulah", "גאולה"), ("גאולה", "גאולה"), ("emunah", "אמונ"), ("teshuva", "תשובה"), ("yud shvat", "יו״ד שבט"), ("gimmel tammuz", "ג׳ תמוז"), ("י״ט כסלו", "י״ט כסלו"), ("כסלו", "כסלו"), ("hakdama", "דף השער והקדמה"), ("הקדמה", "דף השער והקדמה")]
@@ -754,7 +808,7 @@ def search():
         links = p.evaluate("[...document.querySelectorAll('#foundList a')].map(a => a.getAttribute('href'))")
         check("search: this week's parsha is first, and then the shelf", [x.split("/")[-1] for x in links] == [*week, "parsha"], (week, links))
         # a volume that does not have the rest of the question
-        for q, volume, there in [("מלוקט ג באתי לגני תשיא", "מלוקט ג׳", "באתי לגני (תשי״א)"), ("לקו״ש חלק ה וארא", "ליקוטי שיחות, חלק ה", "וארא"), ("לקוטי שיחות טו נח", "ליקוטי שיחות, חלק ט״ו", "נח"), ("לקו״ש חלק יב נח", "ליקוטי שיחות, חלק י״ב", "נח")]:
+        for q, volume, there in [("מלוקט ג באתי לגני תשיא", "מלוקט ג׳", "באתי לגני (תשי״א)"), ("לקו״ש חלק ה וארא", "לקוטי שיחות, חלק ה", "וארא"), ("לקוטי שיחות טו נח", "לקוטי שיחות, חלק ט״ו", "נח"), ("לקו״ש חלק יב נח", "לקוטי שיחות, חלק י״ב", "נח")]:
             got = [t for t, _ in ask(q)]
             check(f"search: {q}: says that it is not in that volume, and shows where it is", volume in p.inner_text("#found") and re.search("לא מצאנו את|אין עדיין", p.inner_text("#found")) and any(t.startswith(there) for t in got[:2]), got[:3])
         got = ask("מלוקט א באתי לגני תשיא")
@@ -818,13 +872,13 @@ def search():
         go(p, "search", 400)
         for chip in p.evaluate("(document.getElementById('q').value = '', findForm.requestSubmit(), [...document.querySelectorAll('#found .chip')].map(x => x.textContent))"):
             got = ask(chip)
-            plain = lambda s: re.sub(r"[״׳]", "", s).replace("השם", "ה").replace("לקוש", "ליקוטי שיחות,").replace("תניא פרק", "פרק")
+            plain = lambda s: re.sub(r"[״׳]", "", s).replace("השם", "ה").replace("לקוש", "לקוטי שיחות,").replace("תניא פרק", "פרק")
             check(f"the suggestion {chip} opens with its own name", bool(got) and plain(chip) in plain(got[0][0]), got[:2])
         count = lambda q: int(re.sub(r"\D", "", (ask(q), p.inner_text("#foundCount"))[1]) or 0)
         one, many = count("יט כסלו התוועדות"), count("יט כסלו התוועדויות")
         check("singular and plural find the same", one == many > 30, (one, many))
         ask("לקו״ש חלק יב")
-        check("a volume without recordings is said plainly", "אין עדיין הקלטות על ליקוטי שיחות, חלק י״ב" in p.inner_text("#found") and "חלק י״ב" in p.text_content("#foundCount"), p.inner_text("#found")[:90])
+        check("a volume without recordings is said plainly", "אין עדיין הקלטות על לקוטי שיחות, חלק י״ב" in p.inner_text("#found") and "חלק י״ב" in p.text_content("#foundCount"), p.inner_text("#found")[:90])
         check("no near results that are only noise", len(ask("קונטרס ומעין")) <= 5 and len(ask("עץ החיים")) <= 5)
         for q in ["קשקשתא", "abcd+++", "a(b[c*\\", "גימטריא"]:
             got = ask(q)
@@ -1071,7 +1125,7 @@ def player():
         p.locator("#page [data-play-id]").first.click()
         playing(p)
         check("and plays there", name() == second[::-1] and p.locator("#page .row b").first.inner_text() == second[1], name())
-        for path, title, want in [("s/ha_3336", "שיעור 16", ["אחדות ה׳ לפי תורת הבעל שם טוב", "סדרה של 21 שיעורים"]), ("s/ha_2740", "", ["פרשת וישלח"]), ("s/ha_2520", "", ["ג׳ תמוז"]), ("s/ha_3205", "", ["מהותו של עם ישראל", "שיעור 8 מתוך 9 בסדרה"])]:
+        for path, title, want in [("s/ha_3336", "שיעור 16", ["אחדות ה׳ לפי תורת הבעל שם טוב", "21 שיעורים"]), ("s/ha_2740", "", ["פרשת וישלח"]), ("s/ha_2520", "", ["ג׳ תמוז"]), ("s/ha_3205", "", ["מהותו של עם ישראל", "שיעור 8 מתוך 9"])]:
             go(p, path, 600)
             line, mini = p.inner_text("#fullTopic"), p.evaluate("document.querySelector('.mini-open small').textContent")
             check(f"the player says what {path} is about", all(x in line for x in want) and mini.startswith(want[0]) and title in p.inner_text("#fullTitle") and not re.search(r"(^| )שיעור$", line), (line, mini))
@@ -1238,7 +1292,7 @@ def faults():
                 return route.fulfill(status=answer["server"], body="")
             return route.fulfill(status=302, headers={"location": BASE + answer["to"], "access-control-allow-origin": "*"}) if answer["to"] else route.fulfill(status=404, body="")
         p.route(lambda url: "/api/stream" in url or (not url.startswith(BASE) and url.startswith("http")), sound)
-        go(p, "derech-mitzvosecha", 400)
+        go(p, "ayin-beis", 400)               # its first lessons have an address of their own; those of Drive always pass through the server
         p.evaluate("localStorage.reb_yoel_audio_boost_v1 = 'true'")
         p.reload()
         p.wait_for_timeout(500)
@@ -1304,7 +1358,7 @@ def faults():
         health["status"], dead["files"] = 200, []
         go(p, "derech-mitzvosecha", 400)                   # the sleep timer against a file that is missing and a connection that comes back
         p.locator(".row .disc").first.click()
-        two = p.evaluate("(() => { const b = OtzarApp.data('books/derech-mitzvosecha'); for (const u of b.u) for (const s of u[4]) { const at = b.s[s][2].findIndex(l => b.l[l][1].length > 1); if (at >= 0) return [u[0], s, at]; } })()")
+        two = p.evaluate("(() => { const b = OtzarApp.data('books/derech-mitzvosecha'); for (const u of b.u) for (const s of u[4]) { const at = b.s[s][2].findIndex(l => b.l[l][1].length > 1 && b.l[l][1].every(p => p[0][0] !== 'd')); if (at >= 0) return [u[0], s, at]; } })()")
         p.evaluate("([u, s, at]) => { const b = OtzarApp.data('books/derech-mitzvosecha'); OtzarPlayer.play(...OtzarApp.queue('derech-mitzvosecha', b, OtzarApp.V.unitOf(b, u), s, at), { at: 0 }); }", two)
         playing(p)
         at = p.evaluate(STATE)["i"]
@@ -1365,7 +1419,7 @@ def faults():
         check("and the lesson chosen last goes on", p.evaluate("OtzarPlayer.current().slug") == "tanya" and p.evaluate(STATE)["title"].endswith("2"), p.evaluate(STATE))
     with site("phone") as (p, log):
         p.add_init_script("""{ const Real = AudioContext; window.AudioContext = class extends Real { get state() { return 'interrupted'; } }; }""")
-        go(p, "derech-mitzvosecha", 400)
+        go(p, "ayin-beis", 400)
         p.locator(".row .disc").first.click()
         playing(p)
         p.click(".mini-open")
@@ -1585,7 +1639,7 @@ def found():
         check("and may still choose all languages there", until(p, "!location.search && !!page.querySelector('[data-act=lang][data-value=\"\"][aria-pressed=true]')", 3), p.url)
         go(p, "chazaros/1ko5qn6", 400)
         text = p.inner_text("#page")
-        check("two nights are not called one event", "של אותו אירוע" not in text and text.index("ליל א׳ דסוכות") < text.index("ליל ב׳ דסוכות"), text[:200])
+        check("two nights are not called one event", "של אותה התוועדות" not in text and text.index("ליל א׳ דסוכות") < text.index("ליל ב׳ דסוכות"), text[:200])
         go(p, "chazaros/24cdjdz", 400)
         text = p.inner_text("#page")
         check("the beginning of an evening stands before its end", text.index("תחילת ההתוועדות") < text.index("סוף ההתוועדות"), text[:200])

@@ -100,8 +100,8 @@ Each link opens one of the recordings. Two or three links are given for each que
    Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=oz_8336), [2](https://otzar-reb-yoel.vercel.app/?shiur=gd_0B-oyQVqnK6vocUx5eXVvcncyQjQ), [3](https://otzar-reb-yoel.vercel.app/?shiur=r2_ac717956)
 
 22. **Is the speaker in these five recordings Reb Yoel, or Reb Shlomo Kaplan? If it is Reb Shlomo Kaplan, should they come off the site?** (5 recordings)  
-   The source file names checked (parts 1 and 2) say 'reb_shlomo_kaplan', while the site presents them as Reb Yoel's. They are still on the site, because this table cannot hide a recording.  
-   Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=ha_48411), [2](https://otzar-reb-yoel.vercel.app/?shiur=ha_48413), [3](https://otzar-reb-yoel.vercel.app/?shiur=ha_48415)
+   All five file names say 'reb_shlomo_kaplan'. Of 718 files of that kind from the same source, only these five name somebody else. They are still on the site.  
+   Listen: [1](https://otzar-reb-yoel.vercel.app/s/ha_48411), [2](https://otzar-reb-yoel.vercel.app/s/ha_48413), [3](https://otzar-reb-yoel.vercel.app/s/ha_48415)
 
 23. **From the opening, is this the בחודש השלישי of ט"ו בשבט תשל"ד, the one of ר"ח סיון תשכ"ט, or another year?** (4 recordings)  
    Tapes with the same number belong to both maamarim, so the number does not settle it. These two tape sides, each saved twice, are the last ones in volumes 4-6 without a year.  
@@ -113,9 +113,7 @@ Each link opens one of the recordings. Two or three links are given for each que
 
 ## Likkutei Sichos, parsha, topics, nigunim
 
-25. **Is R' Yoel the speaker in these recordings, or are they lectures by others (Levin, Braun, Wolberg, Paltiel, Feldman, Weisberg)?** (121 recordings)  
-   The file names carry other people's names. If he is not the speaker, the whole shelf may not belong in the archive. For now they are titled lecture 1-7 with part numbers.  
-   Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=gd_0B6M-QDrxB03baEVUaF93TDd5U2s), [2](https://otzar-reb-yoel.vercel.app/?shiur=gd_0B6M-QDrxB03bVWY5Mi1YYzhsblU), [3](https://otzar-reb-yoel.vercel.app/?shiur=r2_e0b675b0)
+25. ~~Is R' Yoel the speaker in the lectures of the shelf "במשנת רבינו"?~~ **Answered by the owner, 31 December 2026: "זה לא של ר' יואל!!"** The 121 recordings are off the site (`not_reb_yoel.json`).
 
 26. **Which sicha is learned in these tapes: one from vol. 15 (and which one), or the first sicha of vol. 5?** (16 recordings)  
    Folders say vol. 15, but one copy of the same length is marked 'B5 S1'. They are filed under vol. 15, Lech Lecha, without a sicha number.  
@@ -157,9 +155,7 @@ Each link opens one of the recordings. Two or three links are given for each que
    The site called it Gateshead without proof. The name is now removed and no place is shown.  
    Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=gd_1zomVphJkFMfrt2kOxsAfbK6BahkBTnHM), [2](https://otzar-reb-yoel.vercel.app/?shiur=gd_1akhoZ9vkuJQ39UnXy4toVIFiZO5u5vA4), [3](https://otzar-reb-yoel.vercel.app/?shiur=r2_3648ead3)
 
-35. **Is the speaker in these clips really Reb Yoel?** (42 recordings)  
-   One source folder is marked 'ספק ר' יואל', and this covers 42 recordings.  
-   Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=gd_1bI3e7m7K3QswUutz2PVSlSzsBRQrRbYD), [2](https://otzar-reb-yoel.vercel.app/?shiur=gd_1xdmirfTD8SRlYgxAOX1S2j4VwuRTTHLj), [3](https://otzar-reb-yoel.vercel.app/?shiur=r2_cab18cd2)
+35. ~~Is the speaker in the clips of י' שבט תשס"ה really Reb Yoel?~~ **Answered by the owner, 31 December 2026: "גם לא ר' יואל", a farbrengen of Rabbi Shabtai Slavaticki.** The 42 recordings are off the site (`not_reb_yoel.json`). The four of Heichal Menachem from the same evening carry Reb Yoel's name in the file, and their sound is not that of the clips: they stay.
 
 36. **Is the last part of the י"ט כסלו תשמ"ד farbrengen ([this recording](https://otzar-reb-yoel.vercel.app/?shiur=gd_1UoAnn7WqQvVxx6m-q1C2L8Hz26EJXURf)) really from תשמ"ה?** (12 recordings)  
    The reviewer matched it by sound to which is labelled תשמ"ה, and the lengths are identical. One evening may now sit in two folders.  
@@ -170,3 +166,47 @@ Each link opens one of the recordings. Two or three links are given for each que
 37. **What do two notes on the nigunim mean: "דער פרענק" beside סלח לנו, and "מתחיל כשאמיל" beside the nigun attributed to R' Eliyahu Chaim Althaus?** (2 recordings)  
    The names on the site now leave these words out, and search still finds them. Tell us if they should be shown, and how.  
    Listen: [1](https://otzar-reb-yoel.vercel.app/?shiur=gd_0B6M-QDrxB03bbFdTMVQ2Zjhfb0k), [2](https://otzar-reb-yoel.vercel.app/?shiur=r2_da771c30)
+
+## Who is speaking
+
+From the search of all labels for other names, 31 December 2026. Nobody listened to these, and nothing here was removed.
+
+38. **Is this ה' טבת תשס"ו farbrengen of Reb Yoel, or of Rabbi Yudel Krinsky?** (2 recordings)  
+   The files are tagged "5766 - Hey Teves | Rabbi Yudel Krinsky". Other files of that kind have the speaker there. One of the two lies in the folder "התוועדויות הרב יואל כהן - טבת".  
+   Listen: [1](https://otzar-reb-yoel.vercel.app/s/r2_c3506a55), [2](https://otzar-reb-yoel.vercel.app/s/r2_f352725a)
+
+39. **Should the meal of the shloshim after Reb Yoel (ח' אלול תשפ"א) stay on the site?** (1 recording)  
+   Others speak at it. A recording of him may be played in it.  
+   Listen: [1](https://otzar-reb-yoel.vercel.app/s/mon_51)
+
+40. **Should two long videos stay in which Reb Yoel speaks only a short while?** (2 recordings)  
+   ר"ח אדר שני תשנ"ב: 17 minutes of 4 hours and 48 minutes, from 1:08:04. כ"ח טבת תשנ"ב: 9 minutes of 3 hours and 51 minutes, from 1:03:35.  
+   Listen: [1](https://otzar-reb-yoel.vercel.app/s/yt_OfXeI8kre8Y?t=4084), [2](https://otzar-reb-yoel.vercel.app/s/yt_aYrj-CaY8SM?t=3815)
+
+41. **Does Reb Yoel speak in "פאנל חוזרים" (תשס"ז) and in the two tapes "HaChozrim"?** (3 recordings)  
+   A panel has several speakers, and the labels do not name any.  
+   Listen: [1](https://otzar-reb-yoel.vercel.app/s/r2_9757634c), [2](https://otzar-reb-yoel.vercel.app/s/gd_0B6M-QDrxB03bcHdvMWdXNUtnQm8), [3](https://otzar-reb-yoel.vercel.app/s/gd_0B6M-QDrxB03bbm93YlQ1MjVFT0E)
+
+42. **Who speaks at three evenings of Heichal Menachem Monsey whose labels name nobody?** (8 recordings)  
+   Two Melave Malkas for כ"ד טבת and the farbrengen of ח"י אלול תשס"ח.  
+   Listen: [1](https://otzar-reb-yoel.vercel.app/s/mon_60), [2](https://otzar-reb-yoel.vercel.app/s/mon_64), [3](https://otzar-reb-yoel.vercel.app/s/mon_65)
+
+43. **Is "avrahom drizen" on a tape of Tanya chapter 2 the speaker, or somebody the lesson is about?** (2 recordings)  
+   Listen: [1](https://otzar-reb-yoel.vercel.app/s/gd_0B0mZErZUkpIRNWpwNE1RdUhQRTg), [2](https://otzar-reb-yoel.vercel.app/s/gd_0B0mZErZUkpIRYjVkZk5hT2lUdXc)
+
+## Cycles
+
+44. **Are the shiurim on דרך מצותיך (8 mitzvos, 146 lessons) one cycle in order, or separate shiurim on each mitzvah?**  
+   The site shows them as one cycle, because they lie in one folder of the source.
+
+## Short recordings (31 Dec 2026)
+
+A piece of a few minutes is no longer a lesson with a number. These could not be decided from the files; somebody has to listen:
+
+45. **Two weekly talks of תשנ״ז, 7 and 4 minutes (מוצ״ש פרשת בהר, ha_13552; מוצ״ש פרשת בהעלותך, ha_13556): are they whole?** The other weeks are 21 to 31 minutes.
+46. **ג׳ תמוז תש״ע, the second recording, 8 minutes (ha_12139): a speech of its own, or the going on of the first?**
+47. **פרשת יתרו תשמ״ט, 8 minutes (pod_podcast_chazara_85), and "ערב שבועות" without a year, 8 minutes (r2_05989578): whole chazaros?**
+48. **The end of a lesson whose beginning is not on the site** (the YouTube channel calls them side B): ונחה עליו תשכ״ה, בחודש השלישי תשכ״ט, רני ושמחי תשכ״ז, באתי לגני תשל״ב. Is there a side A somewhere?
+49. **Two recordings of 7 minutes that belong to nothing we know:** "A" in באתי לגני תשי״א (r2_9793f2e7) and "LNNL" (r2_d513fc21).
+50. **Three lessons in which the measured sound shows no speech at all: are they empty tapes?** מזמור לתודה (/maamarim/ko73zrm, an hour and a half), תניא פרק מ״ט "שיעור מבארא פארק, הקלטה נוספת" (/tanya/2jm7j1a, 22 minutes), and one in כי עמך מקור חיים (המשך תרס״ו).  
+   If they are, they should leave the lists.

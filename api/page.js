@@ -42,6 +42,7 @@ function find(id, chapter = "") {
   for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 65521;
   const rows = parsed(`data/ids/${n % 16}.js`, '"').split("\n"), row = rows.find(r => r.startsWith(id + " "));
   if (!row) return null;
+  if (row.endsWith(" -")) return { gone: true };
   const [, shelf, lesson, part = 0] = row.split(" "), slug = boot().shelves[shelf][0], b = book(slug);
   const place = only && V.placeOf(b, V.holds(b, b.l[lesson][1][part][2]), only) || V.placeOf(b, l => l === +lesson);
   return place && { slug, book: b, ...place };
@@ -56,6 +57,8 @@ function aboutLesson(shelf, unit, t) {
 
 const PLAIN = { library: ["ספרייה", "כל השיעורים של ר׳ יואל כהן, לפי ספר ונושא."], search: ["חיפוש", "חיפוש בכל שיעורי ר׳ יואל כהן."], my: ["שלי", ""], more: ["עוד", ""], feedback: ["יצירת קשר", ""], send: ["שליחת הקלטות", ""], about: ["על האתר", ""] };
 
+const NOT_HIS = () => ({ status: 410, title: "ההקלטה הוסרה", about: "התברר שהדובר בהקלטה אינו ר׳ יואל.", html: V.NOT_HIS(), hidden: true });
+
 function view(path, query) {
   const b = boot(), [a = "", unit = "", course = ""] = path.split("/"), known = isShelf(a);
   // More than an address has: /tanya/<chapter>/junk goes to the chapter
@@ -66,23 +69,26 @@ function view(path, query) {
   }
   if (path === "share" || (a === "s" && unit)) {
     const f = find(a === "s" ? unit : String(query.shiur || ""), query.in);
+    if (f?.gone) return NOT_HIS();
     if (!f) return { status: a === "s" ? 404 : 200, title: "", about: "", html: "", hidden: true };
     const t = trackAt(f.slug, f.book, f.unit, f.set, f.at), path = f.book.u.length > 1 ? `${f.slug}/${f.unit.id}` : f.slug;
     return { title: V.fullTitle(t), about: aboutLesson(V.shelfOf(b, f.slug), f.unit, t), html: V.unitPage(b, f.slug, f.book, f.unit.id, { open: f.set }),
       canonical: path, url: linkOf(t), slug: f.slug, trail: path === f.slug ? [] : [at(path, f.unit.title)], sounds: [audio(t)] };
   }
   if (Object.hasOwn(PLAIN, path)) return { title: PLAIN[path][0], about: PLAIN[path][1], html: path === "library" ? V.library(b) : "", canonical: path, hidden: ["my", "about"].includes(path) };
+  if (parsed("data/old.js", "{").gone.includes(a)) return NOT_HIS();
   if (!known) return { status: 404, title: "העמוד לא נמצא", about: "", html: "", hidden: true };
   const data = book(a), series = unit === "series", u = !series && unit && V.unitOf(data, unit);
   if (unit && !u && !series) {
     const to = parsed("data/old.js", "{").moved[`${a}/${unit}`];
     if (to) return { status: 301, to: "/" + to };
   }
+  if (series && !V.isSeries(a) && !data.c.some(c => c[0] === course)) return { status: 301, to: "/" + a };
   const m = V.meta(b, a, data, series ? "" : unit, series && (course || true));
   const html = unit === "series" ? (course ? V.coursePage(b, a, data, course) : V.shelfPage(b, a, data, { courses: true })) : unit ? V.unitPage(b, a, data, unit) : V.shelfPage(b, a, data);
   if (!html) return { ...V.meta(b, a, data), status: 404, html: V.MOVED + V.shelfPage(b, a, data), canonical: a, slug: a };
   const main = u && (u.sets[0] ?? u.wide[0]);
-  return { ...m, html, canonical: u && data.u.length === 1 ? a : path, slug: a, trail: u && data.u.length > 1 ? [at(path, u.title)] : series ? [at(a + "/series", "סדרות")] : [],
+  return { ...m, html, canonical: u && data.u.length === 1 ? a : path, slug: a, trail: u && data.u.length > 1 ? [at(path, u.title)] : series && V.isSeries(a) ? [at(a + "/series", "סדרות")] : [],
     sounds: u ? data.s[main][2].slice(0, 20).map((_, i) => audio(trackAt(a, data, u, main, i))) : [] };
 }
 

@@ -1,0 +1,20 @@
+{
+  "format": "Recordings of other speakers that the sources keep among Reb Yoel's. They stay in the item store and at their source, and are not on the site: scripts/views/others.js leaves them out, and their old links say why. Each rule: field and match (a regular expression on that field of the item), why (the proof: the owner's word, or a label that names the speaker), address, if a whole shelf left with them, and old: names of folders of the old site that held only these recordings, with the address that answers for them.",
+  "groups": [
+    {
+      "name": "במשנת רבינו",
+      "field": "b",
+      "match": "^במשנת רבינו$",
+      "address": "bemishnas",
+      "old": [["topics", "שיעורי במשנת רבינו", "/bemishnas"], ["topics", "סדרת במשנת רבינו (115 שיעורים)", "/bemishnas"], ["topics", "שיעורי במשנת רבינו|ר' יואל הרצאות", "/bemishnas"]],
+      "why": "The owner, 31 December 2026, about the shelf: \"זה לא של ר' יואל!!\". The source names of its lectures carry other speakers (101 Levin, 114 Braun, Wolberg, Paltiel, Feldman, Weisberg). Seven of them are in R2 under the same numbers."
+    },
+    {
+      "name": "י׳ שבט תשס״ה, קטעים 1–29",
+      "field": "ot",
+      "match": "^yud shvot 5765 \\d\\d$",
+      "old": [["farbrengens", "שבט תשס\"ה ספק ר' יואל", "1gt11jg"]],
+      "why": "The owner, 31 December 2026, about open question 35: \"גם לא ר' יואל\". And the same day, on hearing one of them: a farbrengen of Rabbi Shabtai Slavaticki (שבתי סלבטיצקי). One source folder of these clips is marked \"ספק ר' יואל\". 29 files in Drive, 13 of them in R2 as well. The recording of the same evening from Heichal Menachem carries his name and stays."
+    }
+  ]
+}
