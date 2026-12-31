@@ -842,7 +842,7 @@
   function openFull() { if (!P.current()) return; if (toastBox.querySelector("[data-act=retry]")) hideToast(); layer(full); drawPlayer(); $("fullTitle").focus({ preventScroll: true }); }
 
   P.bus.addEventListener("change", drawPlayer);
-  P.bus.addEventListener("track", () => { dragging = false; drawPlayer(); });
+  P.bus.addEventListener("track", () => { dragging = false; if (toastBox.querySelector("[data-act=from-start]")) hideToast(); drawPlayer(); });
   P.bus.addEventListener("time", drawTime);
   P.bus.addEventListener("video", () => { dropFrame(); if (P.state.autoplay || full.open) openFull(); });
   P.bus.addEventListener("resumed", () => toast(`ממשיכים מ־${clock(P.time())}`, '<button type="button" data-act="from-start">מההתחלה</button>'));
@@ -985,11 +985,14 @@
       const f = await findId(last.id, last.slug, last.unit), [queue, index] = queueOf(f.slug, f.book, f.unit, f.set, f.at), next = queue.slice(index + 1).find(t => P.share(t) < 1);
       if (next) return [next, "השיעור הבא"];
     }
+    let short = null;                                      // a tap of a few seconds does not take the place of a lesson that was really heard
     for (const id of history40) {
       const c = await cardOf(id);
-      if (c && P.share(c) < 1) return [c, "להמשיך לשמוע"];
+      if (!c || P.share(c) >= 1) continue;
+      if (P.share(c) * c.d >= 30) return [c, "להמשיך לשמוע"];
+      short ||= c;
     }
-    return null;
+    return short && [short, "להמשיך לשמוע"];
   }
   async function resumeCard() {
     const box = $("homeResume");
@@ -1105,9 +1108,9 @@
     const [all, i] = queueOf(...place, d.course);          // on the page of a series: with its number there
     return all[i];
   };
-  let cleared = [];
+  let cleared = [], loud = 1;                              // loud: how it was before it was silenced
   const ACTS = {
-    close: closeLayer, again: () => open(), full: () => showsPlace() ? toPlace() : openFull(), mute: () => P.volume(P.audio.volume ? 0 : 1), toggle: () => { P.unlock(); if (!["playing", "loading"].includes(P.state.status)) choose(); P.toggle(); }, next: () => P.next(), previous: () => P.previous(), back15: () => P.skip(-15), forward30: () => P.skip(30),
+    close: closeLayer, again: () => open(), full: () => showsPlace() ? toPlace() : openFull(), mute: () => { const v = P.audio.volume; if (v) loud = v; P.volume(v ? 0 : loud); }, toggle: () => { P.unlock(); if (!["playing", "loading"].includes(P.state.status)) choose(); P.toggle(); }, next: () => P.next(), previous: () => P.previous(), back15: () => P.skip(-15), forward30: () => P.skip(30),
     stop: () => leaveLayers(() => {                        // the button disappears with the player: the keyboard goes back to the lesson
       const id = P.current()?.id, row = [...page.querySelectorAll("[data-track]")].find(x => x.dataset.track === id);
       P.stop();
@@ -1136,6 +1139,7 @@
     lang: d => { language = d.value; P.save(KEYS.lang, language); if (route.unit && route.query.has("lang")) { route.query = new URLSearchParams(); history.replaceState(history.state, "", addressOf(`${route.slug}/${route.unit}`)); } render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, asked: true }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים, היכן שיש` : "כל השפות יחד"); },
     theme: d => { theme(d.value); render({ y: scrollY, focus: `[data-act=theme][data-value="${d.value}"]` }); },
   };
+  const tapped = window.otzarTap?.();
   document.addEventListener("click", e => {
     const el = e.target.closest("[data-go], [data-act], [data-play-set], [data-play-unit], [data-play-course], [data-play-shelf], [data-play-id]");
     if (!el) return;
@@ -1146,6 +1150,8 @@
       return "back" in d ? history.back() : go(d.go);
     }
     if (el.closest("#toast")) hideToast();
+    // After a press with the mouse the space bar plays and pauses, and does not press the same button again
+    if (e.detail && !TOUCH.matches && el.closest("#player, #full") && ["next", "previous", "back15", "forward30", "save", "mute", "clear-sound"].includes(d.act)) el.blur();
     if (d.act) { if (!layers.length || !el.closest("#sheet")) { const r = el.getBoundingClientRect(); pressed(mini.contains(el) ? { left: r.left, right: r.right, top: mini.getBoundingClientRect().top, bottom: r.bottom } : r, !e.detail); } return ACTS[d.act]?.(d, el); }
     if (d.playId && P.current()?.id === d.playId) { P.unlock(); choose(); return playSame(); }
     if (d.playId) return start(el, () => findId(d.playId, d.slug, d.unit), f => playFound(d.playId, f));
@@ -1225,6 +1231,8 @@
     await open(history.state?.y ? history.state : undefined);
     document.documentElement.classList.add("ready");
     if ("serviceWorker" in navigator && PATHS) watchVersions();
-    reopen().catch(() => {});
+    await reopen().catch(() => {});
+    // The page was already on the screen and a play button was pressed, but this file was still on its way
+    if (tapped && !P.wanted?.()) [...page.querySelectorAll(tapped.q)].find(b => Object.entries(tapped.d).every(([k, v]) => b.dataset[k] === v))?.click();
   })();
 })();

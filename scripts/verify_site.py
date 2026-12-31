@@ -1539,6 +1539,13 @@ def desktop():
         check("where the bar has no room for the tools, its name opens the large player", until(p, "full.open", 3))
         check("no errors", not log["errors"], log["errors"][:3])
     with site("desktop") as (p, log):
+        go(p, "library", 300)
+        for w, h in ((1024, 768), (1366, 650)):
+            p.set_viewport_size({"width": w, "height": h})
+            p.evaluate("document.documentElement.style.fontSize = '200%'")
+            check(f"{w}×{h}, letters of double size: the name of the site does not lie on the menu, and all of it can be reached", p.evaluate("(() => { const b = document.querySelector('.brand').getBoundingClientRect(), t = tabs.getBoundingClientRect(), bar = document.getElementById('top'); return b.bottom <= t.top + 1 && (bar.scrollHeight <= bar.clientHeight + 1 || getComputedStyle(bar).overflowY === 'auto') })()"))
+        p.evaluate("document.documentElement.style.fontSize = ''")
+        p.set_viewport_size({"width": 1440, "height": 900})
         go(p, "s/ha_3592", 700)
         p.click("#fullWatch")
         check("a video is large on a computer", until(p, "sheet.querySelector('.video').getBoundingClientRect().width > 800", 3) and p.evaluate(BOX)["dark"] and p.evaluate(BOX)["inside"], p.evaluate(BOX))
@@ -1562,9 +1569,11 @@ def found():
             until(p, "!!page.querySelector('.row, .hint')", 6)
             p.wait_for_timeout(250)
             check(f"{q}: no broken number", "NaN" not in p.inner_text("#page"), p.inner_text("#page")[:200])
-        for q, want in (("גן עדן", "פרק ל״ט"), ("ניגונים שמחים", "שמחה"), ("יצר הרע", "פרק י״ג"), ("איך להתפלל", "שרש מצות התפלה")):
+        for q, want in (("גן עדן", "פרק ל״ט"), ("ניגונים שמחים", "שמחה"), ("יצר הרע", "פרק י״ג"), ("איך להתפלל", "שרש מצות התפלה"), ("קונטרס אחרון", "אגרת הקודש"), ("פארברענגען", "התוועדויות"), ("bosi legani", "באתי לגני"), ("בשעה שהקדימו תער״ב", "המשך תער״ב"), ("התבוננות", "פרק ג"), ("mesirus nefesh", "פרק י״ח")):
             go(p, "search?q=" + urllib.parse.quote(q), 300)
             check(f"{q} finds {want}", until(p, f"page.querySelector('.rows')?.innerText.includes('{want}')", 5), p.inner_text("#page")[:200])
+        go(p, "search?q=" + urllib.parse.quote("קונטרס אחרון"), 400)
+        check("a part of the book without a recording is not answered with another part", "אין עדיין הקלטות על אגרת הקודש, קונטרס אחרון" in p.inner_text("#page"), p.inner_text("#page")[:200])
         go(p, "search?q=" + urllib.parse.quote("תניא פרק יב בעברית"), 300)
         until(p, "!!page.querySelector('.row a')", 6)
         p.locator(".row a").first.click()
@@ -1585,6 +1594,43 @@ def found():
         check("what has no recording is counted when it is shown", " 0 " not in p.inner_text(".contents") and "בלי הקלטה" in p.inner_text(".contents"))
         go(p, "ayin-beis?all=1", 500)
         check("no abbreviations of the printed indexes", not re.search("ש״פ|מטו״מ|דחה״ש|לש״ש", p.text_content(".contents")))
+        check("no errors", not log["errors"], log["errors"][:3])
+
+
+def slips():
+    """Small faults of listening found by the sixth inspection"""
+    with site("small") as (p, log):
+        go(p, "", 400)
+        wide = p.evaluate("""(async () => { const names = Object.values(OtzarApp.BOOT.shelves).map(s => s[1]).concat('י״ט כסלו תשס״ט, מלוה מלכה עם אורחים מארץ הקודש ומחוץ לארץ');
+            const out = []; for (const n of names) { OtzarApp.toast('השיעורים כאן הסתיימו', '<button type="button">הבא: ' + n + '</button>'); const a = toast.getBoundingClientRect(), b = toast.querySelector('button').getBoundingClientRect(); if (b.left < a.left || b.right > a.right || a.left < 0 || a.right > innerWidth) out.push(n); } return out; })()""")
+        check("the message at the end of the lessons stays inside a small phone", not wide, wide[:3])
+        p.evaluate("localStorage.setItem('reb_yoel_progress_v1', '{}')")
+        go(p, "tanya/2lqzyqo", 400)
+        first = p.evaluate("[...document.querySelectorAll('[data-track]')].map(x => x.dataset.track)")
+        half, short = first[1], first[2]
+        p.evaluate(f"(() => {{ const w = Math.floor(Date.now() / 1000); localStorage.setItem('reb_yoel_progress_v1', JSON.stringify({{ '{half}': {{ t: 300, d: 600, w }}, '{short}': {{ t: 3, d: 600, w }} }})); localStorage.setItem('reb_yoel_history_v1', JSON.stringify(['{short}', '{half}'])); }})()")
+        go(p, "", 300)
+        check("a tap of three seconds does not hide the lesson that was half heard", until(p, "!!document.querySelector('#homeResume *')", 5) and "נשארו" in p.inner_text("#homeResume") and p.evaluate(f"document.querySelector('#homeResume').innerHTML.includes('{half}')"), p.inner_html("#homeResume")[:300])
+    with site("phone") as (p, log):
+        held = []
+        p.route("**/js/app.js*", lambda route: held.append(route))
+        p.goto(BASE + "tanya/2lqzyqo", wait_until="commit")
+        p.wait_for_selector(".play-big")
+        p.click(".play-big", no_wait_after=True)
+        check("a press before the site is ready is answered", until(p, "document.querySelector('.play-big').matches('.busy')", 2))
+        p.wait_for_timeout(200)
+        for route in held:
+            route.continue_()
+        check("and is not lost", until(p, "!!window.OtzarPlayer?.current()", 8), p.url)
+    with site("desktop") as (p, log):
+        go(p, "tanya/2lqzyqo", 400)
+        p.click(".play-big")
+        playing(p)
+        p.click("#player [data-act=next]")
+        playing(p)
+        at = p.evaluate("OtzarPlayer.state.index")
+        p.keyboard.press("Space")
+        check("after a press on next with the mouse, space pauses", until(p, "OtzarPlayer.state.status === 'paused'", 3) and p.evaluate("OtzarPlayer.state.index") == at, p.evaluate(STATE))
         check("no errors", not log["errors"], log["errors"][:3])
 
 
@@ -1825,7 +1871,7 @@ def offline():
         check("file://: Back works", p.locator(".chapter").count() > 40)
 
 
-PARTS = {f.__name__: f for f in (data, pages, links, search, player, taps, faults, video, desktop, found, look, offline, updates)}
+PARTS = {f.__name__: f for f in (data, pages, links, search, player, taps, faults, video, desktop, found, slips, look, offline, updates)}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if a in PARTS]

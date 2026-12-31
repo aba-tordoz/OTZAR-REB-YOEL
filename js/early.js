@@ -15,6 +15,14 @@
   window.otzarTheme();
   if (dark.addEventListener) dark.addEventListener("change", window.otzarTheme);
   if (read("otzar_lang_v1") !== null) root.classList.add("asked");       // the language question on the home page
+  /* A play button that was pressed before the site is ready: it turns, and js/app.js presses it again */
+  var tap = null, plays = "[data-play-set], [data-play-unit], [data-play-course], [data-play-shelf], [data-play-id]";
+  function early(e) {
+    var b = e.target.closest && e.target.closest(plays);
+    if (b) { b.classList.add("busy"); tap = { q: plays, d: Object.assign({}, b.dataset) }; }
+  }
+  document.addEventListener("click", early, true);
+  window.otzarTap = function () { document.removeEventListener("click", early, true); return tap; };
   var path = location.pathname.replace(/^\/|\/$|index\.html$/g, "");
   if (path || location.search.length > 1 || location.hash.length > 2) root.classList.add("inner");
   else if ((read("reb_yoel_history_v1") || []).length) root.classList.add("returning");

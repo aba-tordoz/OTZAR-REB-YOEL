@@ -9,7 +9,7 @@
     "likutei-torah": ["likutei torah", "lekutei torah", "לקות", "לקוטי תורה", "ספר לקוטי תורה"],
     "derech-mitzvosecha": ["derech mitzvosecha", "derech mitzvotecha", "derech mitzvoisecha", "דמצ", "דרמצ", "דרך מצותיך"],
     "samech-vov": ["samech vov", "samech vav", "samach vov", "samach vav", "hemshech samech vov", "hemshech samech vav", "hemshech tav reish samech vov", "המשך סו", "המשך תרסו"],
-    "ayin-beis": ["ayin beis", "ayin bet", "ayen beis", "hemshech ayin beis", "hemshech ayin bet", "hemshech ayen beis", "המשך עב", "המשך תערב", "המשך תרעב"],
+    "ayin-beis": ["ayin beis", "ayin bet", "ayen beis", "hemshech ayin beis", "hemshech ayin bet", "hemshech ayen beis", "המשך עב", "המשך תערב", "המשך תרעב", "בשעה שהקדימו תערב", "המשך בשעה שהקדימו", "המשך בשעה שהקדימו תערב"],
     "rashab": ["maamarei harashab", "maamarim rashab", "מאמרי הרשב", "מאמרי הרבי הרשב"],
     "rayatz": ["maamarei harayatz", "maamarim rayatz", "מאמרי הרייצ", "מאמרי הריצ"],
     "melukat": ["melukat", "melukot", "maamarim melukat", "sefer hamaamarim melukat", "מלוקט", "סהמ מלוקט", "ספר המאמרים מלוקט"],
@@ -24,7 +24,7 @@
     "topics": ["topics", "concepts", "מושגים", "סוגיות", "סוגיות בחסידות"],
     "bemishnas": ["bemishnas rabeinu", "bemishnat rabeinu", "במשנת רבינו", "במשנת רבנו"],
     "chazaros": ["chazaros", "chazoros", "chazarot", "חזרות"],
-    "farbrengens": ["farbrengens", "fabrengens", "farbrengen", "fabrengen", "farbreng", "התוועדויות", "התוועדות"],
+    "farbrengens": ["farbrengens", "fabrengens", "farbrengen", "fabrengen", "farbreng", "התוועדויות", "התוועדות", "פארברענגען", "פארבריינגען", "פארברענגענס"],
     "nigunim": ["nigunim", "niggunim", "ניגונים"]
   },
   "rebbes": {
@@ -219,19 +219,21 @@
     [["צדיק", "צדיק גמור", "צדיק וטוב לו", "צדיק ורע לו"], ["tanya|פרק י"]],
     [["רשע", "רשע וטוב לו", "רשע ורע לו"], ["tanya|פרק י״א"]],
     [["נפש אלוקית", "נפש האלקית", "חלק אלוקה ממעל", "nefesh elokis"], ["tanya|פרק ב", "tanya|פרק ג"]],
-    [["נפש בהמית", "נפש הבהמית", "nefesh habahamis"], ["tanya|פרק א"]],
+    [["נפש בהמית", "נפש הבהמית", "nefesh habahamis", "nefesh habehamis"], ["tanya|פרק א"]],
     [["מחשבה דיבור ומעשה", "לבושי הנפש"], ["tanya|פרק ד"]],
     [["קליפת נוגה", "קליפות", "קליפה"], ["tanya|פרק ז", "tanya|פרק ו"]],
     [["מוח שליט על הלב"], ["tanya|פרק י״ב"]],
-    [["אהבה מסותרת", "מסירות נפש"], ["tanya|פרק י״ח", "tanya|פרק י״ט"]],
-    [["עצבות"], ["tanya|פרק כ״ו", "tanya|פרק כ״ז"]],
+    [["אהבה מסותרת", "מסירות נפש", "mesirus nefesh"], ["tanya|פרק י״ח", "tanya|פרק י״ט"]],
+    [["עצבות", "atzvus"], ["tanya|פרק כ״ו", "tanya|פרק כ״ז"]],
     [["אהבת ישראל", "ואהבת לרעך כמוך", "ahavas yisroel"], ["tanya|פרק ל״ב"]],
-    [["דירה בתחתונים", "דירה לו יתברך", "dira betachtonim"], ["tanya|פרק ל״ו"]],
+    [["דירה בתחתונים", "דירה לו יתברך", "dira betachtonim", "dirah betachtonim"], ["tanya|פרק ל״ו"]],
     [["סובב כל עלמין", "ממלא כל עלמין", "סובב וממלא"], ["tanya|פרק מ״ח"]],
     [["יראת שמים", "יראת ה׳"], ["tanya|פרק מ״א", "tanya|פרק מ״ב"]],
     [["יצר הרע", "היצר הרע", "yetzer hara"], ["tanya|פרק י״ג", "tanya|פרק ט"]],
     [["עבודה בשמחה", "לעבוד את ה׳ בשמחה"], ["tanya|פרק כ״ו", "tanya|פרק ל״א", "tanya|פרק ל״ג"]],
     [["תפילה", "להתפלל", "איך להתפלל", "כוונת התפילה", "davening", "tefillah"], ["derech-mitzvosecha|שרש מצות התפלה", "tanya|פרק ל״ח"]],
-    [["גן עדן", "גן עדן העליון", "gan eden"], ["tanya|פרק ל״ט"]]
+    [["גן עדן", "גן עדן העליון", "gan eden"], ["tanya|פרק ל״ט"]],
+    [["התבוננות", "hisbonenus"], ["tanya|פרק ג", "tanya|פרק מ״ב"]],
+    [["ביטול במציאות", "ביטול היש", "bittul"], ["shaar-hayichud|פרק ג", "tanya|פרק י״ט"]]
   ]
 }

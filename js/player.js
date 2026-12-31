@@ -184,8 +184,9 @@
   function watch() {
     const mine = request;
     clearTimeout(stall);
-    stall = setTimeout(() => { if (mine === request && state.status === "loading" && !audio.paused) failed(true); }, 15000);
+    stall = setTimeout(() => { if (mine === request && state.status === "loading" && !audio.paused) failed(true); }, navigator.onLine === false ? 2000 : 15000);      // the phone knows already that there is no connection
   }
+  window.addEventListener("offline", () => { if (state.status === "loading" && !isVideoOnly()) watch(); });
 
   /* A file that does not play, or stopped arriving: regular sound instead of clear, once more the same file,
      then the other copies of the same recording, and then say so. */

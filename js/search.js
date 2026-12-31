@@ -271,6 +271,8 @@
       const r = find(`חזרה ${year.name}`, lang), own = find(text, lang), more = own && !own.near && !own.missing.length ? own : { shelves: [], list: [] };
       return { ...r, volumes: [year, ...r.volumes.filter(v => v !== year)], shelves: [...r.shelves, ...more.shelves.filter(s => !r.shelves.includes(s))], list: [...r.list, ...more.list.filter(e => !r.list.includes(e))], yearly: year.name };
     }
+    if (/^(?:תניא )?(?:קונטרס|קונטרוס) אחרון(?: תניא)?$|^kunt(?:re|e)s acha?ron$/i.test(text.trim().replace(/\s+/g, " ")))      // a part of the book that nobody recorded
+      return { terms: [], missing: [], near: false, lang, pages: [], shelves: [], volumes: [], list: [], maybe: [], empty: { shelf: index.shelves.find(s => s.slug === "igeres-hakodesh"), name: "קונטרס אחרון" } };
     const idea = index.ideas.get(ideaKey(text)), taught = idea?.pages.filter(e => !lang || e.langs.split(",").includes(lang));
     if (taught?.length) {
       const r = find(text, lang), rest = r && !r.near && !r.missing.length ? r : { terms: r?.terms || [], shelves: [], volumes: [], list: [], maybe: [] };
@@ -385,7 +387,7 @@
   }
   /* The size of a book, in the words of its own page */
   const sizeOf = (shelf, n) => (shelf.voices === "songs" ? count(n, "ניגון אחד", "ניגונים") : shelf.voices === "parts" ? count(n, "התוועדות אחת", "התוועדויות") : count(n, "שיעור אחד", "שיעורים"));
-  const text = (title, small) => `<span class="row-text"><b>${title}</b><small>${facts(small).replace(/ · /g, "\u00a0· ")}</small></span>`;
+  const text = (title, small) => `<span class="row-text"><b>${title}</b><small>${V.line(small, true)}</small></span>`;
   function row(e, terms, original, lang) {
     const show = x => light(x, terms);
     if (e.kind === "shelf") {

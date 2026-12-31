@@ -33,7 +33,7 @@
     [/\bmeluk(?:at|ot)\b/g, "מלוקט"],
     [/\btorah\s*o[iy]r\b/g, "תורה אור"],
     [/\bderech\s*mitzv(?:os|ot|osecha)\b/g, "דרך מצותיך"],
-    [/\bba?a[st]i\s*l\s*e?gani\b/g, "באתי לגני"],
+    [/\bb(?:a?a|o)[st]i\s*l\s*e?gani\b/g, "באתי לגני"],
     [/\bhachodesh\b/g, "החודש"],
     [/\bnigg?un(?:im)?\b/g, "ניגון|ניגונים"],
     [/\bparsh(?:as|at|a)\b/g, "פרשת|פרשה"],

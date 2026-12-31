@@ -261,7 +261,7 @@ const spoken = list => Object.fromEntries(Object.entries(list).flatMap(([to, nam
 function indexUnit(find, shelf, shelfIndex, vol, u, unitIndex, book, sets, found, labelOf) {
   const words = s => normSearchText(spell(s)).split(" ").filter(Boolean);
   const base = new Set([u.title, u.note, vol.name, shelf.name, shelf.part].flatMap(words));
-  const extra = [...new Set([u.raw, vol.raw, shelf.raw || ""].flatMap(words))].filter(w => !base.has(w));
+  const extra = [...new Set([u.raw, vol.raw, (shelf.raw || "").replace(" וקונטרס אחרון", "")].flatMap(words))].filter(w => !base.has(w));
   const whole = u.sets.filter(s => !scrap(s, u.sets)), shown = whole.length ? whole : u.sets;      // what the folder's own page counts
   const minutes = Math.round(u.sets.reduce((n, s) => n + s.d, 0) / 60);
   const list = key => [...new Set(u.sets.map(s => s[key]).filter(Boolean))].map(nice).join(",");
