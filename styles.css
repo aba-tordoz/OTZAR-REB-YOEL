@@ -279,9 +279,10 @@ dialog > #toast { inset: calc(3.6rem + env(safe-area-inset-top)) 1rem auto; }
   /* the bar is the whole player: the name, the sound with its time line, the tools */
   #player::after { display: none; } .bar-now { flex: 1 1 0; min-width: 0; display: flex; align-items: center; height: 100%; } .mini-open { flex: 0 1 auto; } #player .desk.round { display: grid; } #player .round.on, #player [aria-pressed="true"] { color: var(--green); }
   .bar-mid { flex: 1.3 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; } .bar-mid .transport { gap: .5rem; } #player .bar-mid .disc { width: 2.75rem; height: 2.75rem; } .bar-mid .round { height: 2.75rem; }
-  .bar-mid .seek { display: flex; flex-wrap: nowrap; align-items: center; gap: .6rem; width: 100%; margin: 0; font-size: .85rem; line-height: 1; color: var(--mute); } .bar-mid .seek input { flex: 1; min-width: 0; } .bar-mid .seek span { min-width: 3.2rem; } .bar-mid .seek span:first-child { text-align: right; }
+  .bar-mid .seek { display: flex; flex-wrap: nowrap; align-items: center; gap: .6rem; width: 100%; margin: 0; font-size: .85rem; line-height: 1; color: var(--mute); } .bar-mid .seek input { flex: 1; min-width: 0; height: 2.75rem; margin-block: -.5rem; }      /* easy to hit, and takes little room */
+  .bar-mid button { position: relative; z-index: 1; } .bar-mid .seek span { min-width: 3.2rem; } .bar-mid .seek span:first-child { text-align: right; }
   .bar-tools { flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; } .bar-tools .round { width: auto; min-width: 2.75rem; height: 2.75rem; padding: 0 .3rem; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; } .bar-tools [hidden] { display: none !important; } .bar-tools .round:not(.on) .i + b { display: none; } .bar-tools b { white-space: nowrap; font-size: .9rem; }
-  .volume { display: flex; align-items: center; } .volume input { flex: none; width: 5.5rem; } .volume input::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -4px; } .volume input::-moz-range-thumb { width: 14px; height: 14px; }
+  .volume { display: flex; align-items: center; margin-inline: .2rem .9rem; } .volume input { flex: none; width: 5.5rem; } .volume input::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -4px; } .volume input::-moz-range-thumb { width: 14px; height: 14px; }
   #player.tube :is(.seek, [data-act="back15"], [data-act="forward30"], [data-act="speed-menu"], [data-act="sleep-menu"], [data-act="clear-sound"], .volume) { display: none; }
   #full { width: 30rem; height: fit-content; max-height: 94dvh; margin: auto; border-radius: 20px; } .art { flex: none; } .art .cover { height: min(30vh, 16rem); }
   #full.tube { width: max(30rem, min(62rem, 92vw, (94dvh - 21rem) * 16 / 9)); } .tube .full-in { max-width: none; }
@@ -295,6 +296,7 @@ dialog > #toast { inset: calc(3.6rem + env(safe-area-inset-top)) 1rem auto; }
   #top { overflow-y: auto; }
   html { scroll-padding: 1rem 0 calc(var(--mini) + 1rem); }
 }
+@media (min-width: 900px) and (min-height: 461px) and (pointer: coarse) { :root { --mini: 6.5rem; } .bar-mid .seek input { margin-block: 0; } }
 @media (min-width: 900px) and (hover: hover) and (pointer: fine) { .menu .option { min-height: 2.6rem; } .menu .option .i { width: 1.35rem; height: 1.35rem; } }
 @keyframes show { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; transition: none !important; } .spin { border-color: var(--green); border-style: dotted; } }

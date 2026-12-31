@@ -1630,6 +1630,8 @@ def slips():
         playing(p)
         at = p.evaluate("OtzarPlayer.state.index")
         p.keyboard.press("Space")
+        room = p.evaluate("(() => { const q = s => document.querySelector(s).getBoundingClientRect(), b = q('#player'), t = q('#player [data-act=toggle]'), k = q('.bar-mid .seek'), l = q('.volume input'), n = q('#player [data-act=queue]'); return [t.top - b.top, b.bottom - k.bottom, Math.max(n.left - l.right, l.left - n.right)]; })()")
+        check("the bar: the play button does not touch its upper edge, and the loudness does not touch the list button", room[0] >= 8 and abs(room[0] - room[1]) <= 4 and room[2] >= 4, room)
         check("after a press on next with the mouse, space pauses", until(p, "OtzarPlayer.state.status === 'paused'", 3) and p.evaluate("OtzarPlayer.state.index") == at, p.evaluate(STATE))
         check("no errors", not log["errors"], log["errors"][:3])
 
@@ -1807,7 +1809,14 @@ def updates():
             p.evaluate("sessionStorage.clear()")
             with p.expect_navigation():
                 p.evaluate("void setTimeout(() => OtzarApp.go('nigunim'))")
-            p.wait_for_timeout(500)
+            for _ in range(50):                               # the page moves first and is loaded anew a moment later
+                try:
+                    if p.evaluate("window.mark === undefined && !!document.querySelector('h1')?.innerText.includes('ניגונים')"):
+                        break
+                except Exception as error:
+                    if "context was destroyed" not in str(error):
+                        raise
+                p.wait_for_timeout(100)
             check("a list that is newer than the page brings the new version", p.evaluate("window.mark") is None and "ניגונים" in p.inner_text("h1"), p.url)
             check("an address that moved leads to the new one", urllib.request.urlopen(copy.base + "tanya/renamed").url == copy.base + "melukat")
             # a server that takes the call and never answers
