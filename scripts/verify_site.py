@@ -797,7 +797,7 @@ def search():
         apart = [w for table in tables for w, full in table.items() if both(signed(w)) != both(full)] + [w for w, full in tables[0].items() if both(w) != both(full)]
         check(f"search: all {sum(map(len, tables))} abbreviations of search_words.json", not apart, apart)
         unknown = p.evaluate("""names => { const f = OtzarApp.data('find'), known = [...names, ...Object.keys(f.numbers)], { spell } = OtzarText.speller(f), out = new Set();
-          for (const text of [...f.u.flatMap(u => u.slice(3, 6)), ...f.l.flatMap(l => [l[3], l[8] || ''])]) for (const w of text.match(/[א-ת]+(?:״[א-ת](?![א-ת״])|׳)/g) || []) {
+          for (const text of [...f.u.flatMap(u => u.slice(3, 6)), ...f.l.flatMap(l => [l[3], l[8] || ''])]) for (const w of text.replace(/עמ׳ [^ ]+/g, "").match(/[א-ת]+(?:״[א-ת](?![א-ת״])|׳)/g) || []) {      // the number of a page is no abbreviation
             const bare = w.replace(/[״׳]/g, ''), rest = bare.replace(/^[ובלמכד]/, '');
             if (spell(w) === w && ![bare, rest].some(x => known.includes(x) || OtzarText.chapterNumber(x) || /^ה?ת[רש]|^ה?(?:תער|עתר|עטר)|^תנש/.test(x))) out.add(w); }
           return [...out]; }""", KNOWN.split())
