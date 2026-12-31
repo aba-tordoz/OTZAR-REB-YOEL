@@ -47,10 +47,6 @@ const HOSTS = [
   ["p", "http://video.chasidut.net/"],
 ];
 
-/* The printed indexes shorten these words; somebody who does not know them cannot read them */
-const SHORT = [[/מטו״מ/g, "מטות־מסעי"], [/ליל ויום ([א-ת]׳) פ׳ /g, "ליל ויום $1 פרשת "], [/עש״ק/g, "ערב שבת"], [/ש״פ/g, "שבת פרשת"], [/מבה״ח/g, "מברכים החודש"], [/אדר״ח/g, "א׳ דראש חודש"], [/דחה״ש/g, "דחג השבועות"], [/דחה״ס/g, "דחג הסוכות"], [/שמע״צ/g, "שמיני עצרת"], [/דר״ה/g, "דראש השנה"], [/(^|[ ו])ר״ה/g, "$1ראש השנה"], [/(^|[ ו])ר״ח/g, "$1ראש חודש"], [/לש״ש/g, "לשם שמים"]];
-const inFull = title => SHORT.reduce((t, [from, to]) => t.replace(from, to), title);
-
 function address(it) {
   if (it.au || (it.vi && !it.vi.startsWith("yt:"))) {
     const url = it.au || it.vi;
@@ -101,7 +97,7 @@ function build() {
   SHELVES.forEach((shelf, shelfIndex) => {
     const vols = composeShelf(shelf, folders.get(shelf.slug), clusters, content);
     if (shelf.slug === "moadim") for (const vol of vols) for (const u of vol.units) u.note ||= dayNote(vol.name, u.title);
-    const book = { a: ABOUT[shelf.slug], v: [], u: [], s: [], l: [], c: [], e: [] };
+    const book = { a: ABOUT[shelf.slug], v: [], u: [], s: [], l: [], c: [], e: [] };      // e: always empty, for a page that was open before 31 Dec 2026 and asks for it
     const more = {};
     const lessonAt = new Map(), setAt = new Map(), courses = new Map(), found = new Set(), filed = new Map();
     let seconds = 0;
@@ -146,9 +142,9 @@ function build() {
     };
 
     vols.forEach((vol, volIndex) => {
-      const list = [], empties = [];
+      const list = [];
       vol.units.forEach((u, position) => {
-        if (!u.sets.length && !u.wide.length) { empties.push([position, u.title, u.note, u.number || ""]); report.empty++; return; }
+        if (!u.sets.length && !u.wide.length) { report.empty++; return; }      // printed in the book, and nobody has a recording of it: not on the site
         const index = book.u.length;
         for (const x of u.tracks || []) filed.set(x.id, (filed.get(x.id) || new Set()).add(index));
         book.u.push(null);
@@ -162,7 +158,6 @@ function build() {
       });
       book.v.push([vol.name, list]);
       if (vol.name && vols.length > 1) find.v.push([shelfIndex, volIndex, vol.name, new Set(list.flatMap(i => [...book.u[i][4], ...book.u[i][5]]).flatMap(s => book.s[s][2])).size]);
-      if (empties.length) book.e.push([volIndex, empties.map(([p, title, ...more]) => [p, inFull(title), ...more])]);
     });
 
     // a copy that was folded into a fuller recording still answers to its old link
@@ -252,7 +247,7 @@ function build() {
   const version = stamp(boot);
   sitemap(dates);
   console.log(`BUILT site files v=${version}: ${report.units} folders, ${report.sets} recordings, ${report.lessons} lessons; ${boot.recordings} different recordings, ${boot.hours} hours; `
-    + `${report.empty} printed entries without a recording; ${twins} recordings saved twice were joined. boot ${kb(fs.statSync(path.join(DATA, "boot.js")).size)}, find ${kb(sizes["find.js"])}, old ${kb(sizes["old.js"])}, `
+    + `${report.empty} printed entries without a recording are left out; ${twins} recordings saved twice were joined. boot ${kb(fs.statSync(path.join(DATA, "boot.js")).size)}, find ${kb(sizes["find.js"])}, old ${kb(sizes["old.js"])}, `
     + `books ${kb(sum(sizes, "books/"))}, more ${kb(sum(sizes, "more/"))}, ids ${kb(sum(sizes, "ids/"))}`);
   return { items, where, books, boot, find, report, version };
 }

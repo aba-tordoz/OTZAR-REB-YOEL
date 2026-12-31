@@ -236,7 +236,7 @@ def data():
 
     def titles(slug, vol=None):
         b = books[slug]
-        units = [(b["u"][i][7], v, b["u"][i][1], b["u"][i][3]) for v, (_, l) in enumerate(b["v"]) for i in l] + [(p, v, t, n) for v, rows in b["e"] for p, t, _, n in rows]
+        units = [(b["u"][i][7], v, b["u"][i][1], b["u"][i][3]) for v, (_, l) in enumerate(b["v"]) for i in l]
         return [(t, n) for _, v, t, n in sorted(units, key=lambda x: (x[1], x[0])) if vol is None or v == vol]
 
     tan = [t for t, _ in titles("tanya")]
@@ -246,10 +246,12 @@ def data():
     sv = titles("samech-vov")
     num = [t for t, n in sv if n]
     at = lambda s: next((i for i, t in enumerate(num) if t.startswith(s)), -1)
-    check("5666: 61 printed maamarim, last is השלמת הדרוש", len(num) == 61 and "השלמת הדרוש" in num[-1], (len(num), num[-1:]))
+    numbers = {t: n for slug in ("samech-vov", "ayin-beis") for t, n in titles(slug) if n}
+    check("5666: the maamarim carry their printed numbers", [numbers.get(t) for t in ("זה היום", "אז ישיר ישראל", "קדש ישראל לה׳ (תרס״ח)")] == ["ב", "לד", "נט"], numbers)
     check("5666: printed order", 0 <= at("החודש הזה") < at("כי עמך מקור") < at("אז ישיר"), [at("החודש הזה"), at("כי עמך מקור"), at("אז ישיר")])
-    ab = [t for t, n in titles("ayin-beis") if n]
-    check("5672: 56 printed maamarim, first is בשעה שהקדימו", len(ab) == 56 and ab[0].startswith("בשעה שהקדימו"), (len(ab), ab[:1]))
+    check("5672: the maamarim carry their printed numbers", [numbers.get(t) for t in ("ועתה ישראל", "אתם נצבים")] == ["יג", "יז"], numbers)
+    silent = [(s, u[1]) for s, b in books.items() for u in b["u"] if not u[4] + u[5]] + [s for s, b in books.items() if b["e"]]
+    check("what has no recording is in no list", not silent, silent[:5])
     vols = [v[0] for v in books["melukat"]["v"]]
     check("Melukat: volumes 1 to 6 in order", vols[:6] == [f"מלוקט {c}׳" for c in "אבגדהו"], vols)
     check("Melukat: at least 125 maamarim with recordings", sum(len(v[1]) for v in books["melukat"]["v"][:6]) >= 125)
@@ -284,10 +286,9 @@ def pages():
         choosing(p)
         come_back(p)
         go(p, "samech-vov")
-        before = p.locator(".row").count()
-        p.click("[data-act=gaps]")
-        p.wait_for_timeout(300)
-        check("maamarim without a recording appear only when asked for", p.locator(".row.none").count() > 5 and p.locator(".row").count() > before)
+        rows = p.locator(".row").count()
+        go(p, "samech-vov?all=1")      # an address that somebody kept from the time there was such a button
+        check("maamarim without a recording are not shown, and not offered", rows > 20 and p.locator(".row").count() == rows and "אין הקלטה" not in p.inner_text("main") and "אין להם" not in p.inner_text("main"), rows)
         for q, want in [("תניא לב", "פרק ל״ב"), ("basi legani", "באתי לגני"), ('לקו"ש חלק ו', "חלק ו"), ('י"ט כסלו', "י״ט כסלו"), (",bht", "תניא"), ("ניגון", "ניגונים"), ("שיעור של ר' יואל כהן על גאולה", "גאול")]:
             go(p, "search?q=" + urllib.request.quote(q), 500)
             check(f"search: {q}", want in p.inner_text("#found .rows"), p.inner_text("#found")[:80])
@@ -452,7 +453,7 @@ def choosing(p):
     p.evaluate("OtzarPlayer.stop()")
     go(p, "igeres-hakodesh", 250)
     text = p.inner_text("main")
-    check("אגרת הקודש says what has no recording yet", "עדיין אין הקלטה של סימן ל ושל קונטרס אחרון" in text and text.count("קונטרס אחרון") == 1, text[-200:])
+    check("אגרת הקודש does not speak of what has no recording", "אין הקלטה" not in text and "קונטרס אחרון" not in text, text[-200:])
     go(p, "tanya/series", 250)
     check("the series page offers a few first, each with a reason, and all of them are there", 3 <= p.locator("[aria-labelledby=c0] .row").count() <= 4 and p.locator("[aria-labelledby=c0] .why").count() == p.locator("[aria-labelledby=c0] .row").count()
           and p.evaluate("document.querySelectorAll('main .rows .row').length") == p.evaluate("OtzarApp.book('tanya').then(b => b.c.filter(c => !c[6]).length)"), p.inner_text("main")[:400])
@@ -1643,9 +1644,9 @@ def found():
         go(p, "chazaros/24cdjdz", 400)
         text = p.inner_text("#page")
         check("the beginning of an evening stands before its end", text.index("תחילת ההתוועדות") < text.index("סוף ההתוועדות"), text[:200])
-        go(p, "likutei-sichos?all=1", 500)
-        check("what has no recording is counted when it is shown", " 0 " not in p.inner_text(".contents") and "בלי הקלטה" in p.inner_text(".contents"))
-        go(p, "ayin-beis?all=1", 500)
+        go(p, "likutei-sichos", 500)
+        check("no volume is empty", p.evaluate("(v => v.length > 5 && v.every(x => x.querySelector('.row')))([...document.querySelectorAll('.contents .vol')])"), p.inner_text(".contents")[:200])
+        go(p, "ayin-beis", 500)
         check("no abbreviations of the printed indexes", not re.search("ש״פ|מטו״מ|דחה״ש|לש״ש", p.text_content(".contents")))
         check("no errors", not log["errors"], log["errors"][:3])
 
@@ -1762,7 +1763,7 @@ def look():
     for device, scheme in [("phone", "light"), ("small", "dark"), ("tablet", "light"), ("desktop", "dark")]:
         with site(device, scheme) as (p, _):
             bad = []
-            for path in ["", "library", "tanya", "tanya/series", "melukat?open=3", "samech-vov?all=1", "topics", "farbrengens?open=0", "nigunim", "search?q=tanya", "more", "feedback", "send", "about"]:
+            for path in ["", "library", "tanya", "tanya/series", "melukat?open=3", "samech-vov", "topics", "farbrengens?open=0", "nigunim", "search?q=tanya", "more", "feedback", "send", "about"]:
                 go(p, path, 250)
                 bad += [f"/{path}: {x}" for x in p.evaluate(AUDIT) + p.evaluate(ROWS)]
             go(p, "tanya")

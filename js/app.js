@@ -349,7 +349,7 @@
         const to = gone && (await load("old").catch(() => null))?.moved[`${r.slug}/${r.unit}`];
         if (!still()) return;
         if (to) return go(to, true);
-        drawShelf(b, { all: r.query.get("all") === "1", open: r.query.has("open") ? +r.query.get("open") : undefined });
+        drawShelf(b, { open: r.query.has("open") ? +r.query.get("open") : undefined });
       } else if ((await load("old").catch(() => null))?.gone.includes(r.slug || readAddress().path.split("/")[0])) { if (still()) show(V.NOT_HIS(), "ההקלטה הוסרה", { hidden: true, tab: "" }); }
       else show(V.head("העמוד לא נמצא", "ייתכן שהקישור שגוי או שהעמוד הועבר.") + `<p>${V.link("", "btn", "לדף הבית")} ${V.link("search", "btn ghost", "לחיפוש")}</p>`, "העמוד לא נמצא", { hidden: true, tab: "" });
     } finally { clearTimeout(slow); if (still()) page.removeAttribute("aria-busy"); }
@@ -1162,7 +1162,6 @@
     details: () => detailsSheet(chosen), report: () => go(`feedback?${new URLSearchParams({ about: facts([chosen.title, chosen.sub]), id: chosen.id })}`),
     "share-track": () => { const t = chosen; closeLayer(); shareTrack(t); }, "share-now": shareNow, "share-here": d => { const t = chosen; closeLayer(); share(V.fullTitle(t), d.path, d.from); },
     "share-unit": d => share(V.meta(BOOT, d.slug, loaded.get("books/" + d.slug), d.unit).title, `${d.slug}/${d.unit}`),
-    gaps: () => { const on = route.query.get("all") !== "1", y = scrollY; history.replaceState(history.state, "", addressOf(route.slug + (on ? "?all=1" : ""))); route.query = new URLSearchParams(on ? "all=1" : ""); render({ y, focus: "[data-act=gaps]" }); },
     lang: d => { language = d.value; P.save(KEYS.lang, language); if (route.unit && route.query.has("lang")) { route.query = new URLSearchParams(); history.replaceState(history.state, "", addressOf(`${route.slug}/${route.unit}`)); } render({ y: scrollY, focus: route.name === "" ? "[data-act=ask-lang]" : `[data-act=lang][data-value="${language}"]` }); toast(language ? `שיעורים ב${V.LANG[language]} יופיעו ראשונים, היכן שיש` : "כל השפות יחד"); },
     "ask-lang": () => render({ y: scrollY, focus: `[data-act=lang][data-value="${language}"]`, ask: true }),
     theme: d => { theme(d.value); render({ y: scrollY, focus: `[data-act=theme][data-value="${d.value}"]` }); },

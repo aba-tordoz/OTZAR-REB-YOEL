@@ -64,7 +64,7 @@ function view(path, query) {
   // More than an address has: /tanya/<chapter>/junk goes to the chapter
   const clean = [a, unit, known && unit === "series" ? course : ""].filter(Boolean).join("/");
   if ((known || (a === "s" && unit)) && clean !== path) {
-    const more = new URLSearchParams(Object.entries(query).filter(([k]) => ["in", "t", "open", "at", "all"].includes(k)));
+    const more = new URLSearchParams(Object.entries(query).filter(([k]) => ["in", "t", "open", "at"].includes(k)));
     return { status: 301, to: "/" + clean.split("/").map(encodeURIComponent).join("/") + (more.size ? "?" + more : "") };
   }
   if (path === "share" || (a === "s" && unit)) {

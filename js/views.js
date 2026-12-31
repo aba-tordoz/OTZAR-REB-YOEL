@@ -280,24 +280,15 @@
     const chapters = book.v.length === 1 && chapterWord(book);
     const many = book.u.length > 45 && book.v.length > 2;
     const blocks = book.v.map(([name, list], v) => {
-      if (!list.length && !opts.all) return "";
-      const missing = (book.e.find(e => e[0] === v) || [0, []])[1];
-      const rows = list.map(i => ({ p: book.u[i][7], html: unitRow(shelf, book, readUnit(book, i)) }));
-      if (opts.all) for (const [p, title, note, number] of missing) rows.push({ p, html: `<li class="row none"><span class="row-main">${number ? `<span class="n">${esc(number)}</span>` : ""}<span class="row-text"><b>${esc(title)}</b><small>${line([note, "עדיין אין הקלטה"])}</small></span></span></li>` });
-      rows.sort((a, b) => a.p - b.p);
-      const body = chapters ? chapterGrid(shelf, book, list) : `<ul class="rows">${rows.map(r => r.html).join("")}</ul>`;
+      if (!list.length) return "";
+      const body = chapters ? chapterGrid(shelf, book, list) : `<ul class="rows">${list.map(i => unitRow(shelf, book, readUnit(book, i))).join("")}</ul>`;
       if (!name || book.v.length === 1) return body;
       const total = `<small>${shelf.voices === "parts" && MIXED.test(name) ? count(new Set(list.flatMap(i => [...book.u[i][4], ...book.u[i][5]])).size, "הקלטה אחת", "הקלטות")
-        : opts.all && missing.length ? `${list.length ? `${count(list.length, ...(NOUNS[shelf.slug] || ["נושא אחד", "נושאים"]))}, ועוד ${num(missing.length)}` : count(missing.length, ...(NOUNS[shelf.slug] || ["נושא אחד", "נושאים"]))} בלי הקלטה`
         : count(list.length, ...(NOUNS[shelf.slug] || ["נושא אחד", "נושאים"]))}</small>`;
       return many ? `<details class="vol" data-vol="${v}"${opts.open === v ? " open" : ""}><summary><h2>${esc(name)}</h2>${total}${icon("down")}</summary>${body}</details>`
         : `<section class="vol"><h2>${esc(name)}</h2>${body}</section>`;
     }).join("");
-    const gaps = book.e.reduce((n, e) => n + e[1].length, 0);
-    const noun = NOUNS[shelf.slug] || ["נושא אחד", "נושאים"], them = gaps === 1 ? (/אחת$/.test(noun[0]) ? "לה" : "לו") : /ות$/.test(noun[1]) ? "להן" : "להם";
-    const toggle = gaps && !chapters ? `<p class="gaps"><button type="button" class="link" data-act="gaps" aria-pressed="${!!opts.all}">${opts.all ? "להציג רק את מה שיש לו הקלטה" : `להציג גם ${count(gaps, ...noun)} שעדיין אין ${them} הקלטה`}</button></p>`
-      : gaps ? `<p class="hint gaps">עדיין אין הקלטה של ${[...new Set(book.e.flatMap(e => e[1]).map(([, title]) => esc(title.split(" — ")[0])))].join(" ושל ")}.</p>` : "";
-    return `<div class="contents">${many && ORDER[shelf.slug] ? `<h2>${ORDER[shelf.slug]}</h2>` : ""}${blocks}</div>${toggle}`;
+    return `<div class="contents">${many && ORDER[shelf.slug] ? `<h2>${ORDER[shelf.slug]}</h2>` : ""}${blocks}</div>`;
   }
 
   function unitRow(shelf, book, u, why = "") {

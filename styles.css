@@ -111,7 +111,6 @@ section { margin-top: 1.9rem; }
 .time { flex: none; color: var(--mute); font-size: .9rem; white-space: nowrap; }
 .lessons .disc { background: none; } .disc .stop { display: none; } .is-playing .now .disc .go { display: none; } .is-playing .now .disc .stop { display: block; }
 .dots { display: grid; place-items: center; flex: none; width: 2.75rem; height: 3rem; color: var(--mute); margin-inline-end: -.6rem; }
-.row.none { opacity: .85; } .row.none b { font-weight: 400; }
 .row.begun::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 3px; border-radius: 2px; background: linear-gradient(to left, var(--gold) calc(var(--done) * 100%), transparent 0); }
 .row.heard .time::before { content: "✓ "; color: var(--green); font-weight: 700; }
 .now .row-text b { color: var(--green); font-weight: 700; }
@@ -128,7 +127,7 @@ main .row { isolation: isolate; }
 @media (hover: hover) {
   a.row-main:hover b, .card:hover b, .wide:hover b, .tile:hover, .back:hover { text-decoration: underline; text-underline-offset: .2em; }
   .lessons .row-main:hover .disc { background: var(--green-soft); }
-  .row:not(.now, .none):hover::before { content: ""; position: absolute; inset-block: .2rem; inset-inline: -.6rem; background: var(--soft); border-radius: 10px; z-index: -1; }
+  .row:not(.now):hover::before { content: ""; position: absolute; inset-block: .2rem; inset-inline: -.6rem; background: var(--soft); border-radius: 10px; z-index: -1; }
   #tabs a:not(.on):hover, .chapter:hover, .chip:not([aria-pressed="true"]):hover, .fold summary:hover { background: var(--soft); border-radius: 10px; } .chip:not([aria-pressed="true"]):hover { border-radius: 2rem; } .vol > summary:hover :is(h2, h3) { text-decoration: underline; text-underline-offset: .2em; }
   .disc:hover, .play-big:hover, .btn:hover { filter: brightness(1.08); } .round:hover, .dots:hover, .option:hover { background: var(--soft); border-radius: 2rem; } .option:hover { border-radius: 10px; }
 }
@@ -174,7 +173,6 @@ summary { display: flex; align-items: center; gap: .7rem; min-height: 3.6rem; cu
 summary::-webkit-details-marker { display: none; }
 summary h2, summary h3 { flex: 1; font: 700 1.15rem/1.3 var(--serif); } summary .i { transition: rotate .2s; color: var(--mute); } details[open] > summary .i:last-child { rotate: 180deg; }
 :is(.shelf-head, section) + .contents { margin-top: 1.7rem; } .vol > .rows { margin-top: 0; }
-.gaps { margin-top: 1.2rem; }
 .take-title { font-size: 1.2rem; } .take-meta { color: var(--mute); font-size: .95rem; }
 .fold { position: relative; border-bottom: 1px solid var(--line); } .fold summary { min-height: 4.25rem; padding: .5rem 0; } .fold summary .row-text { margin-inline-end: 3.2rem; } .fold > .disc { position: absolute; inset: .75rem auto auto 2.5rem; } .fold.tall > .disc { top: 1.2rem; }
 .fold .rows { margin: 0; } .fold .rows .row { padding-inline-start: .6rem; } .fold:has(.now) summary b { color: var(--green); font-weight: 700; }
