@@ -119,7 +119,7 @@
       ]
     },
     {
-      "source": "/upload(?:\\.html)?",
+      "source": "/(upload(?:\\.html)?)",
       "headers": [
         {
           "key": "Content-Security-Policy",

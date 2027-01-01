@@ -7,7 +7,7 @@ const ROOT = path.join(__dirname, ".."), PORT = Number(process.argv[2]) || 8000;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2", ".xml": "application/xml", ".txt": "text/plain" };
 const HEADERS = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8")).headers, RULES = HEADERS.find(h => h.source === "/(.*)").headers;
 // The page /upload has rules of its own. In a test the storage is on this computer too
-const UPLOAD = HEADERS.find(h => h.source.startsWith("/upload")).headers.map(h => ({ ...h, value: h.value.replace("https://*.r2.cloudflarestorage.com", m => process.env.UPLOAD_ENDPOINT || m) }));
+const UPLOAD = HEADERS.find(h => h.source.startsWith("/(upload")).headers.map(h => ({ ...h, value: h.value.replace("https://*.r2.cloudflarestorage.com", m => process.env.UPLOAD_ENDPOINT || m) }));
 
 function silence(req, res, seconds, stop) {
   const n = Math.round(seconds * 8000), size = 44 + n, head = Buffer.alloc(44);

@@ -256,6 +256,18 @@ def data():
     check("Melukat: volumes 1 to 6 in order", vols[:6] == [f"מלוקט {c}׳" for c in "אבגדהו"], vols)
     check("Melukat: at least 125 maamarim with recordings", sum(len(v[1]) for v in books["melukat"]["v"][:6]) >= 125)
     check("Kuntres Inyana has its 21 sections", len(titles("inyana")) >= 21 or len(books["inyana"]["u"]) == 1, len(titles("inyana")))
+    # Vercel reads these addresses with path-to-regexp, and one it does not understand stops the whole version from going live
+    rules = json.load(open(os.path.join(ROOT, "vercel.json"), encoding="utf-8"))
+    def strange(source):
+        depth, text = 0, re.sub(r"\\.", "_", source)
+        for i, c in enumerate(text):
+            if c == "(":
+                if (text[i + 1:i + 2] == "?") != (depth > 0): return True      # a group must be plain outside, and (?: ) inside another
+                depth += 1
+            depth -= c == ")"
+        return depth != 0 or not source.startswith("/")
+    odd = [r["source"] for kind in ("rewrites", "headers", "redirects") for r in rules.get(kind, []) if strange(r["source"])]
+    check("Vercel understands every address in vercel.json", not odd and strange("/upload(?:\\.html)?"), odd)
     size = lambda f: os.path.getsize(os.path.join(ROOT, f)) // 1024
     # What a phone downloads on the first visit: the files as they are sent, compressed
     sent = lambda f: len(gzip.compress(open(os.path.join(ROOT, f), "rb").read(), 9))
