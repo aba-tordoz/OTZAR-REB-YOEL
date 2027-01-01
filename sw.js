@@ -60,6 +60,6 @@ async function openFile(req, url) {
 
 self.addEventListener("fetch", event => {
   const req = event.request, url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== location.origin || req.headers.has("range") || /^\/(?:api|_vercel)\//.test(url.pathname)) return;
+  if (req.method !== "GET" || url.origin !== location.origin || req.headers.has("range") || /^\/(?:(?:api|_vercel)\/|upload(?:\.html)?$|js\/upload\.js$)/.test(url.pathname)) return;
   event.respondWith(req.mode === "navigate" ? openPage(req, url) : openFile(req, url));
 });

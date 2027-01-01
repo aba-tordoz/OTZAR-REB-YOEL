@@ -11,6 +11,10 @@
   },
   "rewrites": [
     {
+      "source": "/upload",
+      "destination": "/upload.html"
+    },
+    {
       "source": "/:path((?!api/|_vercel/).*)",
       "destination": "/api/page?path=:path"
     }
@@ -111,6 +115,19 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    },
+    {
+      "source": "/upload(?:\\.html)?",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.r2.cloudflarestorage.com; media-src blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         }
       ]
     },

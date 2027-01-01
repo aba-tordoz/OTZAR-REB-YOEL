@@ -5,7 +5,9 @@
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path");
 const ROOT = path.join(__dirname, ".."), PORT = Number(process.argv[2]) || 8000;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2", ".xml": "application/xml", ".txt": "text/plain" };
-const RULES = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8")).headers.find(h => h.source === "/(.*)").headers;
+const HEADERS = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8")).headers, RULES = HEADERS.find(h => h.source === "/(.*)").headers;
+// The page /upload has rules of its own. In a test the storage is on this computer too
+const UPLOAD = HEADERS.find(h => h.source.startsWith("/upload")).headers.map(h => ({ ...h, value: h.value.replace("https://*.r2.cloudflarestorage.com", m => process.env.UPLOAD_ENDPOINT || m) }));
 
 function silence(req, res, seconds, stop) {
   const n = Math.round(seconds * 8000), size = 44 + n, head = Buffer.alloc(44);
@@ -22,10 +24,10 @@ function silence(req, res, seconds, stop) {
 http.createServer((req, res) => {
   try { decodeURIComponent(req.url); } catch { res.statusCode = 400; return res.end(); }
   const url = new URL(req.url, "http://localhost"), name = decodeURIComponent(url.pathname);
-  for (const { key, value } of RULES) res.setHeader(key, value);
+  for (const { key, value } of [...RULES, ...(/^\/upload(?:\.html)?$/.test(name) ? UPLOAD : [])]) res.setHeader(key, value);
   if (name === "/fake.wav") return silence(req, res, Number(url.searchParams.get("d")) || 600, Number(url.searchParams.get("stop")));
   if (name.startsWith("/_vercel/")) { res.setHeader("Content-Type", "text/javascript"); return res.end(""); }
-  const file = path.join(ROOT, name === "/" ? "index.html" : name);
+  const file = path.join(ROOT, name === "/" ? "index.html" : name === "/upload" ? "upload.html" : name);
   if (file.startsWith(ROOT) && !name.startsWith("/api/") && fs.existsSync(file) && fs.statSync(file).isFile()) {
     res.setHeader("Content-Type", (TYPES[path.extname(file)] || "application/octet-stream") + "; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache");
